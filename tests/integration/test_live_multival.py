@@ -333,7 +333,9 @@ def phase_blocksync(net, model, stopped):
     for h in range(1, tip):
         check(len({roots[i][h] for i in roots}) == 1, f"state root of {h} differs between nodes")
     heights3 = sorted(roots[3])
-    check(heights3 == list(range(1, len(heights3) + 1)), "validator-3 committed a height twice or skipped one")
+    # Durable history from genesis (height 0, InitChain) through the last durable height, each exactly once
+    # (durable_log.py raises on a height applied twice, a gap or a rollback).
+    check(heights3 == list(range(0, len(heights3))), "validator-3 committed a height twice or skipped one")
     for n in net.nodes:
         check_node_state(net, model, n, all_accounts(net))
 
@@ -377,7 +379,7 @@ def main(yap, yapd, cometbft):
         check(all(c == {"cometbft": 0, "yapd": 0} for c in codes.values()), f"exit codes {codes}")
         for n in net.nodes:
             vs = ln.kv(net.cli("verify-state", home=n.meta["yapd_home"]).stdout)
-            last_h, last_root = n.commits()[-1]
+            last_h, last_root = n.durable().tip
             check(int(vs["height"]) == last_h and vs["state_root"] == last_root, f"{n}: verify-state {vs}")
             others = [m.roots().get(last_h) for m in net.nodes]
             check(all(r in (None, last_root) for r in others), f"{n}: root of {last_h} differs from other nodes")

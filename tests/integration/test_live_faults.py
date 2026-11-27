@@ -576,7 +576,7 @@ def crash_with_hook(net, node, point, guard):
     then checks the durable height and recovery through the normal handshake."""
     check(net.hooks, "yapd-test-hooks binary not given")
     node.stop()
-    committed = node.commits()[-1][0]
+    committed = node.durable().tip[0]
     others = [n for n in net.validators if n is not node and n.running()]
     target = max(committed, net.min_height(others)) + 3
     net.event(f"{node}: restart with YAPD_TEST_CRASH={point}:{target}")
@@ -590,7 +590,7 @@ def crash_with_hook(net, node, point, guard):
         note(f"{node}: CometBFT stopped by itself after the application died (status {crc})")
     except Fail:
         node.kill("cometbft", signal.SIGTERM)
-    durable = node.commits()[-1][0]
+    durable = node.durable().tip[0]
     want = target - 1 if point == "before_commit" else target
     check(durable == want, f"{node}: durable height {durable} after {point}:{target}, expected {want}")
     guard.check()
@@ -691,8 +691,15 @@ def scenario_crash(net, model, args):
     step("X8", "every application height applied exactly once on every node; no reward twice; same roots")
     tip = net.wait_height(net.min_height(v) + 2, v, timeout=180)
     for n in v:
-        hs = sorted(n.roots())              # raises if any height was committed twice
-        check(hs == list(range(1, len(hs) + 1)), f"{n}: committed heights skip: {hs[:3]}…{hs[-3:]}")
+        # Durable history from the start-up and Commit lines (audit L3): raises on a height applied twice,
+        # a skipped height or a rollback; a SIGKILL between a durable write and its Commit line is recorded
+        # as unlogged (its root is still compared with Header(H+1).AppHash by check_same_chain below).
+        hist = n.durable()
+        hs = sorted(hist.roots)
+        check(hs and hs[0] == 0 and hist.contiguous(), f"{n}: durable heights not exactly 0..{hist.last}: {hs[:3]}…{hs[-3:]}")
+        if hist.unlogged:
+            note(f"{n}: heights {sorted(hist.unlogged)} became durable without their Commit line (killed in that "
+                 f"window); taken from the start-up line, checked against the next header")
     check_same_chain(net, v, tip - 1)
     check_no_conflicts(net, v)
     check_all_state(net, model, v)
@@ -775,7 +782,7 @@ def scenario_fullnode(net, model, args):
 
     step("F10", "stopping the full node does not affect the quorum")
     check(fn.stop() == {"cometbft": 0, "yapd": 0}, "full node exit codes")
-    stopped = fn.commits()[-1][0]
+    stopped = fn.durable().tip[0]
     net.wait_height(stopped + 12, v, timeout=120)
 
     step("F11", "restarted, it catches up again through blocksync")
@@ -820,7 +827,7 @@ def main(scenario, yap, yapd, cometbft, hooks=None):
         check(all(c.get("cometbft", 0) == 0 and c.get("yapd", 0) == 0 for c in codes.values()), f"exit codes {codes}")
         for n in net.nodes:
             vs = ln.kv(net.cli("verify-state", home=n.meta["yapd_home"]).stdout)
-            last_h, last_root = n.commits()[-1]
+            last_h, last_root = n.durable().tip
             check(int(vs["height"]) == last_h and vs["state_root"] == last_root, f"{n}: verify-state {vs}")
             others = [m.roots().get(last_h) for m in net.nodes]
             check(all(r in (None, last_root) for r in others), f"{n}: root of {last_h} differs from other nodes")

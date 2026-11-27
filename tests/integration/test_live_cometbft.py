@@ -19,7 +19,9 @@ Scenario (numbered steps are printed):
   Q     malformed abci_query paths (invalid UTF-8, NUL, 64 KiB) over URI, POST and WebSocket: bounded
         error answers, both processes alive, blocks continue (audit H1);
   C1    yapd killed when Commit of height H arrives (after FinalizeBlock, before the durable write);
-  C2    yapd killed after the durable Commit of height H, before CometBFT receives the response.
+  C2    yapd killed after the durable Commit of height H, before CometBFT receives the response;
+  C3    yapd killed right after the durable write of H, before its `Commit:` log line (audit L3): the
+        durable-history oracle must recognise H from the start-up line, exactly once.
 """
 import base64
 import hashlib
@@ -41,6 +43,7 @@ sys.path.insert(0, HERE)
 import localnet as ln  # noqa: E402
 import bech32m_ref  # noqa: E402
 import rpc_abuse  # noqa: E402
+import durable_log  # noqa: E402
 
 YIP = 1_000_000
 GENESIS = {"alice": 1_000_000 * YIP, "bob": 1_000 * YIP}
@@ -134,10 +137,12 @@ class Net:
         """`yap query chain` on yapd's own database (read-only; yapd must be stopped or idle)."""
         return ln.kv(self.cli("query", "chain", home=self.meta["yapd_home"]).stdout)
 
-    def commits_in_log(self):
-        """Every `Commit: height H, app_hash X` that yapd logged, in order."""
-        text = open(os.path.join(self.d, "yapd.log")).read()
-        return [(int(h), r) for h, r in re.findall(r"Commit: height (\d+), app_hash ([0-9a-f]{64})", text)]
+    def durable(self):
+        """Durable history height -> root from yapd's start-up and Commit lines (durable_log.py, audit L3)."""
+        try:
+            return durable_log.durable_history(open(os.path.join(self.d, "yapd.log")).read(), "yapd")
+        except durable_log.DurableLogError as e:
+            raise Fail(str(e)) from None
 
 
 def expected(h, burned, alice_out, bob_in):
@@ -174,16 +179,17 @@ def check_economics(net, burned, alice_out, bob_in, alice_nonce):
 
 
 def check_app_hashes(net):
-    """protocol semantics: the app_hash of height H is in the header of H+1. Every height yapd ever
-    committed appears exactly once (no height applied twice, none skipped)."""
-    commits = net.commits_in_log()
-    heights = [h for h, _ in commits]
-    check(heights == list(range(1, len(heights) + 1)),
-          f"committed heights are not exactly 1..{len(heights)} once each: {heights}")
+    """protocol semantics: the app_hash of height H is in the header of H+1. Every height yapd ever made
+    durable appears exactly once (no height applied twice, none skipped), including a height that became
+    durable without its Commit line (crash in that window; root from the start-up line)."""
+    hist = net.durable()
+    heights = sorted(hist.roots)
+    check(heights and heights[0] == 0 and hist.contiguous(),
+          f"durable heights are not exactly 0..{hist.last} once each: {heights}")
     tip = net.height()
     checked = 0
-    for h, root in commits:
-        if h + 1 <= tip:
+    for h, root in sorted(hist.roots.items()):
+        if 1 <= h and h + 1 <= tip:
             got = net.header(h + 1)["app_hash"].lower()
             check(got == root, f"header {h + 1} app_hash {got} != state root of height {h} {root}")
             checked += 1
@@ -235,7 +241,12 @@ def crash_scenario(net, label, point, burned, alice_out, bob_in, nonce):
     off = net.offline_chain()
     want = target - 1 if point == "before_commit" else target
     check(int(off["height"]) == want, f"{point}: durable height {off['height']} != {want}")
-    step(label, f"yapd killed at {point}:{target}; durable height {off['height']}; {cmt_note}")
+    logged = any(int(h) == target for h in re.findall(r"Commit: height (\d+), app_hash [0-9a-f]{64}",
+                                                      open(os.path.join(net.d, "yapd.log")).read()))
+    if point == "after_durable_commit":
+        check(not logged, f"after_durable_commit:{target}: a Commit line was written before the crash")
+    step(label, f"yapd killed at {point}:{target}; durable height {off['height']}; Commit line for {target} "
+                f"{'written' if logged else 'absent'}; {cmt_note}")
 
     log_mark = os.path.getsize(os.path.join(net.d, "cometbft.log"))
     net.start(wait=target + 3)
@@ -244,6 +255,8 @@ def crash_scenario(net, label, point, burned, alice_out, bob_in, nonce):
     check(replay in cmt_log, f"CometBFT did not '{replay}' after {point}")
     check("Completed ABCI Handshake" in cmt_log, "handshake did not complete after the crash")
     n = check_app_hashes(net)
+    if point == "after_durable_commit":
+        check(target in net.durable().unlogged, f"height {target} should be durable without its Commit line")
     h = check_economics(net, burned, alice_out, bob_in, nonce)
     step(label, f"recovered: '{replay}', chain continued to height {h}, {n} app_hashes match, no height twice")
 
@@ -427,15 +440,16 @@ def main(yap, yapd, cometbft, yapd_hooks):
 
         crash_scenario(net, "C1", "before_commit", burned, AMOUNT + FEE, AMOUNT, 1)
         crash_scenario(net, "C2", "after_commit", burned, AMOUNT + FEE, AMOUNT, 1)
+        crash_scenario(net, "C3", "after_durable_commit", burned, AMOUNT + FEE, AMOUNT, 1)
 
         step(17, "verify-state on the stopped node")
         codes = net.stop()
         check(codes == {"cometbft": 0, "yapd": 0}, f"exit codes after SIGTERM: {codes}")
         r = net.cli("verify-state", home=net.meta["yapd_home"])
         vs = ln.kv(r.stdout)
-        commits = net.commits_in_log()
-        check(int(vs["height"]) == commits[-1][0] and vs["state_root"] == commits[-1][1],
-              f"verify-state {vs} vs last commit {commits[-1]}")
+        last_h, last_root = net.durable().tip
+        check(int(vs["height"]) == last_h and vs["state_root"] == last_root,
+              f"verify-state {vs} vs last durable height {last_h} {last_root}")
         print(f"    verify-state OK at height {vs['height']}")
         ok = True
         print("LIVE E2E PASSED")

@@ -131,8 +131,15 @@ class CNode:
 
     # logs
     def current_log(self, which="yapd"):
+        """The current container's log; "" only when the container does not exist (removed after its log
+        was archived, or never created). Any other `docker logs` failure is an error, never an empty log
+        (audit M2.8.1 L5: an unreadable log must not make the exactly-once checks pass vacuously)."""
         r = sh([DOCKER, "logs", self.container(which)], check_rc=False)
-        return (r.stdout + r.stderr) if r.returncode == 0 else ""
+        if r.returncode == 0:
+            return r.stdout + r.stderr
+        if "No such container" in r.stderr:
+            return ""
+        raise Fail(f"{self}/{which}: docker logs failed ({r.returncode}): {r.stderr.strip()[:300]}")
 
     def log(self, name="yapd", since=0):
         text = (self.archived if name == "yapd" else "") + self.current_log(name)
@@ -144,12 +151,13 @@ class CNode:
     def commits(self):
         return [(int(h), r) for h, r in re.findall(r"Commit: height (\d+), app_hash ([0-9a-f]{64})", self.log())]
 
+    def durable(self):
+        """Durable history from the archived and current yapd logs (tests/integration/durable_log.py):
+        every height exactly once, a durable commit without its log line recognised, never an empty log."""
+        return livenet.durable_of(self, self.log())
+
     def roots(self):
-        out = {}
-        for h, r in self.commits():
-            check(h not in out, f"{self}: height {h} committed twice")
-            out[h] = r
-        return out
+        return self.durable().roots
 
 
 class DockerNet:

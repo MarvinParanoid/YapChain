@@ -351,7 +351,7 @@ def main(argv):
         check(all(c.get("cometbft", 0) == 0 and c.get("yapd", 0) == 0 for c in codes.values()), f"exit codes {codes}")
         for n in net.nodes:
             vs = ln.kv(net.cli("verify-state", home=n.meta["yapd_home"]).stdout)
-            last_h, last_root = n.commits()[-1]
+            last_h, last_root = n.durable().tip
             check(int(vs["height"]) == last_h and vs["state_root"] == last_root, f"{n}: verify-state {vs}")
             others = [m.roots().get(last_h) for m in net.nodes]
             check(all(r in (None, last_root) for r in others), f"{n}: root of {last_h} differs")

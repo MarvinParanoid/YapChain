@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "refgen"))
 sys.path.insert(0, HERE)
 import localnet as ln  # noqa: E402
 import bech32m_ref  # noqa: E402
+import durable_log  # noqa: E402
 import reference_chain  # noqa: E402
 import tx_ref  # noqa: E402
 
@@ -199,12 +200,25 @@ class Node:
         """Every `Commit: height H, app_hash X` this node's yapd logged, in order (across restarts)."""
         return [(int(h), r) for h, r in re.findall(r"Commit: height (\d+), app_hash ([0-9a-f]{64})", self.log())]
 
+    def durable(self):
+        """Durable history height -> root from the start-up and Commit lines (durable_log.py, audit L3):
+        the start-up line comes from the database, so a SIGKILL between a durable write and its Commit
+        line is recognised instead of being mistaken for a skipped height; re-application, gaps and
+        rollbacks fail."""
+        return durable_of(self, self.log())
+
     def roots(self):
-        out = {}
-        for h, r in self.commits():
-            check(h not in out, f"{self}: height {h} committed twice")
-            out[h] = r
-        return out
+        return self.durable().roots
+
+
+def durable_of(node, text):
+    try:
+        hist = durable_log.durable_history(text, str(node))
+    except durable_log.DurableLogError as e:
+        raise Fail(str(e)) from None
+    check(hist.starts > 0 and hist.last is not None and hist.last >= 0,
+          f"{node}: no durable height in its yapd log (no start-up line: log missing, unreadable or rotated away)")
+    return hist
 
 
 class Net:

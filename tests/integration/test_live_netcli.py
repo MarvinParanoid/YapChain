@@ -327,7 +327,7 @@ def main(yap, yapd, cometbft):
         check(all(c.get("cometbft", 0) == 0 and c.get("yapd", 0) == 0 for c in codes.values()), f"exit codes {codes}")
         for n in net.nodes:
             vs = ln.kv(net.cli("verify-state", home=n.meta["yapd_home"]).stdout)
-            check(int(vs["height"]) == n.commits()[-1][0], f"{n}: verify-state {vs}")
+            check(int(vs["height"]) == n.durable().tip[0], f"{n}: verify-state {vs}")
         print("NETWORK CLI RESULTS " + json.dumps(results), flush=True)
         ok = True
         print("NETWORK CLI LIVE E2E PASSED")

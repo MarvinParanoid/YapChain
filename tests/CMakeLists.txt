@@ -94,6 +94,9 @@ if(YAP_BUILD_TESTS)
   # The live tests' independent model (audit M2.8.1 M2, L4): nonce order, expiry, TTL, signatures, registered
   # contents and reference roots on a fake chain built from tools/refgen; mutations must fail.
   add_test(NAME model:live-oracle COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_model.py)
+  # Durable-history oracle of the exactly-once checks (audit M2.8.1 L3, L5): synthetic yapd logs, including the
+  # durable write without its Commit line, re-application, gaps and rollbacks.
+  add_test(NAME model:durable-log COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_durable_log.py)
   # Backup archive validation and restore extraction (audit M2.8.1 M1): malicious archives in a temporary
   # directory, Docker calls stubbed, no privileges.
   add_test(NAME ops:backup-archive COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_backup_archive.py)
