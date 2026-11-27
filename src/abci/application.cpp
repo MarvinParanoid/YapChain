@@ -43,6 +43,14 @@ void query_error(pb::ResponseQuery& r, QueryCode code, const std::string& log) {
     r.set_log(log);
 }
 
+/// At most `max` bytes of a valid UTF-8 string, cut at a character boundary, for echoing in a `log`.
+std::string bounded_echo(const std::string& s, std::size_t max = 128) {
+    if (s.size() <= max) return s;
+    std::size_t n = max;
+    while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;  // not inside a character
+    return s.substr(0, n) + "...(" + std::to_string(s.size()) + " bytes)";
+}
+
 std::string u64s(std::uint64_t v) { return std::to_string(v); }  // u64 as decimal strings, like genesis JSON
 
 std::string hex_bytes(const std::string& b) { return to_hex(ByteView(reinterpret_cast<const Byte*>(b.data()), b.size())); }
@@ -74,7 +82,7 @@ std::string trace_line(const pb::Request& r) {
                    " validators=" + std::to_string(r.init_chain().validators_size()) +
                    " app_version=" + std::to_string(r.init_chain().consensus_params().version().app()) +
                    " vote_ext_height=" + std::to_string(r.init_chain().consensus_params().abci().vote_extensions_enable_height());
-        case pb::Request::kQuery: return "Query path=" + r.query().path();
+        case pb::Request::kQuery: return "Query path=" + bounded_echo(r.query().path());
         case pb::Request::kCheckTx:
             return std::string("CheckTx type=") + (r.check_tx().type() == pb::RECHECK ? "RECHECK" : "NEW") +
                    " bytes=" + std::to_string(r.check_tx().tx().size()) + " hash=" + tx_hash_hex(r.check_tx().tx());
@@ -135,6 +143,19 @@ void Application::handle(const pb::Request& request, pb::Response& response) {
         log("FATAL: " + *failure_);
         throw;
     }
+}
+
+bool Application::handle_invalid_path_query(const InvalidPathQuery& q, pb::Response& response) {
+    const std::lock_guard lock(mu_);
+    if (failure_) throw std::runtime_error("application stopped after a fatal error: " + *failure_);
+    if (opts_.trace) log("ABCI Query path=<" + std::to_string(q.path.size()) + " bytes, not UTF-8>");
+    auto& r = *response.mutable_query();
+    r.set_key(q.path);  // bytes field: the raw path is echoed only there
+    if (engine_.initialized()) r.set_height(static_cast<std::int64_t>(engine_.info().last_height));
+    query_error(r, QueryCode::BadRequest,
+                "query path is not valid UTF-8 (" + std::to_string(q.path.size()) +
+                    " bytes; use /chain, /params, /account/<addr>)");
+    return true;
 }
 
 void Application::trace_result(const pb::Request& req, const pb::Response& resp) const {
@@ -341,7 +362,8 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
         j["balance"] = u64s(a ? a->balance : 0);
         j["nonce"] = u64s(a ? a->nonce : 0);
     } else {
-        return query_error(r, QueryCode::UnknownPath, "unknown path '" + path + "' (use /chain, /params, /account/<addr>)");
+        return query_error(r, QueryCode::UnknownPath,
+                           "unknown path '" + bounded_echo(path) + "' (use /chain, /params, /account/<addr>)");
     }
     r.set_code(std::to_underlying(QueryCode::Ok));
     r.set_value(j.dump());

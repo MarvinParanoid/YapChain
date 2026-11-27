@@ -13,9 +13,11 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <vector>
 
 #include "abci_client.hpp"
 #include "temp_dir.hpp"
+#include "yap/abci/invalid_query.hpp"
 #include "yap/abci/server.hpp"
 #include "yap/common/hex.hpp"
 #include "yap/crypto/hash.hpp"
@@ -192,6 +194,150 @@ TEST_CASE("server: malformed input closes only that connection", "[abci][server]
     test::AbciClient ok(path);
     CHECK(ok.call(echo("still here")).echo().message() == "still here");
     CHECK(fx.fatal.load() == 0);
+    server.stop();
+}
+
+namespace {
+
+std::string pb_field(int field, const std::string& payload) {
+    std::string out;
+    abci::append_uvarint(out, (static_cast<std::uint64_t>(field) << 3) | 2U);
+    abci::append_uvarint(out, payload.size());
+    return out + payload;
+}
+
+std::string pb_varint_field(int field, std::uint64_t v) {
+    std::string out;
+    abci::append_uvarint(out, static_cast<std::uint64_t>(field) << 3);
+    abci::append_uvarint(out, v);
+    return out;
+}
+
+/// Serialized Request{query{...}} built by hand, so the path can hold bytes protobuf refuses to set.
+std::string raw_query(const std::string& path, const std::string& extra_inner = "", const std::string& extra_outer = "") {
+    const std::string inner = pb_field(1, "") + pb_field(2, path) + pb_varint_field(3, 0) + extra_inner;
+    return pb_field(6, inner) + extra_outer;
+}
+
+std::string framed(const std::string& body) {
+    std::string out;
+    abci::append_uvarint(out, body.size());
+    return out + body;
+}
+
+class QueryHandler final : public abci::Handler {
+public:
+    std::atomic<int> invalid{0};
+    void handle(const Request&, Response& resp) override { resp.mutable_exception()->set_error("unexpected"); }
+    bool handle_invalid_path_query(const abci::InvalidPathQuery& q, Response& resp) override {
+        ++invalid;
+        resp.mutable_query()->set_code(2);
+        resp.mutable_query()->set_key(q.path);
+        return true;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("invalid_query: strict UTF-8 agrees with protobuf's proto3 string check", "[abci][invalid-query]") {
+    std::vector<std::string> cases = {
+        "", "/chain", "/chain\x00", "\xff", "\x80", "\xc0\x80", "\xc1\xbf", "\xc2\x80", "\xdf\xbf", "\xe0\x9f\xbf",
+        "\xe0\xa0\x80", "\xed\x9f\xbf", "\xed\xa0\x80", "\xed\xbf\xbf", "\xee\x80\x80", "\xef\xbf\xbf",
+        "\xf0\x8f\xbf\xbf", "\xf0\x90\x80\x80", "\xf4\x8f\xbf\xbf", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80",
+        "\xe2\x82", "\xe2\x82\xac", "a\xe2\x82\xac" "b", "\xf0\x9f\x98\x80", "\xf0\x9f\x98"};
+    std::uint64_t seed = 0x9E3779B97F4A7C15ULL;  // deterministic pseudo-random short strings biased to high bytes
+    for (int i = 0; i < 5000; ++i) {
+        std::string s;
+        const int len = static_cast<int>(seed % 6);
+        for (int k = 0; k < len; ++k) {
+            seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+            const auto b = static_cast<unsigned char>(seed >> 56);
+            s.push_back(static_cast<char>(k % 2 ? b : (b | 0x80)));
+        }
+        seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+        cases.push_back(s);
+    }
+    int invalid = 0;
+    for (const auto& path : cases) {
+        Request req;
+        const bool proto_ok = req.ParseFromString(raw_query(path));
+        CAPTURE(to_hex(ByteView(reinterpret_cast<const Byte*>(path.data()), path.size())));
+        CHECK(proto_ok == abci::valid_utf8(path));
+        const auto q = abci::decode_invalid_path_query(raw_query(path));
+        CHECK(q.has_value() == !proto_ok);
+        if (q) {
+            ++invalid;
+            CHECK(q->path == path);
+        }
+    }
+    CHECK(invalid > 1000);
+}
+
+TEST_CASE("invalid_query: only a lone, well-formed Query with a bad path is recognised", "[abci][invalid-query]") {
+    const std::string bad = "/\xff";
+    const auto q = abci::decode_invalid_path_query(pb_field(6, pb_field(1, "dd") + pb_field(2, bad) +
+                                                                   pb_varint_field(3, 7) + pb_varint_field(4, 1)));
+    REQUIRE(q.has_value());
+    CHECK(q->data == "dd");
+    CHECK(q->path == bad);
+    CHECK(q->height == 7);
+    CHECK(q->prove);
+    CHECK_FALSE(abci::decode_invalid_path_query(raw_query("/chain")));                         // nothing wrong
+    CHECK_FALSE(abci::decode_invalid_path_query(raw_query(bad, "", pb_field(1, "x"))));        // second top-level field
+    CHECK_FALSE(abci::decode_invalid_path_query(raw_query(bad, pb_field(5, "x"))));            // unknown inner field
+    CHECK_FALSE(abci::decode_invalid_path_query(raw_query(bad, pb_field(2, bad))));            // duplicate path
+    CHECK_FALSE(abci::decode_invalid_path_query(raw_query(bad, pb_varint_field(4, 2))));       // non-boolean prove
+    CHECK_FALSE(abci::decode_invalid_path_query(pb_field(8, pb_field(2, bad))));               // CheckTx, not Query
+    CHECK_FALSE(abci::decode_invalid_path_query(pb_field(6, pb_varint_field(2, 1))));          // wrong wire type
+    std::string truncated = raw_query(bad);
+    truncated.pop_back();
+    CHECK_FALSE(abci::decode_invalid_path_query(truncated));
+    CHECK_FALSE(abci::decode_invalid_path_query(raw_query(bad) + "x"));                         // trailing byte
+    CHECK_FALSE(abci::decode_invalid_path_query(std::string(11, '\xb2') + "\x01"));            // overlong varint tag
+}
+
+TEST_CASE("server: a non-UTF-8 Query path gets an error answer and keeps the connection (audit H1)", "[abci][server]") {
+    test::TempDir dir;
+    QueryHandler handler;
+    std::atomic<int> fatal{0};
+    abci::ServerOptions o;
+    o.socket_path = dir.path() / "abci.sock";
+    o.on_fatal = [&](const std::string&) { ++fatal; };
+    abci::Server server(o, handler);
+    server.start();
+    test::AbciClient c(o.socket_path.string());
+    for (const auto& path : {std::string("/\xff"), std::string("/\xed\xa0\x80"), "/" + std::string(70000, '\xfe')}) {
+        c.send_raw(framed(raw_query(path)));
+        const auto r = c.receive();
+        REQUIRE(r.has_value());
+        REQUIRE(r->has_query());
+        CHECK(r->query().code() == 2);
+        CHECK(r->query().key() == path);
+    }
+    CHECK(c.call(echo("same connection")).echo().message() == "same connection");
+    CHECK(handler.invalid.load() == 3);
+    // Every other malformation is still a protocol violation that closes the connection.
+    for (const auto& body : {raw_query("/\xff", pb_field(5, "x")), raw_query("/\xff", "", pb_field(1, "x"))}) {
+        test::AbciClient bad(o.socket_path.string());
+        bad.send_raw(framed(body));
+        const auto r = bad.receive();
+        REQUIRE(r.has_value());
+        CHECK(r->has_exception());
+        CHECK_FALSE(bad.receive().has_value());
+    }
+    CHECK(fatal.load() == 0);
+    server.stop();
+}
+
+TEST_CASE("server: without a handler override a non-UTF-8 path stays a ResponseException", "[abci][server]") {
+    Fixture fx;  // TestHandler does not override handle_invalid_path_query
+    abci::Server server(fx.opts(), fx.handler);
+    server.start();
+    test::AbciClient c(fx.opts().socket_path.string());
+    c.send_raw(framed(raw_query("/\xff")));
+    CHECK(c.receive()->has_exception());
+    CHECK_FALSE(c.receive().has_value());
+    CHECK(fx.handler.calls.load() == 0);
     server.stop();
 }
 

@@ -39,6 +39,8 @@ public:
     explicit Application(chain::Engine& engine, ApplicationOptions options = {});
 
     void handle(const tendermint::abci::Request& request, tendermint::abci::Response& response) override;
+    /// Audit H1: a Query path that is not UTF-8 is an ordinary BadRequest error, never a fail-stop.
+    bool handle_invalid_path_query(const InvalidPathQuery& query, tendermint::abci::Response& response) override;
 
     /// The first fatal error, if any.
     [[nodiscard]] std::optional<std::string> failure() const;

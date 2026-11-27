@@ -129,13 +129,28 @@ void Server::serve(int fd) {
                 break;
             }
             tendermint::abci::Request req;
-            if (!req.ParseFromString(frame) || req.value_case() == tendermint::abci::Request::VALUE_NOT_SET) {
-                write_exception(fd, "abci: malformed or empty Request");
-                open = false;
-                break;
-            }
             tendermint::abci::Response resp;
-            if (req.has_echo()) {
+            if (!req.ParseFromString(frame) || req.value_case() == tendermint::abci::Request::VALUE_NOT_SET) {
+                // The one malformed request an untrusted RPC client can make CometBFT forward: a Query
+                // path that is not UTF-8 (audit H1). It gets an ordinary Query error; everything else
+                // stays a protocol violation.
+                bool answered = false;
+                if (const auto q = decode_invalid_path_query(frame)) {
+                    try {
+                        answered = handler_.handle_invalid_path_query(*q, resp);
+                    } catch (const std::exception& e) {
+                        write_exception(fd, e.what());
+                        if (!failed_.exchange(true) && opts_.on_fatal) opts_.on_fatal(e.what());
+                        open = false;
+                        break;
+                    }
+                }
+                if (!answered) {
+                    write_exception(fd, "abci: malformed or empty Request");
+                    open = false;
+                    break;
+                }
+            } else if (req.has_echo()) {
                 resp.mutable_echo()->set_message(req.echo().message());
             } else if (req.has_flush()) {
                 resp.mutable_flush();  // responses are already written as soon as they are ready

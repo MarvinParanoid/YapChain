@@ -512,6 +512,49 @@ TEST_CASE("app: Query paths, heights and errors", "[abci][app]") {
     CHECK_FALSE(n.app->failure().has_value());  // bad queries are not fatal
 }
 
+TEST_CASE("app: a Query path that is not UTF-8 is a BadRequest, never a fail-stop (audit H1)", "[abci][app]") {
+    const auto net = small_net();
+    Node n;
+    const auto bad = [&] {
+        abci::InvalidPathQuery q;
+        q.path = std::string("/chain\xff", 7);
+        ta::Response r;
+        REQUIRE(n.app->handle_invalid_path_query(q, r));
+        return r.query();
+    };
+    auto r = bad();  // before InitChain
+    CHECK(r.code() == static_cast<std::uint32_t>(abci::QueryCode::BadRequest));
+    CHECK(r.codespace() == "yap.query");
+    CHECK(r.height() == 0);
+    CHECK(r.key() == std::string("/chain\xff", 7));
+    CHECK(r.value().empty());
+    n.call(init_chain_req(net.genesis));
+    n.call(finalize_req(net.genesis, 1, {}));
+    n.call(simple(ta::Request::kCommit));
+    for (int i = 0; i < 3; ++i) {  // repeated: same answer, nothing changes
+        r = bad();
+        CHECK(r.code() == static_cast<std::uint32_t>(abci::QueryCode::BadRequest));
+        CHECK(r.height() == 1);
+        CHECK(r.log() == "query path is not valid UTF-8 (7 bytes; use /chain, /params, /account/<addr>)");
+    }
+    CHECK_FALSE(n.app->failure().has_value());
+    CHECK(n.call(query_req("/chain")).query().code() == 0);
+    // A long valid path is echoed bounded and cut at a character boundary.
+    std::string longpath = "/" + std::string(126, 'a') + "\xc3\xa9" + std::string(1000, 'b');
+    const auto u = n.call(query_req(longpath)).query();
+    CHECK(u.code() == static_cast<std::uint32_t>(abci::QueryCode::UnknownPath));
+    CHECK(u.log().find("...(1129 bytes)") != std::string::npos);
+    CHECK(u.log().size() < 250);
+    CHECK(abci::valid_utf8(u.log()));
+    // After a genuine fail-stop the special path is not an escape hatch: it throws like everything else.
+    CHECK_THROWS(n.call(simple(ta::Request::kCommit)));  // Commit without FinalizeBlock
+    REQUIRE(n.app->failure().has_value());
+    abci::InvalidPathQuery q;
+    q.path = "\xff";
+    ta::Response after;
+    CHECK_THROWS(n.app->handle_invalid_path_query(q, after));
+}
+
 TEST_CASE("app: snapshots, vote extensions and the app mempool are explicitly unsupported", "[abci][app]") {
     Node n;
     CHECK(n.call(simple(ta::Request::kListSnapshots)).list_snapshots().snapshots_size() == 0);

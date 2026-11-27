@@ -16,6 +16,8 @@ Scenario (numbered steps are printed):
   1-17  start, InitChain, blocks, Transfer through RPC, balances/emission/fees, app_hash vs state
         root, invalid transactions, stop, restart, handshake, continuation, no double emission,
         verify-state;
+  Q     malformed abci_query paths (invalid UTF-8, NUL, 64 KiB) over URI, POST and WebSocket: bounded
+        error answers, both processes alive, blocks continue (audit H1);
   C1    yapd killed when Commit of height H arrives (after FinalizeBlock, before the durable write);
   C2    yapd killed after the durable Commit of height H, before CometBFT receives the response.
 """
@@ -35,8 +37,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "localnet"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "refgen"))
+sys.path.insert(0, HERE)
 import localnet as ln  # noqa: E402
 import bech32m_ref  # noqa: E402
+import rpc_abuse  # noqa: E402
 
 YIP = 1_000_000
 GENESIS = {"alice": 1_000_000 * YIP, "bob": 1_000 * YIP}
@@ -244,6 +248,49 @@ def crash_scenario(net, label, point, burned, alice_out, bob_in, nonce):
     step(label, f"recovered: '{replay}', chain continued to height {h}, {n} app_hashes match, no height twice")
 
 
+def malformed_queries(net, rounds=3):
+    """Q (audit H1): untrusted abci_query paths — invalid UTF-8 through the URI `0x…` form, raw non-UTF-8
+    bytes and lone surrogates in JSON-RPC POST and WebSocket bodies, an embedded NUL, a 64 KiB path —
+    must get a bounded, deterministic error answer; CometBFT and yapd keep running, valid queries keep
+    answering and blocks keep coming."""
+    rpc = net.meta["rpc"]
+    step("Q", f"malformed abci_query paths over URI, POST and WebSocket ({rounds} rounds)")
+    h0 = net.height()
+    first = {}
+    for rnd in range(rounds):
+        cases = []
+        for name, hx in rpc_abuse.ABUSIVE_HEX_PATHS.items():
+            cases.append((f"URI {name}", lambda hx=hx: rpc_abuse.uri(rpc, f"abci_query?path=0x{hx}")))
+        for name, raw in (("non-UTF-8 bytes", b"/\xff"), ("overlong", b"/\xc0\x80"), ("surrogate", b"/\xed\xa0\x80"),
+                          ("embedded NUL", b"/chain\x00"), ("64 KiB", b"/" + b"\xfe" * 65536)):
+            body = rpc_abuse.abci_query_body(raw, rid=rnd + 1)
+            cases.append((f"POST {name}", lambda b=body: rpc_abuse.post(rpc, b)))
+            cases.append((f"WebSocket {name}", lambda b=body: rpc_abuse.websocket(rpc, b)))
+        lone = b'{"jsonrpc":"2.0","id":9,"method":"abci_query","params":{"path":"/\\ud800","data":""}}'
+        cases.append(("POST lone surrogate escape", lambda: rpc_abuse.post(rpc, lone)))
+        cases.append(("WebSocket lone surrogate escape", lambda: rpc_abuse.websocket(rpc, lone)))
+        for name, call in cases:
+            verdict = rpc_abuse.query_verdict(*call())
+            ok = (verdict.startswith("answered:") and not verdict.startswith("answered:0:") and
+                  verdict.endswith(":yap.query")) or (verdict.startswith("rpc-error:") and
+                                                       "malformed or empty Request" not in verdict)
+            check(ok, f"{name}: no bounded error answer: {verdict}")
+            if rnd == 0:
+                first[name] = verdict
+            else:
+                check(first[name] == verdict, f"{name}: answer changed between rounds: {first[name]} vs {verdict}")
+            for proc in ("cometbft", "yapd"):
+                check(net.procs[proc].poll() is None, f"{proc} exited after '{name}' (exit {net.procs[proc].poll()})")
+    code, _, chain = net.query("/chain")
+    check(code == 0 and chain["chain_id"] == net.meta["chain_id"], "a valid query after the malformed ones")
+    h1 = ln.wait_height(net.d, h0 + 3, timeout=30)
+    ylog = open(os.path.join(net.d, "yapd.log")).read()
+    check("FATAL" not in ylog, "yapd logged a fatal error")
+    kinds = sorted(set(first.values()))
+    print(f"    {len(first)} malformed requests x {rounds} rounds answered deterministically ({', '.join(kinds)}); "
+          f"blocks {h0} -> {h1}; both processes alive")
+
+
 def main(yap, yapd, cometbft, yapd_hooks):
     base = os.environ.get("YAP_LIVE_DIR") or tempfile.mkdtemp(prefix="yapnet-")
     d = os.path.join(base, "net")
@@ -346,6 +393,8 @@ def main(yap, yapd, cometbft, yapd_hooks):
         check_economics(net, burned, AMOUNT + FEE, AMOUNT, 1)
         _, _, bob = net.query("/account/" + a["bob"])
         check(bob["nonce"] == "0", "bob nonce changed")
+
+        malformed_queries(net)
 
         step(13, "graceful stop of CometBFT and yapd")
         codes = net.stop()

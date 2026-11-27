@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "yap/abci/framing.hpp"
+#include "yap/abci/invalid_query.hpp"
 
 namespace tendermint::abci {
 class Request;
@@ -33,6 +34,12 @@ class Handler {
 public:
     virtual ~Handler() = default;
     virtual void handle(const tendermint::abci::Request& request, tendermint::abci::Response& response) = 0;
+    /// A Query whose path is not valid UTF-8 (see invalid_query.hpp). Return true after filling an
+    /// ordinary ResponseQuery error; false (the default) keeps the strict behaviour: ResponseException.
+    /// Throwing is handled like a throwing handle().
+    virtual bool handle_invalid_path_query(const InvalidPathQuery& /*query*/, tendermint::abci::Response& /*response*/) {
+        return false;
+    }
 };
 
 struct ServerOptions {

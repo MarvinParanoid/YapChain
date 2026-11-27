@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Transport (framing + Unix socket server): depends only on the generated protobuf bindings.
-add_library(yap_abci STATIC framing.cpp server.cpp)
+add_library(yap_abci STATIC framing.cpp invalid_query.cpp server.cpp)
 add_library(yap::abci ALIAS yap_abci)
 target_include_directories(yap_abci PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(yap_abci PUBLIC yap::abci_proto Threads::Threads)
