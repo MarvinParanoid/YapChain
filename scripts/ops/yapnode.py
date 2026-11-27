@@ -156,11 +156,47 @@ def sha256_bytes(b):
     return hashlib.sha256(b).hexdigest()
 
 
+MONIKER_RE = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+
+
+def validate_node_record(node, where):
+    """The node record (node.json, or the copy in a backup manifest) feeds configuration files and
+    container labels, so a tampered record must not inject anything (audit M2.8.1 M1): every field the
+    tool interprets is checked against the format `init` writes."""
+    if not isinstance(node, dict):
+        raise OpsError(f"{where}: node record is not an object")
+
+    def bad(field):
+        raise OpsError(f"{where}: invalid node record field {field!r}: {node.get(field)!r}")
+
+    if node.get("role") not in ROLES:
+        bad("role")
+    if not isinstance(node.get("moniker"), str) or not re.fullmatch(MONIKER_RE, node["moniker"]):
+        bad("moniker")
+    if not isinstance(node.get("node_id"), str) or not re.fullmatch(r"[0-9a-f]{40}", node["node_id"]):
+        bad("node_id")
+    if not isinstance(node.get("validator_address"), str) or not re.fullmatch(r"[0-9A-Fa-f]{40}", node["validator_address"]):
+        bad("validator_address")
+    if not isinstance(node.get("validator_pubkey"), str) or not re.fullmatch(r"[0-9a-f]{64}", node["validator_pubkey"]):
+        bad("validator_pubkey")
+    for f in ("uid", "gid"):
+        v = node.get(f)
+        if v is not None and (type(v) is not int or not 0 <= v < 2 ** 32):
+            bad(f)
+    c = node.get("chain_id")
+    if c is not None and (not isinstance(c, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,49}", c)):
+        bad("chain_id")
+    g = node.get("genesis_sha256")
+    if g is not None and (not isinstance(g, str) or not re.fullmatch(r"[0-9a-f]{64}", g)):
+        bad("genesis_sha256")
+    return node
+
+
 def load_node(d):
     p = os.path.join(d, "node.json")
     if not os.path.exists(p):
         raise OpsError(f"{d} is not an initialised node directory (no node.json)")
-    return read_json(p)
+    return validate_node_record(read_json(p), p)
 
 
 def node_mounts(d, config_ro=False):
@@ -251,7 +287,7 @@ def build(tag_suffix="local", platform=None, out=None, no_cache=False):
 def init(d, role, moniker, chain_id=None, uid=None, gid=None):
     if role not in ROLES:
         raise OpsError(f"--role must be one of {ROLES}")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", moniker):
+    if not re.fullmatch(MONIKER_RE, moniker):
         raise OpsError("--moniker: 1-64 characters [A-Za-z0-9._-]")
     d = os.path.abspath(d)
     uid, gid = runtime_ids(uid, gid)
@@ -732,23 +768,116 @@ def sha256_file(p):
     return h.hexdigest()
 
 
+BACKUP_FORMAT = "yapnode-backup/1"
+BACKUP_TOP = ("node.json", "compose.env", "cometbft", "yapd")  # what `backup` archives, nothing else
+
+
+def _member_components(name):
+    """'node/<rel>' -> the components of rel, or None when the name is unsafe or not one `backup` writes.
+    Decided per component (never by string prefix): no empty, '.' or '..' component (so no absolute
+    path after the prefix and no traversal), no control characters, NUL or backslash, bounded lengths."""
+    parts = name.split("/")
+    if len(name) > 4096 or len(parts) < 2 or parts[0] != "node":
+        return None
+    comps = parts[1:]
+    for c in comps:
+        if c in ("", ".", "..") or len(c) > 255 or any(ord(ch) < 0x20 or ch in "\\\x7f" for ch in c):
+            return None
+    if comps[0] not in BACKUP_TOP:
+        return None
+    if (comps[0] in ("node.json", "compose.env")) != (len(comps) == 1):
+        return None
+    return comps
+
+
+def _archive_members(t, archive):
+    """Validates every member of an open backup archive. Returns (manifest member, {rel: member}).
+    Only regular files: symlinks, hard links, directories, devices and FIFOs are refused, as are
+    duplicate names and a file that another member would use as a directory."""
+    manifest_member, files = None, {}
+    for m in t.getmembers():
+        if m.name == "MANIFEST.json":
+            if manifest_member is not None or not m.isreg():
+                raise OpsError(f"{archive}: duplicate or non-regular MANIFEST.json")
+            manifest_member = m
+            continue
+        if not m.isreg():
+            raise OpsError(f"{archive}: member {m.name!r} is not a regular file (type {m.type!r})")
+        comps = _member_components(m.name)
+        if comps is None:
+            raise OpsError(f"{archive}: unsafe or unexpected member name {m.name!r}")
+        rel = "/".join(comps)
+        if rel in files:
+            raise OpsError(f"{archive}: duplicate member {m.name!r}")
+        files[rel] = m
+    for rel in files:
+        parts = rel.split("/")
+        for i in range(1, len(parts)):
+            if "/".join(parts[:i]) in files:
+                raise OpsError(f"{archive}: member {'/'.join(parts[:i])!r} is both a file and a directory")
+    if manifest_member is None:
+        raise OpsError(f"{archive}: no MANIFEST.json")
+    return manifest_member, files
+
+
+def _read_manifest(t, member, archive):
+    try:
+        manifest = json.load(t.extractfile(member))
+    except ValueError as e:
+        raise OpsError(f"{archive}: MANIFEST.json is not JSON: {e}") from None
+    if not isinstance(manifest, dict) or manifest.get("format") != BACKUP_FORMAT:
+        raise OpsError(f"{archive}: not a {BACKUP_FORMAT} archive")
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)
+                                              for v in files.values()):
+        raise OpsError(f"{archive}: malformed file list in MANIFEST.json")
+    validate_node_record(manifest.get("node"), f"{archive}: MANIFEST.json")
+    return manifest
+
+
 def verify_backup(archive):
+    """Every member is safe (see _archive_members), the set of files equals the manifest and every
+    hash matches. The manifest is self-describing, not authenticated: keep archives where only the
+    operator can write them."""
     with tarfile.open(archive) as t:
-        manifest = json.load(t.extractfile("MANIFEST.json"))
+        mm, files = _archive_members(t, archive)
+        manifest = _read_manifest(t, mm, archive)
         seen = {}
-        for m in t.getmembers():
-            if m.name == "MANIFEST.json":
-                continue
-            if not m.isfile() or not m.name.startswith("node/") or ".." in m.name.split("/"):
-                raise OpsError(f"{archive}: unexpected member {m.name}")
+        for rel, m in files.items():
             h = hashlib.sha256()
             f = t.extractfile(m)
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
-            seen[m.name[5:]] = h.hexdigest()
+            seen[rel] = h.hexdigest()
     if seen != manifest["files"]:
         raise OpsError(f"{archive}: content differs from its manifest")
     return manifest
+
+
+def _extract_into(t, files, manifest, tmp, skip=()):
+    """Writes the archive's files below tmp. Each file is created new (O_EXCL, O_NOFOLLOW) in a
+    directory whose real path is checked to lie inside tmp, and is hashed while it is written: what
+    lands on disk is exactly what the manifest describes, even if the archive changed after verification."""
+    real_tmp = os.path.realpath(tmp)
+    for rel, m in sorted(files.items()):
+        if rel in skip:
+            continue
+        comps = rel.split("/")
+        parent = os.path.join(tmp, *comps[:-1])
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+        real_parent = os.path.realpath(parent)
+        if os.path.commonpath([real_parent, real_tmp]) != real_tmp:
+            raise OpsError(f"member {rel!r} would be written outside the restore directory")
+        mode = 0o600 if rel in KEY_FILES or rel.endswith("priv_validator_state.json") else 0o644
+        fd = os.open(os.path.join(real_parent, comps[-1]), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+        h = hashlib.sha256()
+        with os.fdopen(fd, "wb") as out, t.extractfile(m) as src:
+            for chunk in iter(lambda: src.read(1 << 20), b""):
+                h.update(chunk)
+                out.write(chunk)
+        os.chmod(os.path.join(real_parent, comps[-1]), mode)
+        if h.hexdigest() != manifest["files"].get(rel):
+            raise OpsError(f"member {rel!r} changed after verification")
 
 
 def restore(archive, d, as_role, validator_key=None, signing_floor=None, original_decommissioned=False, uid=None,
@@ -775,17 +904,10 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
     tmp = tempfile.mkdtemp(prefix=f".{os.path.basename(d)}.restore-", dir=parent)
     try:
         with tarfile.open(archive) as t:
-            for m in t.getmembers():
-                if m.name == "MANIFEST.json":
-                    continue
-                rel = m.name[5:]
-                if as_role == "full" and rel == KEY_FILES[0]:
-                    continue
-                dst = os.path.join(tmp, rel)
-                os.makedirs(os.path.dirname(dst), mode=0o700, exist_ok=True)
-                with t.extractfile(m) as src, open(dst, "wb") as out:
-                    shutil.copyfileobj(src, out)
-                os.chmod(dst, 0o600 if rel in KEY_FILES or rel.endswith("priv_validator_state.json") else 0o644)
+            mm, files = _archive_members(t, archive)
+            if _read_manifest(t, mm, archive) != manifest:
+                raise OpsError(f"{archive}: changed after verification")
+            _extract_into(t, files, manifest, tmp, skip=(KEY_FILES[0],) if as_role == "full" else ())
         for sub in ("cometbft/config", "cometbft/data", "yapd", "abci"):
             os.makedirs(os.path.join(tmp, sub), mode=0o700, exist_ok=True)
         cfg = os.path.join(tmp, "cometbft", "config")

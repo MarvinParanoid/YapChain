@@ -91,6 +91,9 @@ if(YAP_BUILD_TESTS)
   # Final state verification of the container suite (M2.7.2): quiescence over a whole window, coverage
   # through the quiescent height, reference root per durable height; simulated clock, no Docker.
   add_test(NAME docker:final-state COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/docker/test_final_state.py)
+  # Backup archive validation and restore extraction (audit M2.8.1 M1): malicious archives in a temporary
+  # directory, Docker calls stubbed, no privileges.
+  add_test(NAME ops:backup-archive COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_backup_archive.py)
   add_test(NAME e2e:workflow COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_e2e_workflow.py $<TARGET_FILE:yap>)
   add_test(NAME cli:tx COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_tx_cli.py $<TARGET_FILE:yap>)
 
