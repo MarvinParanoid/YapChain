@@ -18,6 +18,7 @@
 
 #include "commands.hpp"
 #include "network_config.hpp"
+#include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
 #include "yap/crypto/address.hpp"
 #include "yap/crypto/hash.hpp"
@@ -54,13 +55,17 @@ public:
         j_[k] = std::move(v);
         if (!json_) out(k, human);
     }
-    void finish() const {
+    void finish() {
+        if (finished_) return;
+        finished_ = true;
         if (json_) std::cout << j_.dump(2) << "\n";
     }
     [[nodiscard]] bool json() const { return json_; }
+    [[nodiscard]] bool finished() const { return finished_; }
 
 private:
     bool json_;
+    bool finished_ = false;
     Json j_ = Json::object();
 };
 
@@ -159,6 +164,11 @@ rpc::Status check_identity(Session& s, bool require) {
     return status;
 }
 
+void amount(Report& r, const std::string& k, std::uint64_t yip) {
+    r.u64(k + "_yip", yip);
+    r.str(k, wallet::format_amount(yip));
+}
+
 void add_network_flags(CLI::App* app, NetState& st) {
     app->add_option("--rpc", st.flags.rpc, "CometBFT RPC endpoint, http(s)://host:port (default: config, $YAP_RPC, " +
                                                std::string(kDefaultRpc) + ")");
@@ -168,6 +178,9 @@ void add_network_flags(CLI::App* app, NetState& st) {
     app->add_option("--timeout-ms", st.flags.timeout_ms, "Timeout of one RPC request");
     app->add_option("--max-response-bytes", st.flags.max_response_bytes, "Largest accepted RPC response");
     app->add_option("--ca-file", st.flags.ca_file, "Extra trusted CA certificate (PEM) for https endpoints");
+    app->add_option("--max-fee", st.flags.max_fee,
+                    "Local fee limit: never sign a fee above it, --yes included (integer yip or e.g. 0.5YAP; default: "
+                    "config, then " + wallet::format_amount(kDefaultMaxFee) + ")");
     app->add_flag("--json", st.flags.json, "Print one JSON object (u64 values as decimal strings)");
 }
 
@@ -185,6 +198,8 @@ void cmd_config_show(const Context& ctx, const NetState& st) {
     r.u64("timeout_ms", static_cast<std::uint64_t>(c.timeout_ms.value));
     r.u64("max_response_bytes", c.max_response_bytes.value);
     r.str("ca_file", c.ca_file.value.empty() ? "(system CA store)" : c.ca_file.value);
+    amount(r, "max_fee", c.max_fee.value);
+    r.str("max_fee_source", c.max_fee.source);
     r.finish();
 }
 
@@ -252,11 +267,6 @@ std::string upper_hex(ByteView b) {
         if (c >= 'a' && c <= 'f') c = static_cast<char>(c - 'a' + 'A');
     }
     return s;
-}
-
-void amount(Report& r, const std::string& k, std::uint64_t yip) {
-    r.u64(k + "_yip", yip);
-    r.str(k, wallet::format_amount(yip));
 }
 
 void latest_only(Report& r, std::uint64_t h) {
@@ -437,9 +447,52 @@ tx::SignedTx check_local(const NetworkConfig& cfg, ByteView bytes, bool skip_sig
     return std::move(*stx);
 }
 
-void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::uint64_t> expires, const SendOptions& o);
+/// `sent`: the signed bytes when called right after this command broadcast them (empty for `network wait`).
+void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::uint64_t> expires, const SendOptions& o,
+                ByteView sent = {});
 
-/// Sends once with broadcast_tx_sync and reports what is known. Never re-sends.
+/// Recovery advice for every uncertain outcome, keyed to the ORIGINAL transaction (audit M7): look it
+/// up by hash, and if it must be retried, re-send these exact signed bytes — a re-send can never execute
+/// twice (same nonce), a newly signed replacement can.
+void recovery_advice(Report& r, const std::string& hx, ByteView bytes) {
+    r.str("signed_tx", to_hex(bytes));
+    r.str("recovery", "check `yap network tx " + hx + "` (or `yap network wait " + hx + "`) before doing anything else; "
+                      "to retry, re-send exactly signed_tx with `yap network send` — never sign a new transaction for "
+                      "the same payment while this one may still be executed");
+}
+
+/// Everything after broadcast_tx_sync may have reached the node: an error there must never be reported
+/// as "not sent" or exit 6 (audit M7). Any RPC failure or local error becomes an explicit unknown
+/// outcome (exit 8) that keeps the status already established (accepted_mempool, already_known).
+template <class F>
+void after_broadcast(Report& r, const std::string& hx, ByteView bytes, F&& f) {
+    const auto unknown = [&](const std::string& what) {
+        if (r.finished()) throw ReportedError(kExitUnknown, what + "; the transaction may have reached the node");
+        r.str("execution", "unknown");
+        r.str("last_rpc_error", what);
+        recovery_advice(r, hx, bytes);
+        r.finish();
+        throw ReportedError(kExitUnknown, what + "; the transaction may have reached the node — outcome unknown, "
+                                                 "not sent again (check `yap network tx " + hx + "`)");
+    };
+    try {
+        f();
+    } catch (const ReportedError&) {
+        throw;
+    } catch (const rpc::TransportError& e) {
+        unknown(e.what());
+    } catch (const rpc::MalformedResponse& e) {
+        unknown(e.what());
+    } catch (const rpc::RpcError& e) {
+        unknown(e.what());
+    } catch (const CliError& e) {
+        unknown(e.what());
+    }
+}
+
+/// Sends once with broadcast_tx_sync and reports what is known. Never re-sends. Outcomes:
+/// not sent (exit 6, only when the request provably never left), rejected (2), accepted_mempool (0),
+/// finalized (0 / 9) and unknown (8, with the hash and the signed bytes for recovery).
 void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<std::uint64_t> expires,
                           const SendOptions& o) {
     const Hash32 hash = crypto::sha256(bytes);
@@ -453,10 +506,12 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
     } catch (const rpc::TransportError& e) {
         if (!e.request_sent()) throw CliError(kExitNetwork, std::string(e.what()) + " (the transaction was not sent)");
         r.str("status", "unknown");
+        recovery_advice(r, hx, bytes);
         r.finish();
         throw ReportedError(kExitUnknown, std::string(e.what()) + ": the node may or may not have accepted it" + recheck);
     } catch (const rpc::MalformedResponse& e) {
         r.str("status", "unknown");
+        recovery_advice(r, hx, bytes);
         r.finish();
         throw ReportedError(kExitUnknown, std::string(e.what()) + recheck);
     } catch (const rpc::RpcError& e) {
@@ -468,18 +523,24 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
         }
         // The node has seen these exact bytes before (executed, or still in a mempool somewhere).
         r.str("status", "already_known");
-        if (o.wait) return wait_final(s, r, hash, expires, o);
-        if (const auto t = s.client->tx(hash)) {
-            report_finalized(r, s.cfg, *t);
+        after_broadcast(r, hx, bytes, [&] {
+            if (o.wait) return wait_final(s, r, hash, expires, o, bytes);
+            if (const auto t = s.client->tx(hash)) {
+                report_finalized(r, s.cfg, *t);
+                r.finish();
+                if (t->code != 0) throw ReportedError(kExitTxFailed, "finalized with execution code " + std::to_string(t->code));
+                return;
+            }
+            r.str("execution", "unknown");
+            recovery_advice(r, hx, bytes);
             r.finish();
-            if (t->code != 0) throw ReportedError(kExitTxFailed, "finalized with execution code " + std::to_string(t->code));
-            return;
-        }
-        r.finish();
-        throw ReportedError(kExitUnknown, "the node already received this transaction earlier and it is not final yet" + recheck);
+            throw ReportedError(kExitUnknown, "the node already received this transaction earlier and it is not final yet" + recheck);
+        });
+        return;
     }
     if (br.hash != hx) {
         r.str("status", "unknown");
+        recovery_advice(r, hx, bytes);
         r.finish();
         throw ReportedError(kExitUnknown, "the node answered for another hash " + br.hash + recheck);
     }
@@ -500,6 +561,7 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
         }
         r.str("execution", "unknown: ERR_NONCE means the sender's nonce is already used, possibly by this very "
                            "transaction (not in this node's index); check `yap network tx " + hx + "` before re-sending");
+        recovery_advice(r, hx, bytes);
     }
     if (br.code != 0) {
         r.str("status", "rejected");
@@ -515,7 +577,7 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
         r.finish();
         return;
     }
-    wait_final(s, r, hash, expires, o);
+    after_broadcast(r, hx, bytes, [&] { wait_final(s, r, hash, expires, o, bytes); });
 }
 
 struct NewTxArgs {
@@ -578,6 +640,17 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     if (a.ttl == 0) throw CliError(kExitUsage, "--ttl must be >= 1");
     b.expires_at_height = expires.value_or(std::max(acc.height, status.latest_height) + std::min(a.ttl, max_ttl));
     b.fee = a.fee.empty() ? min_fee : parse_yip(a.fee, "--fee");
+    // Audit M8: the node's min_fee is untrusted input. Nothing above the local limit is signed, whether
+    // the fee came from the node or from --fee, and --yes changes nothing; only an explicit --max-fee
+    // (or max_fee in network.json) raises the limit.
+    if (b.fee > s.cfg.max_fee.value) {
+        throw CliError(kExitRejected,
+                       "fee " + wallet::format_amount(b.fee) +
+                           (a.fee.empty() ? " (min_fee reported by " + s.cfg.rpc.value + ")" : std::string(" (--fee)")) +
+                           " exceeds the local fee limit " + wallet::format_amount(s.cfg.max_fee.value) + " (" +
+                           s.cfg.max_fee.source + "); nothing was signed. If this fee is intended, allow it explicitly "
+                           "with --max-fee");
+    }
     if (a.memo.size() > tx::kMemoCeiling) throw CliError(kExitUsage, "memo longer than 1024 bytes");
     b.memo.assign(a.memo.begin(), a.memo.end());
     const std::uint64_t amt = parse_yip(a.amount, "--amount");
@@ -591,7 +664,11 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     } else {
         b.payload = tx::Burn{amt};
     }
+    const auto debit = checked_add(amt, b.fee);
+    if (!debit) throw CliError(kExitRejected, "amount + fee overflows a u64; nothing was signed");
     summary += kind + " amount: " + wallet::format_amount(amt) + "\nfee: " + wallet::format_amount(b.fee) +
+               " (limit " + wallet::format_amount(s.cfg.max_fee.value) + ", " + s.cfg.max_fee.source + ")" +
+               "\ntotal debit: " + wallet::format_amount(*debit) +
                "\nnonce: " + std::to_string(b.nonce) + (nonce ? " (given)" : " (from the node)") +
                "\nexpires_at_height: " + std::to_string(b.expires_at_height) + "\nrpc: " + s.cfg.rpc.value + "\n";
     confirm(a, summary);
@@ -608,6 +685,7 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     if (kind == "transfer") r.str("to", a.to);
     amount(r, "amount", amt);
     amount(r, "fee", b.fee);
+    amount(r, "total_debit", amt + b.fee);  // checked above
     r.u64("nonce", b.nonce);
     r.u64("expires_at_height", b.expires_at_height);
     if (!a.out.empty()) r.str("tx_file", a.out);
@@ -638,7 +716,8 @@ void cmd_send(const Context& ctx, const NetState& st, const std::string& file, c
 /// be INCLUDED (protocol T1; heights only grow). The index is then re-checked (immediately, closing the
 /// race between tx() and status(), and for a short grace period for a lagging indexer) and the result
 /// is "unknown" with both facts. The mempool is never relied upon; nothing is ever re-sent.
-void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::uint64_t> expires, const SendOptions& o) {
+void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::uint64_t> expires, const SendOptions& o,
+                ByteView sent) {
     using Clock = std::chrono::steady_clock;
     const std::string hx = upper_hex(hash);
     const auto deadline = Clock::now() + std::chrono::seconds(o.wait_timeout_s);
@@ -677,6 +756,8 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
             }
         } catch (const rpc::RpcError& e) {
             if (e.data().contains("transaction indexing is disabled")) {
+                // `network wait`: exit 6 (nothing was sent). Right after a broadcast, after_broadcast()
+                // turns this into an unknown outcome (exit 8): the transaction was sent.
                 throw CliError(kExitNetwork, "the node does not index transactions (tx_index.indexer = \"null\"); "
                                              "confirmation needs a node with the \"kv\" indexer");
             }
@@ -708,6 +789,7 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
                               "`yap network tx " + hx + "` or `yap network wait " + hx + "`");
             }
             if (errors != 0) r.str("last_rpc_error", last_error);
+            if (!sent.empty()) recovery_advice(r, hx, sent);
             r.finish();
             throw ReportedError(kExitUnknown, grace_end ? "outcome unknown: the inclusion window is closed (height " +
                                                               std::to_string(closed_at) + " > expires_at_height " +
@@ -757,7 +839,7 @@ void register_network(CLI::App& app, Context& ctx) {
     cfg->require_subcommand(1);
     auto* show = cfg->add_subcommand("show", "Effective settings and where each comes from");
     show->callback([&ctx, st] { guarded(*st, [&] { cmd_config_show(ctx, *st); }); });
-    auto* set = cfg->add_subcommand("set", "Store --rpc / --chain-id / timeouts / --ca-file in the config file");
+    auto* set = cfg->add_subcommand("set", "Store --rpc / --chain-id / timeouts / --ca-file / --max-fee in the config file");
     set->callback([&ctx, st] {
         guarded(*st, [&] {
             save_network_config(ctx, st->flags);

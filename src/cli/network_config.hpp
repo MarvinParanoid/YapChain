@@ -28,6 +28,10 @@ enum NetExitCode : int {
 };
 
 inline constexpr const char* kDefaultRpc = "http://127.0.0.1:26657";
+/// Local fee limit (audit M2.8.1 M8): the largest fee `network transfer/burn` signs without an explicit
+/// --max-fee or `max_fee` in network.json. 100,000 yip = 0.1 YAP = 100x the testnet min_fee. Fee parameters
+/// from the RPC node are untrusted: a node asking for more is refused, --yes does not bypass the limit.
+inline constexpr std::uint64_t kDefaultMaxFee = 100'000;
 
 /// A failure whose result was already printed (with --json, as the command's JSON object): main
 /// only reports the message on stderr and exits with the code.
@@ -51,6 +55,7 @@ struct NetworkConfig {
     Setting<long> timeout_ms{30'000, "default"};
     Setting<std::uint64_t> max_response_bytes{16u << 20, "default"};
     Setting<std::string> ca_file{"", "default"};
+    Setting<std::uint64_t> max_fee{kDefaultMaxFee, "default"};
 
     [[nodiscard]] rpc::HttpOptions http() const;
     [[nodiscard]] bool has_chain_id() const { return !chain_id.value.empty(); }
@@ -65,6 +70,7 @@ struct NetworkFlags {
     std::optional<long> connect_timeout_ms, read_timeout_ms, timeout_ms;
     std::optional<std::uint64_t> max_response_bytes;
     std::string ca_file;
+    std::string max_fee;  ///< amount text (integer yip or e.g. 0.5YAP); empty = not given
     bool json = false;
 };
 

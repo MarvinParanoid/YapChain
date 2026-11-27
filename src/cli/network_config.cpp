@@ -8,6 +8,7 @@
 
 #include "yap/chain/genesis.hpp"
 #include "yap/tx/chain_id.hpp"
+#include "yap/wallet/amount.hpp"
 
 namespace yap::cli {
 namespace {
@@ -28,6 +29,14 @@ void check_timeout(long v, const char* name) {
     if (v < 100 || v > kMaxTimeoutMs) {
         throw CliError(kExitUsage, std::string(name) + " must be between 100 and " + std::to_string(kMaxTimeoutMs) + " ms");
     }
+}
+
+std::uint64_t parse_max_fee(const std::string& text, const std::string& source) {
+    const auto v = wallet::parse_amount(text);
+    if (!v || *v == 0) {
+        throw CliError(kExitUsage, "invalid max fee '" + text + "' from " + source + " (integer yip >= 1, or e.g. 0.5YAP)");
+    }
+    return *v;
 }
 
 Json read_file_json(const std::filesystem::path& p) {
@@ -80,6 +89,9 @@ NetworkConfig load_network_config(const Context& ctx) {
         } else if (k == "ca_file") {
             if (!v.is_string()) throw bad();
             c.ca_file = {v.get<std::string>(), src};
+        } else if (k == "max_fee") {
+            if (!v.is_string()) throw bad();
+            c.max_fee = {parse_max_fee(v.get<std::string>(), path.string()), src};
         } else {
             throw CliError(kExitUsage, path.string() + ": unknown key '" + k + "'");
         }
@@ -98,6 +110,7 @@ NetworkConfig resolve_network_config(const Context& ctx, const NetworkFlags& f) 
     if (f.timeout_ms) c.timeout_ms = {*f.timeout_ms, "flag"};
     if (f.max_response_bytes) c.max_response_bytes = {*f.max_response_bytes, "flag"};
     if (!f.ca_file.empty()) c.ca_file = {f.ca_file, "flag"};
+    if (!f.max_fee.empty()) c.max_fee = {parse_max_fee(f.max_fee, "--max-fee"), "flag"};
 
     if (const auto e = rpc::check_endpoint(c.rpc.value); !e.empty()) {
         throw CliError(kExitUsage, e + " (rpc from " + c.rpc.source + ": '" + c.rpc.value + "')");
@@ -131,6 +144,7 @@ void save_network_config(const Context& ctx, const NetworkFlags& v) {
     if (v.timeout_ms) j["timeout_ms"] = *v.timeout_ms;
     if (v.max_response_bytes) j["max_response_bytes"] = *v.max_response_bytes;
     if (!v.ca_file.empty()) j["ca_file"] = std::filesystem::absolute(v.ca_file).string();
+    if (!v.max_fee.empty()) j["max_fee"] = std::to_string(parse_max_fee(v.max_fee, "--max-fee"));
     std::filesystem::create_directories(ctx.home);
     const std::string text = j.dump(2) + "\n";
     write_file_bytes(path, as_bytes(text), /*overwrite=*/true);
