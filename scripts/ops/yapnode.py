@@ -221,6 +221,30 @@ def running_containers(d):
     return [c for c in containers_of(d) if c["State"]["Running"]]
 
 
+def running_node_dirs():
+    """Node directories of every running YapChain container on this host (compose label)."""
+    r = run([DOCKER, "ps", "--filter", "label=io.yapchain.node-dir", "--format", '{{.Label "io.yapchain.node-dir"}}'],
+            check=False)
+    if r.returncode != 0:
+        raise OpsError(f"cannot list running containers: {r.stderr.strip()[:200]}")
+    return sorted({x.strip() for x in r.stdout.splitlines() if x.strip()})
+
+
+def local_signers(validator_address, exclude=None):
+    """Running node directories on this host whose validator address equals `validator_address`."""
+    out = []
+    for nd in running_node_dirs():
+        if exclude and os.path.abspath(nd) == os.path.abspath(exclude):
+            continue
+        try:
+            other = read_json(os.path.join(nd, "node.json"))
+        except (OSError, ValueError):
+            continue
+        if str(other.get("validator_address", "")).upper() == validator_address.upper():
+            out.append(nd)
+    return out
+
+
 def require_stopped(d):
     live = running_containers(d)
     if live:
@@ -945,7 +969,13 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
             pv = read_json(os.path.join(cfg, "priv_validator_key.json"))
             if pv["address"] != node["validator_address"]:
                 raise OpsError("the validator key does not belong to the backed-up node")
-            _raise_floor(os.path.join(tmp, "cometbft", "data", "priv_validator_state.json"), int(signing_floor))
+            pvs_path = os.path.join(tmp, "cometbft", "data", "priv_validator_state.json")
+            _check_floor_above_backup(int(signing_floor), manifest, pvs_path)
+            others = local_signers(node["validator_address"], exclude=d)
+            if others:
+                raise OpsError(f"validator {node['validator_address']} is running on this host in {others}: never "
+                               f"run two validators with one key (stop and decommission the original first)")
+            _raise_floor(pvs_path, int(signing_floor))
         if not os.path.exists(os.path.join(cfg, "node_key.json")):
             raise OpsError("the backup has no node key; restore with --as full (a new node key is created)")
         node["node_id"] = cometbft(["show-node-id", "--home", CMT], mounts, uid, gid).stdout.strip()
@@ -968,6 +998,24 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
         raise
     log(f"restored {archive} into {d} as {as_role}: height {vs.get('height')} state root {vs.get('state_root')}")
     return node, vs
+
+
+def _check_floor_above_backup(floor, manifest, pvs_path):
+    """Audit M2.8.1 M9: a signing floor at or below a height the backup itself shows as reached protects
+    nothing (the original may have signed up to there) — refuse it instead of silently keeping the old
+    signing state. Necessary, not sufficient: the original may have signed beyond the backup; the floor
+    must be above the network's real height (docs/operations.md)."""
+    db_h = int((manifest.get("verify_state") or {}).get("height") or 0)
+    sig_h = 0
+    if os.path.exists(pvs_path):
+        try:
+            sig_h = int(read_json(pvs_path).get("height", "0"))
+        except (ValueError, OSError):
+            raise OpsError("the archived priv_validator_state.json is unreadable; refusing validator recovery") from None
+    if floor <= max(db_h, sig_h):
+        raise OpsError(f"--signing-floor-height {floor} is not above the heights this backup shows as reached "
+                       f"(database {db_h}, signing state {sig_h}); the floor must exceed the network's current "
+                       f"height (docs/operations.md, validator recovery)")
 
 
 def _raise_floor(path, height):
