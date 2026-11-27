@@ -12,10 +12,13 @@ containers at once, a network partition of one validator (docker network disconn
 restart. Senders' keys derive from the seed (never written); transactions are built and signed by the
 independent Python reference (tools/refgen) and checked against the independent model.
 
-At the end: every node at the same height; every common height identical on all five nodes (block hash,
-header app hash, results, each yapd's own state root, each height committed exactly once per node across
-all crashes and restarts); balances, nonces, supply, minted and burned of every account on every node =
-model; `yap verify-state` of all five databases. Resource samples (docker stats), disk growth, block
+At the end: every common height identical on all five nodes (block hash, header app hash, results, each
+yapd's own state root); balances, nonces, supply, minted and burned of every account on every node = model;
+then the deterministic final verification shared with the container suite (dockernet.final_verification,
+audit M2.8.1 M3): quiescent height F with two validators stopped, the model and the independent reference
+executor through F (every Header(h).AppHash = reference root of h-1), `yap verify-state` of all five
+databases, each durable root = reference root of its own height and = the node's own durable history
+(every height exactly once across all crashes and restarts). No block of the run is left unverified. Resource samples (docker stats), disk growth, block
 intervals and throughput go to <base>/soak-report.json.
 """
 import argparse
@@ -304,43 +307,44 @@ def main(argv):
         hi = net.min_height(net.validators)
         net.wait_height(hi + 3, nodes=net.nodes, timeout=300)
         top = net.min_height(net.nodes) - 1
-        step("S4", f"strict comparison of heights 1..{top} on all five nodes")
+        step("S4", f"strict comparison of heights 1..{top} on all five nodes; model and reference executor")
         livenet.check_same_chain(net, net.nodes, top)
         model.extend(top, net.validators[0])
         for n in net.nodes:
             livenet.check_node_state(net, model, n, dn.all_accounts(net) + list(extra))
-        times = []
-        for h in range(2, top + 1):
-            times.append(dn.yapnode.parse_rfc3339(net.validators[0].header(h)["time"]).timestamp())
-        intervals = sorted(b - c for b, c in zip(times[1:], times[:-1]))
-        report["blocks"] = top
-        report["transactions_executed"] = len(model.included)
+        load_top = top
         report["transactions_sent"] = soak.sent
         report["load_seconds"] = round(load_t1 - load_t0, 1)
-        report["load_heights"] = [h_load0, top]
-        report["throughput_tx_per_s"] = round(len(model.included) / max(1, load_t1 - load_t0), 1)
-        report["block_interval_s"] = {"median": round(statistics.median(intervals), 3),
-                                      "p95": round(intervals[int(0.95 * (len(intervals) - 1))], 3),
-                                      "max": round(intervals[-1], 1)}
-        st = model.at(top)
-        report["minted"], report["burned"] = st["minted"], st["burned"]
+        report["load_heights"] = [h_load0, load_top]
         report["faults"] = soak.faults
         stats.stop_flag.set()
         report["resources"] = summarize(stats.samples)
         report["disk_end_bytes"] = {n.name: du(n.dir) for n in net.nodes}
         report["restarts"] = {n.name: {w: n.state(w)["restarts"] for w in ("yapd", "cometbft")} for n in net.nodes}
-        step("S5", "compose down; verify-state of every database; exactly-once commits")
-        net.down()
-        report["verify_state"] = {}
-        for n in net.nodes:
-            vs = net.verify_state(n)
-            report["verify_state"][n.name] = vs
-            roots = n.roots()
-            for h in range(1, int(vs["height"]) + 1):
-                check(h in roots, f"{n}: height {h} has no Commit record")
-        roots_at = {n.name: report["verify_state"][n.name]["state_root"] for n in net.nodes}
-        heights = {n.name: int(report["verify_state"][n.name]["height"]) for n in net.nodes}
-        note(f"final heights {heights}")
+        step("S5", "deterministic final verification through shutdown (audit M3): quiescent height F, model and "
+                   "reference executor through F, every durable database = reference root of its own height and = "
+                   "its own durable history (each height exactly once)")
+        F, durable, summary = dn.final_verification(net, model, compare_from=top,
+                                                    accounts=dn.all_accounts(net) + list(extra))
+        report["final"] = summary
+        report["verify_state"] = {name: {"height": str(h), "state_root": r} for name, (h, r) in durable.items()}
+        times = []
+        for h in range(2, F + 1):
+            times.append(dn.yapnode.parse_rfc3339(model.block_times[h]).timestamp())
+        intervals = sorted(b - c for b, c in zip(times[1:], times[:-1]))
+        report["blocks"] = F
+        report["strict_comparison"] = {"all_five_nodes": [1, summary["compared_all_nodes"][1]],
+                                       "remaining_nodes_to_F": summary["compared_remaining_nodes"]}
+        report["reference_coverage"] = {"from": 0, "to": F, "durable_heights": sorted({h for h, _ in durable.values()})}
+        report["transactions_executed"] = len(model.included)
+        report["throughput_tx_per_s"] = round(len(model.included) / max(1, load_t1 - load_t0), 1)
+        report["block_interval_s"] = {"median": round(statistics.median(intervals), 3),
+                                      "p95": round(intervals[int(0.95 * (len(intervals) - 1))], 3),
+                                      "max": round(intervals[-1], 1)}
+        st = model.at(F)
+        report["minted"], report["burned"] = st["minted"], st["burned"]
+        check(F >= a.blocks, f"only {F} blocks (target {a.blocks})")
+        note(f"final heights {dict(sorted((k, h) for k, (h, _) in durable.items()))}; reference coverage 0..{F}")
         ok = True
     except Fail as e:
         print(f"FAILED: {e}", file=sys.stderr)

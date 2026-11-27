@@ -21,9 +21,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tests", "integration"))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts", "ops"))
 import livenet  # noqa: E402
-from livenet import Fail, check, wait_until  # noqa: E402,F401
+from livenet import Fail, check, note, wait_until  # noqa: E402,F401
+import abci_socket  # noqa: E402
+import final_state  # noqa: E402
 import yapnode  # noqa: E402
 import localnet as ln  # noqa: E402
 
@@ -296,3 +299,105 @@ def check_node_state(net, model, node, names):
 
 def all_accounts(net):
     return list(net.addresses.values()) + [livenet.POOL, livenet.TREASURY]
+
+
+# ------------------------------------------------------------------ final verification (M2.7.2, M2.8.1a)
+#
+# Deterministic regardless of shutdown speed (tests/docker/final_state.py): the network is brought to a
+# quiescent height F (two of four validators stopped: no quorum), the model — with its independent
+# reference executor (tests/integration/reference_chain.py) — is extended through F from block data, and
+# every durable database must then be at a height <= F that both cover, with the reference root of its own
+# height, and equal to the durable history in its own log (each height exactly once). Used by the container
+# suite and the container soak (audit M2.8.1 M3).
+
+QUIET_WINDOW_S = 10.0     # no commit for this long on any remaining node
+QUIET_DEADLINE_S = 120.0
+
+
+def app_height(n):
+    return int(n.rpc("abci_info")["response"].get("last_block_height") or 0)
+
+
+def heights_of(nodes):
+    return {n.name: (n.height(), app_height(n)) for n in nodes}
+
+
+def wait_terminated(v, which, pid, timeout=30):
+    wait_until(lambda: abci_socket.pid_gone(pid) and not v.alive(which), timeout,
+               f"{v}/{which} (host pid {pid}) to terminate")
+
+
+def final_verification(net, model, shutdown_delay=0.0, compare_from=None, accounts=None):
+    """Returns (F, {node: (durable height, root)}, summary). compare_from: first height of the strict
+    all-node comparison while every node runs (default: the last 60 heights; the soak passes the height
+    up to which it already compared, so the coverage is contiguous)."""
+    nodes = list(net.nodes)
+    accounts = accounts if accounts is not None else all_accounts(net)
+    # 1. While every node runs: same chain (hashes, app hashes, results), every account = model on every node.
+    hi = net.min_height() - 1
+    lo = max(1, hi - 60) if compare_from is None else max(1, min(compare_from, hi))
+    livenet.check_same_chain(net, nodes, hi, lo=lo)
+    for n in nodes:
+        livenet.check_node_state(net, model, n, accounts)
+    # 2. Quiescence. No transaction submission may still be in flight.
+    wait_until(lambda: all(int(n.rpc("num_unconfirmed_txs")["n_txs"]) == 0 for n in nodes), 120,
+               "empty mempools (no transaction submission in flight)")
+    stop = net.validators[2:4]
+    rest = [n for n in nodes if n not in stop]
+    for i, n in enumerate(stop):
+        if i:   # the first stopped validator falls behind: databases end at different valid heights
+            net.wait_height(net.min_height(rest + stop[i:]) + 2, nodes=rest + stop[i:], timeout=120)
+        pids = {w: n.state(w)["pid"] for w in ("yapd", "cometbft")}
+        for w in ("yapd", "cometbft"):
+            sh([DOCKER, "update", "--restart", "no", n.container(w)])   # cannot restart automatically
+        n.stop()
+        for w, pid in pids.items():
+            wait_terminated(n, w, pid)
+    vs = model.valset(rest[0])
+    online = sum(livenet.POWER for v in net.validators if v not in stop)
+    check(3 * online <= 2 * livenet.POWER * len(vs), f"quorum still present: online power {online} of {livenet.POWER * len(vs)}")
+    F, nobs, span = final_state.wait_quiescent(lambda: heights_of(rest), QUIET_WINDOW_S, QUIET_DEADLINE_S)
+    note(f"quorum lost ({[str(n) for n in stop]} stopped, restart policy off); quiescent at F={F} on "
+         f"{[str(n) for n in rest]}: {nobs} identical observations over {span}s")
+    # 3. The model and its reference executor through F: every Header(h).AppHash = reference root of h-1,
+    #    every transaction valid under both, balances/nonces/issuance/burns of both agree.
+    model.extend(F, rest[0])
+    ref_roots = dict(model.ref.roots)
+    check(max(ref_roots) == F, f"reference roots cover up to {max(ref_roots)}, F = {F}")
+    livenet.check_same_chain(net, rest, F, lo=max(1, hi - 1))
+    for n in rest:
+        check(livenet.check_node_state(net, model, n, accounts) == F, f"{n}: state not answered at {F}")
+    final_state.confirm_still(lambda: heights_of(rest), F, QUIET_WINDOW_S)
+    note(f"model and reference executor extended through {F}; Header(h+1).AppHash = reference root of h for 0..{F - 1}; "
+         f"balances, nonces, issuance and burns of model and reference agree; still {F} after another "
+         f"{QUIET_WINDOW_S:.0f}s")
+    # 4. Shutdown (optionally slow: node by node with a delay, observing the others in between).
+    if shutdown_delay:
+        for i, n in enumerate(rest):
+            time.sleep(shutdown_delay)   # deliberate delay injection (not synchronisation)
+            n.stop()
+            others = rest[i + 1:]
+            if others:
+                final_state.confirm_still(lambda: heights_of(others), F, 1.0, min_obs=2)
+        note(f"delayed shutdown: {len(rest)} nodes stopped one by one, {shutdown_delay}s apart; still {F}")
+    net.down()
+    # 5. Offline: every durable database against the references at its own height, and against the durable
+    #    history of its own log (every height exactly once, contiguous from genesis).
+    durable = {}
+    for n in nodes:
+        vs_out = net.verify_state(n)
+        durable[n.name] = (int(vs_out["height"]), vs_out["state_root"])
+        hist = n.durable()
+        check(hist.tip == durable[n.name], f"{n}: verify-state {durable[n.name]} != durable history of its log {hist.tip}")
+        check(hist.contiguous() and min(hist.roots) == 0, f"{n}: durable history not contiguous from genesis")
+        for h, root in hist.roots.items():
+            check(ref_roots.get(h) == root, f"{n}: durable root of height {h} {root} != reference {ref_roots.get(h)}")
+    common = final_state.verify_final(durable, F, set(model.states), ref_roots)
+    st = model.at(common)
+    summary = {"quiescent_height": F, "durable": durable, "minted": st["minted"], "burned": st["burned"],
+               "transactions": len(model.included), "compared_all_nodes": [lo, hi],
+               "compared_remaining_nodes": [max(1, hi - 1), F], "reference_roots": [0, F]}
+    note(f"verify-state ok on {len(durable)} databases at heights {sorted({h for h, _ in durable.values()})} "
+         f"(all <= F={F}), each root = reference root of its height and = its own durable history; every height "
+         f"of every node's history = reference root; {len(model.included)} transactions executed exactly once")
+    return F, durable, summary
