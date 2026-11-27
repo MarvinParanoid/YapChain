@@ -3,6 +3,7 @@
 
 #include "ledger_fixture.hpp"
 #include "yap/common/checked.hpp"
+#include "yap/state/block.hpp"
 #include "yap/state/economics.hpp"
 
 using namespace yap;
@@ -91,4 +92,42 @@ TEST_CASE("genesis supply accounting", "[economics]") {
     const std::vector<std::uint64_t> huge{kU64Max, 1};
     CHECK_FALSE(state::genesis_chain_state(huge, 0, kU64Max).has_value());
     CHECK(state::genesis_chain_state({}, 0, 1) == state::ChainState{0, 0, 0, 0, 0});
+}
+
+TEST_CASE("supply invariants fail-stop after a block in every build, Release included (audit L1)", "[economics][invariants]") {
+    const auto run = [](state::ChainState cs, tx::ChainParams p = tx::testnet_params()) {
+        Net net(p);
+        {
+            state::Overlay o(&net.store);
+            state::State(o).put_chain_state(cs);
+            o.apply_to(net.store);
+        }
+        state::Overlay block(&net.store);
+        state::BlockContext ctx;
+        ctx.chain_id = "yapchain-testnet-1";
+        ctx.height = cs.height + 1;
+        ctx.time_ms = cs.last_time_ms + 1;
+        return state::execute_block(block, ctx.chain_id, ctx);
+    };
+    // Consistent state: the empty block mints the reward (to the Treasury: no signers at height 1).
+    CHECK_NOTHROW(run({0, 0, 0, 0, 0}));
+    // total_supply != total_minted - total_burned: invariant 2, regardless of NDEBUG.
+    try {
+        (void)run({0, 0, 1'000'000, 1'000'000, 1});
+        FAIL("a broken supply invariant was committed");
+    } catch (const FailStop& e) {
+        CHECK(std::string(e.what()).find("invariant 2") != std::string::npos);
+    }
+    // A stored total_minted already above max_issuance (emission itself is capped by the headroom, so only a
+    // damaged state gets there): the block must not be committed — invariant 3, or the emission's own
+    // fail-stop on a negative headroom; either way FailStop, regardless of NDEBUG.
+    auto p = tx::testnet_params();
+    p.max_issuance = 1'000;
+    try {
+        (void)run({0, 0, 2'000, 2'000, 0}, p);
+        FAIL("issuance above max_issuance was committed");
+    } catch (const FailStop& e) {
+        INFO(e.what());
+        CHECK(!std::string(e.what()).empty());
+    }
 }

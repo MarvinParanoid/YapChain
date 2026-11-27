@@ -39,8 +39,12 @@ BlockResult execute_block(Overlay& block_state, std::string_view chain_id, const
     cs.height = ctx.height;
     cs.last_time_ms = ctx.time_ms;
     st.put_chain_state(cs);
+    // protocol.md §7.3: a broken invariant fail-stops instead of being committed. The O(1) supply checks
+    // (invariants 2 and 3) run in every build, Release included (audit M2.8.1 L1); the O(state) sum of
+    // balances (invariant 1) only in debug builds and in verify-state.
+    check_supply_invariants(cs, st.params());
 #ifndef NDEBUG
-    check_invariants(block_state);  // protocol.md §7.3: after every block in debug builds
+    check_invariants(block_state);
 #endif
     // 6. Commitment.
     result.state_root = root_fn ? root_fn(block_state) : state_root(block_state);

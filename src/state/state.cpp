@@ -55,6 +55,12 @@ bool State::debit(const crypto::AccountId& id, std::uint64_t amount) {
     return true;
 }
 
+void check_supply_invariants(const ChainState& cs, const tx::ChainParams& params) {
+    const auto diff = checked_sub(cs.total_minted, cs.total_burned);
+    if (!diff || *diff != cs.total_supply) throw FailStop("invariant 2: total_supply != minted - burned");
+    if (cs.total_minted > params.max_issuance) throw FailStop("invariant 3: total_minted > max_issuance");
+}
+
 void check_invariants(const KvReader& kv) {
     const auto cs = read_value<ChainState>(kv, key::chain_state());
     const auto params = read_value<tx::ChainParams>(kv, key::params());

@@ -52,5 +52,8 @@ private:
 
 /// docs/protocol.md §7.3. Throws FailStop on any violation.
 void check_invariants(const KvReader& kv);
+/// The O(1) part of §7.3 (invariants 2 and 3): total_supply = minted - burned, minted <= max_issuance. Run
+/// after every block in every build (audit M2.8.1 L1). Throws FailStop.
+void check_supply_invariants(const ChainState& cs, const tx::ChainParams& params);
 
 }  // namespace yap::state
