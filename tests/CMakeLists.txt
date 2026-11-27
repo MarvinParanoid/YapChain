@@ -91,6 +91,9 @@ if(YAP_BUILD_TESTS)
   # Final state verification of the container suite (M2.7.2): quiescence over a whole window, coverage
   # through the quiescent height, reference root per durable height; simulated clock, no Docker.
   add_test(NAME docker:final-state COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/docker/test_final_state.py)
+  # The live tests' independent model (audit M2.8.1 M2, L4): nonce order, expiry, TTL, signatures, registered
+  # contents and reference roots on a fake chain built from tools/refgen; mutations must fail.
+  add_test(NAME model:live-oracle COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_model.py)
   # Backup archive validation and restore extraction (audit M2.8.1 M1): malicious archives in a temporary
   # directory, Docker calls stubbed, no privileges.
   add_test(NAME ops:backup-archive COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_backup_archive.py)

@@ -209,6 +209,11 @@ class DockerNet:
     def min_height(self, nodes=None):
         return min(n.height() for n in (nodes or self.running()))
 
+    def yap_genesis(self):
+        """The YapChain genesis document: the app_state of the installed CometBFT genesis."""
+        with open(os.path.join(self.nodes[0].dir, "cometbft", "config", "genesis.json")) as f:
+            return json.load(f)["app_state"]
+
     def wait_height(self, h, nodes=None, timeout=180):
         nodes = nodes or self.running()
         wait_until(lambda: all(n.height() >= h for n in nodes), timeout, f"height {h} on {nodes}")

@@ -24,8 +24,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "localnet"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "refgen"))
+sys.path.insert(0, HERE)
 import localnet as ln  # noqa: E402
 import bech32m_ref  # noqa: E402
+import reference_chain  # noqa: E402
+import tx_ref  # noqa: E402
 
 N = 4
 POWER = 10
@@ -247,6 +250,11 @@ class Net:
     def min_height(self, nodes=None):
         return min(n.height() for n in (nodes or self.up()))
 
+    def yap_genesis(self):
+        """The YapChain genesis document (the app_state of the CometBFT genesis)."""
+        with open(self.info["yap_genesis"]) as f:
+            return json.load(f)
+
     def wait_height(self, h, nodes=None, timeout=120):
         nodes = nodes or self.up()
         wait_until(lambda: all(n.height() >= h for n in nodes), timeout, f"height {h} on {nodes}")
@@ -316,10 +324,22 @@ class Model:
     """Expected state after each height, from consensus data only (blocks, their last commits) and our
     own record of what every transaction we built does. Rules: protocol.md §9.3 (fees), §9.5 and
     economics.md §8 (emission). Every block transaction must be one we built and must have succeeded
-    (ProcessProposal rejects blocks with failing transactions)."""
+    (ProcessProposal rejects blocks with failing transactions).
 
-    def __init__(self, net):
+    Independence (audit M2.8.1 M2, L4): every included transaction is decoded from the block bytes and
+    checked here — chain id, signature and stateless rules (tools/refgen tx_ref), the registered sender,
+    payload and fee, the sender's next nonce (T3: no replay, no gap, no reordering), expiry and TTL at the
+    execution height (T1, T2). The same blocks also go through the reference executor
+    (reference_chain.ReferenceRoots, tools/refgen exec_ref), which must accept every transaction, whose
+    root after H-1 must equal Header(H).AppHash, and whose balances, nonces, issuance and burns must equal
+    this model's. Nothing is taken from a node's application state."""
+
+    def __init__(self, net, genesis=None):
         self.net = net
+        self.genesis = genesis if genesis is not None else net.yap_genesis()
+        self.ref = reference_chain.ReferenceRoots(self.genesis)
+        self.chain_id = self.ref.genesis["chain_id"]
+        self.params = dict(self.ref.genesis["params"])
         a = net.addresses
         self.reward_of = {n.address: n.reward for n in net.validators}
         self.txs = {}  # CometBFT hash (upper hex) -> dict(kind, sender, to, amount, fee)
@@ -332,6 +352,7 @@ class Model:
         self.signers = {}  # height -> [validator addresses with COMMIT in decided_last_commit]
         self.flags = {}    # height -> {validator address: flag}
         self.included = {}  # tx hash -> height
+        self.block_times = {}  # height -> header time (RFC 3339), recorded while extending
         self._valset = None
 
     def valset(self, node):
@@ -358,13 +379,20 @@ class Model:
             blk = node.block(h)["block"]
             st = json.loads(json.dumps(self.states[h - 1]))
             bal, nonce = st["bal"], st["nonce"]
+            self.block_times[h] = blk["header"]["time"]
+            # Header(H).AppHash is the state root after H-1: compare with the independent reference.
+            check(blk["header"]["app_hash"].lower() == self.ref.roots[h - 1],
+                  f"height {h}: header app_hash {blk['header']['app_hash']} != reference root of {h - 1} "
+                  f"{self.ref.roots[h - 1]}")
             # Transactions, in block order.
             for raw in blk["data"]["txs"] or []:
-                th = hashlib.sha256(base64.b64decode(raw)).hexdigest().upper()
+                tx = base64.b64decode(raw)
+                th = hashlib.sha256(tx).hexdigest().upper()
                 check(th in self.txs, f"height {h}: unknown transaction {th}")
                 check(th not in self.included, f"transaction {th} included twice ({self.included.get(th)} and {h})")
                 self.included[th] = h
                 t = self.txs[th]
+                self.check_tx(tx, th, t, h, nonce)
                 burn_part = t["fee"] * FEE_BURN_BPS // 10_000
                 bal[t["sender"]] -= t["amount"] + t["fee"]
                 check(bal[t["sender"]] >= 0, f"height {h}: negative balance of {t['sender']}")
@@ -406,7 +434,38 @@ class Model:
             st["minted"] += REWARD
             check(sum(bal.values()) == st["minted"] - st["burned"], f"model invariant broken at height {h}")
             self.states[h] = st
+            try:
+                self.ref.apply_block(blk, self.valset(node))
+            except reference_chain.ReferenceError_ as e:
+                raise Fail(str(e)) from None
+        if upto > last:
+            try:
+                reference_chain.cross_check(self.states[upto], self.ref.chain)
+            except reference_chain.ReferenceError_ as e:
+                raise Fail(f"height {upto}: {e}") from None
         return self.states[upto]
+
+    def check_tx(self, tx, th, t, h, nonce):
+        """The transaction in the block is the one we registered and is valid at height h (decoded and
+        judged here, independently of every node)."""
+        code, dec = tx_ref.stateless(tx, self.chain_id, self.params)
+        check(code == "OK", f"height {h}: transaction {th[:16]}… fails the stateless rules: {code}")
+        body = dec[0]
+        sender = bech32m_ref.encode_address("tyap", tx_ref.account_id(body["sender_pubkey"]))
+        check(sender == t["sender"], f"height {h}: transaction {th[:16]}… is signed by {sender}, registered for {t['sender']}")
+        p = body["payload"]
+        check(p["type"] == t["kind"] and p["amount"] == t["amount"] and body["fee"] == t["fee"],
+              f"height {h}: transaction {th[:16]}… does not match its registration: {p['type']} {p['amount']} "
+              f"fee {body['fee']} vs {t}")
+        if t["kind"] == "transfer":
+            to = bech32m_ref.encode_address("tyap", p["to"])
+            check(to == t["to"], f"height {h}: transaction {th[:16]}… pays {to}, registered for {t['to']}")
+        exp = body["expires_at_height"]
+        check(h <= exp, f"height {h}: transaction {th[:16]}… executed after its expiry {exp} (T1)")
+        check(exp - h <= self.params["max_tx_ttl_blocks"], f"height {h}: transaction {th[:16]}… TTL {exp - h} too long (T2)")
+        want = nonce.get(sender, 0)
+        check(body["nonce"] == want, f"height {h}: transaction {th[:16]}… has nonce {body['nonce']}, the sender's "
+                                     f"next nonce is {want} (T3: replay, gap or reordering)")
 
     def at(self, h):
         return self.states[h]

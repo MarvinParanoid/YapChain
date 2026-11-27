@@ -8,94 +8,38 @@ through F from consensus block data only:
 
 - livenet.Model: balances, nonces, issuance, burns, rewards (the suite's existing model);
 - ReferenceRoots: the reference executor of tools/refgen (exec_ref, merkle_ref) applied to the same
-  blocks, giving the expected state root at every height, F included (no Header(F+1) exists).
+  blocks, giving the expected state root at every height, F included (no Header(F+1) exists); shared
+  with the live model in tests/integration/reference_chain.py.
 
 After shutdown every durable database must be at a height <= F that both references cover, with exactly
 the reference root of its own height. This module holds only the decisions (no Docker), so
 tests/docker/test_final_state.py checks them deterministically.
 """
-import base64
-import calendar
-import json
 import os
 import sys
 import time
 
-REFGEN = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "refgen")
-sys.path.insert(0, REFGEN)
-import bech32m_ref  # noqa: E402
-import exec_ref  # noqa: E402
-import state_ref  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "integration"))
+import reference_chain  # noqa: E402
+
+time_ms = reference_chain.time_ms
 
 
 class FinalStateError(AssertionError):
     pass
 
 
-def time_ms(rfc3339):
-    """CometBFT block time (RFC 3339, up to nanoseconds, UTC) -> Unix milliseconds, truncated like the ABCI
-    adapter (seconds * 1000 + nanos / 1e6)."""
-    s = rfc3339.rstrip("Z")
-    main, _, frac = s.partition(".")
-    secs = calendar.timegm(time.strptime(main, "%Y-%m-%dT%H:%M:%S"))
-    nanos = int((frac + "000000000")[:9]) if frac else 0
-    return secs * 1000 + nanos // 1_000_000
-
-
-class ReferenceRoots:
-    """Expected state roots from the genesis document and consensus blocks only (never from a node's
-    application state)."""
-
-    def __init__(self, yap_genesis):
-        g = state_ref.parse_genesis_json(json.dumps(yap_genesis))
-        self.chain = exec_ref.Chain(g)
-        self.roots = {0: self.chain.root().hex()}
-
-    @property
-    def top(self):
-        return max(self.roots)
-
-    def apply_block(self, block, valset):
-        """block: CometBFT /block result["block"]; valset: validator addresses (hex) in CometBFT order.
-        Returns the reference root after this height."""
-        hdr = block["header"]
-        h = int(hdr["height"])
-        if h != self.top + 1:
-            raise FinalStateError(f"reference roots: block {h} after height {self.top}")
-        votes = []
-        if h > 1:
-            sigs = block["last_commit"]["signatures"]
-            if len(sigs) != len(valset):
-                raise FinalStateError(f"height {h}: {len(sigs)} signatures for {len(valset)} validators")
-            for i, s in enumerate(sigs):
-                addr = bytes.fromhex(valset[i])
-                if addr not in self.chain.validators:
-                    raise FinalStateError(f"height {h}: validator {valset[i]} is not in the genesis")
-                votes.append((addr, self.chain.validators[addr]["power"], int(s["block_id_flag"])))
-        txs = [base64.b64decode(t) for t in (block["data"]["txs"] or [])]
-        codes, root = self.chain.execute_block(h, time_ms(hdr["time"]), votes, txs)
-        if any(c != "OK" for c in codes):
-            raise FinalStateError(f"height {h}: the reference rejects a committed transaction: {codes}")
-        self.roots[h] = root.hex()
-        return self.roots[h]
+class ReferenceRoots(reference_chain.ReferenceRoots):
+    """tests/integration/reference_chain.py (shared with the live model since M2.8.1a)."""
+    error = FinalStateError
 
 
 def cross_check(model_state, chain, hrp="tyap"):
-    """The suite's balance model and the reference executor, both built from the same blocks, must agree
-    on every balance, nonce, the issuance and the burns (two independent implementations)."""
-    errors = []
-    for addr, bal in model_state["bal"].items():
-        aid = bech32m_ref.decode_address(addr.encode(), hrp)
-        got = chain.accounts.get(aid, {"balance": 0, "nonce": 0})
-        if got["balance"] != bal:
-            errors.append(f"{addr}: model balance {bal} != reference {got['balance']}")
-        if got["nonce"] != model_state["nonce"].get(addr, 0):
-            errors.append(f"{addr}: model nonce {model_state['nonce'].get(addr, 0)} != reference {got['nonce']}")
-    if chain.cs["total_minted"] != model_state["minted"] or chain.cs["total_burned"] != model_state["burned"]:
-        errors.append(f"minted/burned: model {model_state['minted']}/{model_state['burned']} != reference "
-                      f"{chain.cs['total_minted']}/{chain.cs['total_burned']}")
-    if errors:
-        raise FinalStateError("model and reference executor disagree: " + "; ".join(errors))
+    try:
+        reference_chain.cross_check(model_state, chain, hrp)
+    except reference_chain.ReferenceError_ as e:
+        raise FinalStateError(str(e)) from None
 
 
 def wait_quiescent(observe, window, deadline_s, poll=0.5, clock=time.monotonic, sleep=time.sleep, min_obs=3):

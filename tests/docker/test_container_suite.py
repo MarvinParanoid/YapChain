@@ -635,8 +635,7 @@ def heights_of(nodes):
 
 
 def yap_genesis(net):
-    with open(os.path.join(net.nodes[0].dir, "cometbft", "config", "genesis.json")) as f:
-        return json.load(f)["app_state"]
+    return net.yap_genesis()
 
 
 def final_verification(net, model, shutdown_delay=0.0):
