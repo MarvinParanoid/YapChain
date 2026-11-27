@@ -199,6 +199,10 @@ if(YAP_BUILD_TESTS)
   add_executable(yap_smt_bench bench/smt_bench.cpp)
   target_link_libraries(yap_smt_bench PRIVATE yap_test_support)
   yap_target_warnings(yap_smt_bench)
+  # End-to-end block cost on LMDB (M2.8.1a: cost of the integrity checks of audit M5, M6, L1).
+  add_executable(yap_engine_bench bench/engine_bench.cpp)
+  target_link_libraries(yap_engine_bench PRIVATE yap_test_support yap::storage)
+  yap_target_warnings(yap_engine_bench)
 endif()
 
 if(YAP_FUZZ)

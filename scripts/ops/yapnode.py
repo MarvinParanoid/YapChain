@@ -229,8 +229,9 @@ def require_stopped(d):
 
 
 class LmdbLock:
-    """Holds yapd's exclusive writer lock (flock on <yapd>/data/yap.lock) while a backup or restore
-    touches the database: proves that no yapd uses it and that none can start meanwhile."""
+    """Holds yapd's lock file (flock on <yapd>/data/yap.lock) SHARED while a backup or restore touches the
+    database: yapd takes it exclusively, so this proves that no yapd uses it and that none can start
+    meanwhile, while `yap verify-state` on the read-only mount can still take its own shared lock."""
 
     def __init__(self, data_dir):
         self.path = os.path.join(data_dir, "yap.lock")
@@ -241,7 +242,7 @@ class LmdbLock:
             return self
         self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(self.fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             os.close(self.fd)
             self.fd = None

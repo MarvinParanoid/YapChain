@@ -77,11 +77,29 @@ private:
 
 }  // namespace
 
+namespace {
+
+/// True when a read-only open cannot use lock.mdb for writing, so LMDB would read without coordinating
+/// with a writer (read-only file system or a read-only lock file).
+bool lockless_reader(const std::filesystem::path& dir) {
+    const auto lock = dir / "lock.mdb";
+    const int fd = ::open(lock.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    if (fd >= 0) {
+        ::close(fd);
+        return false;
+    }
+    if (errno == ENOENT) return ::access(dir.c_str(), W_OK) != 0;  // LMDB would have to create it
+    return true;
+}
+
+}  // namespace
+
 struct LmdbStore::Impl {
     MDB_env* env = nullptr;
     std::array<MDB_dbi, kTableCount> dbi{};
     bool read_only = false;
-    int lock_fd = -1;  ///< exclusive writer lock (flock) on <dir>/yap.lock
+    int lock_fd = -1;  ///< flock on <dir>/yap.lock: exclusive for the writer, shared for a read-only open
+    std::size_t stale_readers = 0;
 
     ~Impl() {
         if (env != nullptr) mdb_env_close(env);  // closes all DBI handles
@@ -107,7 +125,35 @@ LmdbStore::LmdbStore(const Options& options) : impl_(std::make_unique<Impl>()) {
             throw StorageError("cannot open " + lock_path.string() + ": " + std::strerror(errno));
         }
         if (::flock(impl_->lock_fd, LOCK_EX | LOCK_NB) != 0) {
-            throw StorageError("database " + options.dir.string() + " is in use by another writer");
+            throw StorageError("database " + options.dir.string() + " is in use by another writer or reader");
+        }
+    } else if (lockless_reader(options.dir)) {
+        // LMDB coordinates readers with a live writer through lock.mdb. A reader that cannot open it for
+        // writing (a read-only mount) runs WITHOUT that coordination and could read pages a live writer is
+        // reusing: torn data, false corruption reports, SIGBUS (audit M2.8.1 L8). Such a read is allowed
+        // only while no writer holds yap.lock, and the shared lock keeps one from starting meanwhile.
+        // Readers that can use lock.mdb join a live writer normally (LMDB's own concurrency).
+        const auto lock_path = options.dir / "yap.lock";
+        impl_->lock_fd = ::open(lock_path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (impl_->lock_fd < 0 && errno != ENOENT) {
+            throw StorageError("cannot open " + lock_path.string() + ": " + std::strerror(errno));
+        }
+        if (impl_->lock_fd >= 0 && ::flock(impl_->lock_fd, LOCK_SH | LOCK_NB) != 0) {
+            throw StorageError("database " + options.dir.string() + " is read without LMDB's reader lock (read-only "
+                               "lock.mdb) while a writer (yapd?) holds it: stop the writer first");
+        }
+    }
+    {
+        // An existing data.mdb that is empty or shorter than LMDB's two meta pages would be silently
+        // initialised as a NEW, empty database (e.g. after a failed copy or a full disk): refuse it.
+        std::error_code ec;
+        const auto data = options.dir / "data.mdb";
+        if (std::filesystem::exists(data, ec)) {
+            const auto size = std::filesystem::file_size(data, ec);
+            if (ec || size < 2 * 4096) {
+                throw StorageError("data file " + data.string() + " exists but is empty or truncated (" +
+                                   std::to_string(ec ? 0 : size) + " bytes); refusing to re-initialise it");
+            }
         }
     }
     check(mdb_env_create(&impl_->env), "mdb_env_create");
@@ -137,6 +183,7 @@ LmdbStore::LmdbStore(const Options& options) : impl_(std::make_unique<Impl>()) {
     if (!options.read_only) {
         int dead = 0;
         check(mdb_reader_check(impl_->env, &dead), "mdb_reader_check");  // free slots of crashed readers
+        impl_->stale_readers += static_cast<std::size_t>(dead);
     }
 
     // Open (and, when allowed, create) one named database per table.
@@ -176,6 +223,13 @@ void LmdbStore::for_each(Table t, const std::function<void(const Bytes&, const B
 
 void LmdbStore::write(const WriteBatch& batch) {
     if (impl_->read_only) throw StorageError("store is read-only");
+    {
+        // Free reader slots of dead processes (checked by LMDB through their pid locks; live readers are
+        // kept): a crashed reader would otherwise pin every page freed after its snapshot (audit M6).
+        int dead = 0;
+        check(mdb_reader_check(impl_->env, &dead), "mdb_reader_check");
+        impl_->stale_readers += static_cast<std::size_t>(dead);
+    }
     fault_point("before_txn");
     Txn txn(impl_->env, 0);
     for (const auto& op : batch.ops()) {
@@ -252,6 +306,8 @@ private:
 }  // namespace
 
 std::unique_ptr<KvStore> LmdbStore::snapshot() const { return std::make_unique<LmdbSnapshot>(impl_->env, impl_->dbi); }
+
+std::size_t LmdbStore::stale_readers_cleared() const { return impl_->stale_readers; }
 
 std::size_t LmdbStore::map_size() const {
     MDB_envinfo info{};

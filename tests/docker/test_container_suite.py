@@ -533,6 +533,14 @@ def run_network(base, keep):
             raise Fail("backup of a running node was accepted")
         except yapnode.OpsError as e:
             note(f"running node: backup refused ({str(e)[:90]})")
+        # A read-only mount of a RUNNING node's database (LMDB without reader coordination): `yap
+        # verify-state` must refuse instead of reading pages yapd may be reusing (audit M2.8.1 L8).
+        try:
+            yapnode._verify_state(os.path.join(v0.dir, "yapd"), net.info["uid"], net.info["gid"])
+            raise Fail("verify-state read a live database through a read-only mount")
+        except yapnode.OpsError as e:
+            check("without LMDB's reader lock" in str(e), f"live read-only verify-state: unexpected error {e}")
+            note("running node: verify-state through the read-only mount refused (lockless read of a live database)")
         rdir = os.path.join(net.base, "restored")
         node, vs = yapnode.restore(arch, rdir, "full")
         check(node["role"] == "full" and node["validator_address"] != v3.address.lower() and

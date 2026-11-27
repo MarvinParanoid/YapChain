@@ -9,6 +9,14 @@
 //   reading from a consistent snapshot. Read operations use MDB_RDONLY transactions and never
 //   modify the data file.
 // - The environment must not be shared across fork(): open it after forking.
+// - Locks (flock on <dir>/yap.lock): a writer holds it exclusively. A read-only open that cannot use
+//   lock.mdb (read-only mount: LMDB then reads without coordinating with a writer) takes it shared, so it
+//   refuses a database a running writer (yapd) holds and no writer can start under it (audit M2.8.1 L8:
+//   no torn reads of a live database). Readers that can use lock.mdb join a live writer as LMDB allows.
+// - Reader slots of crashed processes are cleared at open and before every write transaction (audit M6):
+//   a killed reader must not pin freed pages until the map is full.
+// - An existing data.mdb that is empty or shorter than LMDB's two meta pages is refused, never re-created
+//   (audit L9).
 #pragma once
 
 #include <filesystem>
@@ -43,6 +51,8 @@ public:
     [[nodiscard]] std::unique_ptr<KvStore> snapshot() const override;
 
     [[nodiscard]] std::size_t map_size() const;
+    /// Reader-table slots of dead processes cleared since open (diagnostics and tests).
+    [[nodiscard]] std::size_t stale_readers_cleared() const;
 
 private:
     struct Impl;

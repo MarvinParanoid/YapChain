@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <catch2/catch_test_macros.hpp>
 
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <csignal>
+#include <fstream>
+
 #include <atomic>
 #include <map>
 #include <memory>
@@ -272,4 +278,70 @@ TEST_CASE("a truncated LMDB data file is refused instead of crashing", "[storage
     ro.read_only = true;
     ro.create = false;
     CHECK_THROWS_AS(LmdbStore(ro), StorageError);
+}
+
+TEST_CASE("a killed reader's slot is cleared before the next write; pages stay reusable (audit M6)", "[storage][lmdb]") {
+    test::TempDir dir;
+    LmdbStore writer({dir.path()});
+    const auto churn = [&](int rounds) {
+        for (int i = 0; i < rounds; ++i) {  // rewrite the same keys: freed pages must be reused
+            WriteBatch b;
+            for (Byte k = 0; k < 8; ++k) b.put(Table::State, {k}, Bytes(4000, static_cast<Byte>(i)));
+            writer.write(b);
+        }
+    };
+    churn(5);
+    const pid_t child = ::fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        // A reader that dies holding a snapshot (e.g. `yap query` killed, OOM): its reader slot stays.
+        LmdbStore::Options ro{dir.path()};
+        ro.read_only = true;
+        ro.create = false;
+        LmdbStore reader(ro);
+        const auto snap = reader.snapshot();
+        (void)snap->get(Table::State, Bytes{0});
+        ::raise(SIGKILL);
+    }
+    int status = 0;
+    REQUIRE(::waitpid(child, &status, 0) == child);
+    REQUIRE(WIFSIGNALED(status));
+    churn(400);
+    CHECK(writer.stale_readers_cleared() == 1);
+    // Without the check the snapshot would pin every page freed since: about 400 x 8 x 4 KB = 12.5 MB.
+    CHECK(std::filesystem::file_size(dir.path() / "data.mdb") < 2u * 1024 * 1024);
+}
+
+TEST_CASE("an existing but empty or truncated data file is refused, never re-created (audit L9)", "[storage][lmdb]") {
+    for (const std::size_t size : {std::size_t{0}, std::size_t{4096}}) {
+        test::TempDir dir;
+        { std::ofstream(dir.path() / "data.mdb", std::ios::binary) << std::string(size, '\0'); }
+        CHECK_THROWS_AS(LmdbStore({dir.path()}), StorageError);
+        CHECK(std::filesystem::file_size(dir.path() / "data.mdb") == size);  // untouched
+    }
+    test::TempDir fresh;  // a new directory is still created normally
+    CHECK_NOTHROW(LmdbStore({fresh.path()}));
+}
+
+TEST_CASE("a lockless read-only open of a live database is refused (audit L8)", "[storage][lmdb]") {
+    test::TempDir dir;
+    LmdbStore::Options ro{dir.path()};
+    ro.read_only = true;
+    ro.create = false;
+    {
+        LmdbStore writer({dir.path()});
+        // lock.mdb not writable for the reader (as on a read-only mount): LMDB could not coordinate with
+        // the live writer, so the open must fail instead of reading pages the writer may be reusing.
+        std::filesystem::permissions(dir.path() / "lock.mdb", std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::remove);
+        try {
+            LmdbStore r(ro);
+            FAIL("a lockless reader opened a database held by a writer");
+        } catch (const StorageError& e) {
+            CHECK(std::string(e.what()).find("without LMDB's reader lock") != std::string::npos);
+        }
+        std::filesystem::permissions(dir.path() / "lock.mdb", std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::add);
+        CHECK_NOTHROW(LmdbStore(ro));  // a reader that can use lock.mdb joins the live writer (LMDB's concurrency)
+    }
 }
