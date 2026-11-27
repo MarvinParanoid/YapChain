@@ -8,11 +8,12 @@
 // at the last durable Commit is intact); 3 — cannot start (storage, lock, socket, corrupt store).
 //
 // Test hooks exist only in the separate test executable yapd-test-hooks (compiled with
-// YAPD_TEST_HOOKS, built with the tests, never installed). The yapd binary contains no hook code and
-// ignores the variable below.
-// YAPD_TEST_CRASH (yapd-test-hooks only): "before_commit:H" or "after_commit:H" kills the process with
-// SIGKILL when Commit of height H arrives (before the durable write), or after the write but before
-// the response is sent. Used by the live crash-recovery tests; it never changes what is written.
+// YAPD_TEST_HOOKS, built with the tests, never installed). The yapd binary installs no hook (the
+// application's after_durable_commit callback stays empty) and ignores the variable below.
+// YAPD_TEST_CRASH (yapd-test-hooks only): "<point>:H" kills the process with SIGKILL at height H:
+// before_commit — when Commit arrives, before the durable write; after_durable_commit — right after the
+// durable write, before the `Commit:` log line and the response (audit L3); after_commit — after the log
+// line, before the response is sent. Used by the live crash-recovery tests; it never changes what is written.
 #include <CLI11.hpp>
 
 #include <atomic>
@@ -88,8 +89,8 @@ std::optional<std::pair<std::string, std::int64_t>> crash_point_from_env() {
     const auto colon = s.find(':');
     if (colon == std::string::npos) throw std::invalid_argument("YAPD_TEST_CRASH must be <point>:<height>");
     const std::string point = s.substr(0, colon);
-    if (point != "before_commit" && point != "after_commit") {
-        throw std::invalid_argument("YAPD_TEST_CRASH point must be before_commit or after_commit");
+    if (point != "before_commit" && point != "after_commit" && point != "after_durable_commit") {
+        throw std::invalid_argument("YAPD_TEST_CRASH point must be before_commit, after_durable_commit or after_commit");
     }
     std::size_t used = 0;
     const auto h = std::stoll(s.substr(colon + 1), &used);
@@ -176,6 +177,16 @@ int main(int argc, char** argv) {
         ao.software_version = YAP_VERSION;
         ao.log = log_line;
         ao.trace = trace;
+#ifdef YAPD_TEST_HOOKS
+        if (crash && crash->first == "after_durable_commit") {
+            // Between the durable write of the height and its `Commit:` log line (audit L3).
+            ao.after_durable_commit = [target = crash->second](std::uint64_t h) {
+                if (static_cast<std::int64_t>(h) != target) return;
+                log_line("YAPD_TEST_CRASH: SIGKILL at after_durable_commit:" + std::to_string(h));
+                std::raise(SIGKILL);
+            };
+        }
+#endif
         application = std::make_unique<yap::abci::Application>(*engine, ao);  // refuses dev-chain stores
         yap::abci::Handler* handler = application.get();
 #ifdef YAPD_TEST_HOOKS
@@ -193,18 +204,21 @@ int main(int argc, char** argv) {
             log_line("fail-stop: " + e);
             fatal.store(true);
         };
+        // The durable state, from the database, BEFORE anything is served: the live tests rebuild each
+        // node's durable history from this line and the Commit lines (audit L3), so no Commit may be
+        // logged before it, and nothing else touches the engine yet.
+        if (engine->initialized()) {
+            const auto info = engine->info();
+            log_line("chain " + info.chain_id + " at height " + std::to_string(info.last_height) + ", state root " +
+                     yap::to_hex(info.last_state_root));
+        } else {
+            log_line("empty database: waiting for InitChain");
+        }
         server = std::make_unique<yap::abci::Server>(so, *handler);
         server->start();
     } catch (const std::exception& e) {
         log_line(std::string("cannot start: ") + e.what());
         return kExitStartup;
-    }
-    if (engine->initialized()) {
-        const auto info = engine->info();
-        log_line("chain " + info.chain_id + " at height " + std::to_string(info.last_height) + ", state root " +
-                 yap::to_hex(info.last_state_root));
-    } else {
-        log_line("empty database: waiting for InitChain");
     }
     log_line("listening on unix://" + socket_path.string());
 

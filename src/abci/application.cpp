@@ -418,6 +418,7 @@ void Application::finalize_block(const pb::RequestFinalizeBlock& req, pb::Respon
 void Application::commit(pb::ResponseCommit& r) {
     if (!engine_.has_pending()) throw std::logic_error("Commit without FinalizeBlock");
     const auto root = engine_.commit();  // returns only after the height is durable
+    if (opts_.after_durable_commit) opts_.after_durable_commit(engine_.info().last_height);
     r.set_retain_height(0);              // never prune
     log("Commit: height " + std::to_string(engine_.info().last_height) + ", app_hash " + to_hex(root));
 }

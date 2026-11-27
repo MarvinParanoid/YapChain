@@ -30,6 +30,9 @@ struct ApplicationOptions {
     std::function<void(const std::string&)> log;
     /// Also log one line per request (method, height, sizes) — for checking real CometBFT traffic.
     bool trace = false;
+    /// Test builds only (yapd-test-hooks): called after a height is durable and before its `Commit:` log
+    /// line and the response, to crash in exactly that window (audit M2.8.1 L3). Never set in production.
+    std::function<void(std::uint64_t height)> after_durable_commit;
 };
 
 class Application final : public Handler {
