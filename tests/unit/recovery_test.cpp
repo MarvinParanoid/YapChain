@@ -6,6 +6,7 @@
 
 #include "temp_dir.hpp"
 #include "testnet.hpp"
+#include "yap/crypto/address.hpp"
 #include "yap/storage/lmdb_store.hpp"
 
 using namespace yap;
@@ -153,6 +154,80 @@ TEST_CASE("verify_state detects state and SMT corruption", "[recovery]") {
         raw_put(store, Table::State, {state::ns::kNullifier, 1, 2, 3}, {0});
         CHECK_THROWS_AS((void)chain::verify_state(store), chain::StoreCorruption);
     }
+}
+
+TEST_CASE("a corrupted stored state value is never built upon (audit M5)", "[recovery][lmdb]") {
+    Fixture f;
+    f.build(6);
+    std::map<Bytes, Bytes, BytesLess> before;
+    {
+        storage::LmdbStore store({f.dir.path()});
+        // A bit flip in State that start-up cannot see (state values carry no checksum), and that keeps
+        // the total supply (so the sum invariant cannot see it either): +65536 on the Treasury (credited
+        // by every block), -65536 on another account. The SMT still holds the committed values.
+        const auto treasury = crypto::system_account_id(crypto::kTreasuryAccountName);
+        Bytes tkey{state::ns::kAccount};
+        tkey.insert(tkey.end(), treasury.begin(), treasury.end());
+        Bytes other;
+        store.for_each(Table::State, [&](const Bytes& k, const Bytes& v) {
+            if (other.empty() && k[0] == state::ns::kAccount && k != tkey &&
+                ycs::decode<state::AccountState>(v).value().balance >= 65536) {
+                other = k;
+            }
+        });
+        REQUIRE_FALSE(other.empty());
+        auto t = ycs::decode<state::AccountState>(*store.get(Table::State, tkey)).value();
+        auto o = ycs::decode<state::AccountState>(*store.get(Table::State, other)).value();
+        t.balance += 65536;
+        o.balance -= 65536;
+        raw_put(store, Table::State, tkey, ycs::encode(t));
+        raw_put(store, Table::State, other, ycs::encode(o));
+        before = dump_all(store);
+    }
+    storage::LmdbStore store({f.dir.path()});
+    chain::Engine e(store);  // start-up checks do not cover State values (they are read lazily)
+    // The next block touches accounts (fees, emission): the stale leaf is detected before anything is
+    // committed, so the corruption cannot become a new, self-consistent state root.
+    CHECK_THROWS_AS(chain::replay(e, std::span(f.blocks).subspan(6, 1)), merkle::SmtCorruption);
+    CHECK(e.info().last_height == 6);
+    CHECK(dump_all(store) == before);
+    // verify-state still reports the damage (nothing was laundered).
+    CHECK_THROWS_AS((void)chain::verify_state(store), chain::StoreCorruption);
+}
+
+TEST_CASE("checked SMT updates detect every disagreement between a stored value and its leaf", "[merkle][recovery]") {
+    storage::MemoryStore store;
+    const chain::StoreNodeReader reader(store);
+    merkle::SmtUpdater base(reader, Hash32{});
+    const Hash32 k1{1}, k2{2}, v1{11}, v2{22};
+    base.update(k1, v1);
+    base.update(k2, v2);
+    storage::WriteBatch b;
+    for (const auto& [h, n] : base.changes()) {
+        if (n) b.put(Table::Smt, Bytes(h.begin(), h.end()), merkle::encode_node(*n));
+    }
+    store.write(b);
+    const auto root = base.root();
+    const auto fresh = [&] { return merkle::SmtUpdater(reader, root); };
+    {
+        auto u = fresh();  // matching old value: accepted, same result as an unchecked update
+        u.update_checked(k1, v1, Hash32{33});
+        auto plain = fresh();
+        plain.update(k1, Hash32{33});
+        CHECK(u.root() == plain.root());
+    }
+    {
+        auto u = fresh();  // absent key, absent in state: accepted
+        u.update_checked(Hash32{3}, std::nullopt, Hash32{44});
+    }
+    auto u1 = fresh();
+    CHECK_THROWS_AS(u1.update_checked(k1, Hash32{99}, Hash32{33}), merkle::SmtCorruption);   // value differs
+    auto u2 = fresh();
+    CHECK_THROWS_AS(u2.update_checked(k1, std::nullopt, Hash32{33}), merkle::SmtCorruption); // tree has a leaf
+    auto u3 = fresh();
+    CHECK_THROWS_AS(u3.update_checked(Hash32{3}, v1, std::nullopt), merkle::SmtCorruption);  // state has a value
+    auto u4 = fresh();
+    CHECK_THROWS_AS(u4.update_checked(k2, Hash32{98}, std::nullopt), merkle::SmtCorruption); // deletion checked too
 }
 
 TEST_CASE("replay after a restart continues without re-applying committed blocks", "[recovery][lmdb]") {

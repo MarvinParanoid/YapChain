@@ -90,9 +90,22 @@ std::optional<merkle::SmtNode> StoreNodeReader::node(const Hash32& hash) const {
     return n;
 }
 
-Hash32 apply_state_changes(merkle::SmtUpdater& smt, const state::Overlay& block_state) {
+Hash32 apply_state_changes(merkle::SmtUpdater& smt, const state::Overlay& block_state, bool check_committed) {
+    // Every key the block changes is checked against its committed leaf before it is replaced (audit
+    // M2.8.1 M5): the committed value read from the store (block_state's base) must hash to that leaf,
+    // otherwise a corrupted stored value would be used and its corruption laundered into a new root.
+    const state::KvReader* committed = block_state.base();
     for (const auto& [k, v] : block_state.changes()) {
-        smt.update(merkle::smt_key(k), v ? std::optional<Hash32>(merkle::smt_value_hash(*v)) : std::nullopt);
+        const auto vh = v ? std::optional<Hash32>(merkle::smt_value_hash(*v)) : std::nullopt;
+        if (!check_committed) {
+            smt.update(merkle::smt_key(k), vh);
+            continue;
+        }
+        std::optional<Hash32> old;
+        if (committed != nullptr) {
+            if (const auto ov = committed->get(k)) old = merkle::smt_value_hash(*ov);
+        }
+        smt.update_checked(merkle::smt_key(k), old, vh);
     }
     return smt.root();
 }

@@ -85,6 +85,9 @@ private:
 };
 
 /// Feeds every change of `block_state` (relative to its base) into `smt` and returns the new root.
-Hash32 apply_state_changes(merkle::SmtUpdater& smt, const state::Overlay& block_state);
+/// Applies a block's (or the genesis') state changes to the tree and returns the new root. `check_committed`:
+/// every changed key's committed value must match its committed leaf (audit M5); false only for the genesis,
+/// whose tree starts empty by definition (a concurrent initialiser is caught by the write precondition).
+Hash32 apply_state_changes(merkle::SmtUpdater& smt, const state::Overlay& block_state, bool check_committed = true);
 
 }  // namespace yap::chain

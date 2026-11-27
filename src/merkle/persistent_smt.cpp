@@ -76,18 +76,35 @@ void SmtUpdater::drop(const Hash32& h) {
 }
 
 void SmtUpdater::update(const Hash32& key, const std::optional<Hash32>& value_hash) {
-    root_ = update_at(root_, 0, key, value_hash);
+    root_ = update_at(root_, 0, key, value_hash, nullptr);
 }
 
-Hash32 SmtUpdater::update_at(const Hash32& h, std::size_t depth, const Hash32& key, const std::optional<Hash32>& vh) {
+void SmtUpdater::update_checked(const Hash32& key, const std::optional<Hash32>& old_value_hash,
+                                const std::optional<Hash32>& value_hash) {
+    root_ = update_at(root_, 0, key, value_hash, &old_value_hash);
+}
+
+namespace {
+
+[[noreturn]] void value_mismatch(const Hash32& key, const char* what) {
+    throw SmtCorruption("stored state value of SMT key " + to_hex(key) + " does not match the committed tree: " + what);
+}
+
+}  // namespace
+
+Hash32 SmtUpdater::update_at(const Hash32& h, std::size_t depth, const Hash32& key, const std::optional<Hash32>& vh,
+                             const std::optional<Hash32>* expected) {
     // Leaves may sit at depth 256 (keys that differ only in their last bit); nothing deeper exists.
     if (depth > kMaxDepth) throw SmtCorruption("SMT deeper than 256 levels");
     if (is_zero(h)) {
+        if (expected != nullptr && expected->has_value()) value_mismatch(key, "the state has a value, the tree has no leaf");
         return vh ? put(SmtNode{true, key, *vh}) : h;
     }
     const SmtNode n = load(h);
     if (n.leaf) {
         if (n.a == key) {
+            if (expected != nullptr && !expected->has_value()) value_mismatch(key, "the tree has a leaf, the state has no value");
+            if (expected != nullptr && n.b != **expected) value_mismatch(key, "the value hash differs from the leaf");
             if (!vh) {
                 drop(h);
                 return Hash32{};
@@ -96,6 +113,7 @@ Hash32 SmtUpdater::update_at(const Hash32& h, std::size_t depth, const Hash32& k
             drop(h);
             return put(SmtNode{true, key, *vh});
         }
+        if (expected != nullptr && expected->has_value()) value_mismatch(key, "the state has a value, the tree has no leaf");
         if (!vh) return h;  // deleting a key that is not present
         const Hash32 fresh = put(SmtNode{true, key, *vh});
         return split(h, n.a, fresh, key, depth);  // the old leaf moves down: it is kept, not dropped
@@ -104,7 +122,7 @@ Hash32 SmtUpdater::update_at(const Hash32& h, std::size_t depth, const Hash32& k
     const bool bit = bit_at(key, depth);
     const Hash32& child = bit ? n.b : n.a;
     const Hash32& other = bit ? n.a : n.b;
-    const Hash32 updated = update_at(child, depth + 1, key, vh);
+    const Hash32 updated = update_at(child, depth + 1, key, vh, expected);
     if (updated == child) return h;
     drop(h);
     return join(bit, updated, other);

@@ -203,6 +203,7 @@ $N up -d --wait
 | `panic: state.AppHash does not match AppHash after replay` | `$N logs cometbft` | база `yapd` не от этой цепочки/ноды; ничего не удалять, вернуть правильную базу |
 | `yapd: cannot start: ...` (код 3) | `$N logs yapd` | права/место/занятая блокировка; исправить — контейнер поднимется сам |
 | `yapd: fail-stop` (код 2) | `$N logs yapd` | несогласованность или отказ хранилища; база цела на последнем Commit; см. ADR-0028 |
+| `stored state value ... does not match the committed tree` | `$N logs yapd` | порча значения состояния на диске (аудит M5): ничего не коммитится; `verify-state` покажет повреждение; восстановите из копии или синхронизируйте full node |
 | у всех нод `stalled`, контейнеры `healthy` | `status` | потеря кворума: верните валидаторы (нужно > 2/3 power) |
 | `catching_up: true`, 0 пиров | `status`, лог `Error in peer's address` | пир не разрешился при старте: используйте IP/стабильный DNS, перезапустите CometBFT |
 | `dependency failed to start: ... unhealthy` при `up` | `$N ps`, `$N logs yapd` | yapd не отвечает на сокете (права каталогов, uid) |

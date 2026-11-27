@@ -56,6 +56,12 @@ public:
 
     /// Sets (value_hash present) or removes (nullopt) the leaf for `key`.
     void update(const Hash32& key, const std::optional<Hash32>& value_hash);
+    /// Same as update(), and first requires the tree to hold exactly `old_value_hash` for `key` (nullopt:
+    /// no leaf). Stored state values carry no checksum of their own (LMDB has none), so a value that no
+    /// longer matches its committed leaf is corruption and must never be built upon (audit M2.8.1 M5).
+    /// Throws SmtCorruption. Costs nothing extra: the leaf is on the update path anyway.
+    void update_checked(const Hash32& key, const std::optional<Hash32>& old_value_hash,
+                        const std::optional<Hash32>& value_hash);
     [[nodiscard]] const Hash32& root() const noexcept { return root_; }
     /// Node writes since construction: hash -> node, or nullopt for a deletion.
     [[nodiscard]] const std::map<Hash32, std::optional<SmtNode>>& changes() const noexcept { return changes_; }
@@ -66,7 +72,8 @@ private:
     Hash32 put(const SmtNode& n);
     void drop(const Hash32& h);
     SmtNode load(const Hash32& h) const;
-    Hash32 update_at(const Hash32& h, std::size_t depth, const Hash32& key, const std::optional<Hash32>& vh);
+    Hash32 update_at(const Hash32& h, std::size_t depth, const Hash32& key, const std::optional<Hash32>& vh,
+                     const std::optional<Hash32>* expected);
     Hash32 join(bool bit, const Hash32& updated, const Hash32& other);
     Hash32 split(const Hash32& old_leaf, const Hash32& old_key, const Hash32& new_leaf, const Hash32& new_key,
                  std::size_t depth);

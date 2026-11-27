@@ -125,7 +125,7 @@ Hash32 Engine::init_chain(const Genesis& genesis, const storage::WriteBatch& ext
     write_initial_state(genesis, o);
     state::check_invariants(o);
     merkle::SmtUpdater smt(nodes_, Hash32{});
-    const Hash32 root = apply_state_changes(smt, o);
+    const Hash32 root = apply_state_changes(smt, o, /*check_committed=*/false);  // genesis: empty tree
     if (root != state::state_root(o)) throw FailStop("persistent SMT disagrees with the full recomputation");
 
     StoreMeta meta{kSchemaVersion, genesis.chain_id, genesis_hash(genesis), 0, root};
