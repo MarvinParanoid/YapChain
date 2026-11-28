@@ -27,7 +27,7 @@ VerifyReport verify_state(const storage::KvStore& live) {
         // Supply invariants and decodable ChainState / params / accounts (§7.3).
         state::check_invariants(state_view);
         state::Overlay view(&state_view);
-        if (state::State(view).chain_state().height != meta->last_height) {
+        if (state::State(view).chain_state().height > meta->last_height) {  // RESEARCH R-idle: <=
             throw StoreCorruption("ChainState height disagrees with metadata");
         }
     } catch (const FailStop& e) {

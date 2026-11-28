@@ -1,3 +1,4 @@
+#include <cstdio>
 // SPDX-License-Identifier: Apache-2.0
 //
 // yapd — the YapChain ABCI++ application daemon. CometBFT connects to it over a Unix domain socket
@@ -108,6 +109,7 @@ std::filesystem::path default_home() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::fprintf(stderr, "yapd: RESEARCH BUILD (M2.8.2 R-idle: empty blocks leave the state untouched) -- not for production\n");
     CLI::App app{"yapd — YapChain ABCI++ application for CometBFT v0.40.0"};
     std::string home, socket;
     std::size_t max_connections = 8;
