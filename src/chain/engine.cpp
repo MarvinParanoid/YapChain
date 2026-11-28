@@ -43,7 +43,7 @@ Engine::Engine(storage::KvStore& store) : store_(&store), state_view_(store, Tab
         throw StoreCorruption(std::string("ChainState: ") + e.what());
     }
     if (!cs) throw StoreCorruption("committed state has no ChainState");
-    if (cs->height != meta_->last_height) {
+    if (cs->height > meta_->last_height) {  // RESEARCH R-idle: ChainState.height <= metadata (empty blocks)
         throw StoreCorruption("ChainState height " + std::to_string(cs->height) + " != metadata last_height " +
                               std::to_string(meta_->last_height));
     }
