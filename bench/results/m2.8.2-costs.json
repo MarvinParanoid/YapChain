@@ -1,0 +1,339 @@
+{
+  "block_rates": {
+    "A": {
+      "blocks_per_day": 81381.9,
+      "description": "production defaults: create_empty_blocks = true, current rewards",
+      "idle_seconds": 600.9,
+      "minted_per_day_yip": 162752283952,
+      "research": false,
+      "source": "e1/A",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "A4": {
+      "blocks_per_day": 69160.3,
+      "description": "production defaults, four validators",
+      "idle_seconds": 600.9,
+      "minted_per_day_yip": 138326715193,
+      "research": false,
+      "source": "e1-cadence/A4",
+      "timeout_commit": "1s",
+      "validators": 4
+    },
+    "B": {
+      "blocks_per_day": 81175.4,
+      "description": "create_empty_blocks = false, current rewards",
+      "idle_seconds": 600.3,
+      "minted_per_day_yip": 162348224028,
+      "research": false,
+      "source": "e1/B",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "C": {
+      "blocks_per_day": 81251.7,
+      "description": "create_empty_blocks = false, research block_reward = 0",
+      "idle_seconds": 600.8,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1/C",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "C4": {
+      "blocks_per_day": 68308.9,
+      "description": "create_empty_blocks = false, research block_reward = 0, four validators",
+      "idle_seconds": 600.8,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1-cadence/C4",
+      "timeout_commit": "1s",
+      "validators": 4
+    },
+    "D": {
+      "blocks_per_day": 81292.3,
+      "description": "periodic empty blocks (interval 60 s), current rewards",
+      "idle_seconds": 600.5,
+      "minted_per_day_yip": 162587895216,
+      "research": false,
+      "source": "e1-rerun/D",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "D5": {
+      "blocks_per_day": 83610.1,
+      "description": "periodic empty blocks (interval 5 min), current rewards",
+      "idle_seconds": 3000.9,
+      "minted_per_day_yip": 167218162570,
+      "research": false,
+      "source": "e1-rerun/D5",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "E": {
+      "blocks_per_day": 81161.9,
+      "description": "periodic empty blocks (interval 60 s), research block_reward = 0",
+      "idle_seconds": 600.4,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1-rerun/E",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "E5": {
+      "blocks_per_day": 83610.1,
+      "description": "periodic empty blocks (interval 5 min), research block_reward = 0",
+      "idle_seconds": 3000.9,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1-rerun/E5",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "F": {
+      "blocks_per_day": 81360.0,
+      "description": "transaction-triggered + heartbeat (interval 60 s), current rewards",
+      "idle_seconds": 600.0,
+      "minted_per_day_yip": 162709072244,
+      "research": false,
+      "source": "e1-rerun/F",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "F0": {
+      "blocks_per_day": 81525.7,
+      "description": "transaction-triggered + heartbeat (interval 60 s), research block_reward = 0",
+      "idle_seconds": 600.9,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1-rerun/F0",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "R": {
+      "blocks_per_day": 0.0,
+      "description": "R-idle research build, transaction-triggered (create_empty_blocks = false)",
+      "idle_seconds": 600.5,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1/R",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "RA": {
+      "blocks_per_day": 81238.1,
+      "description": "R-idle research build, create_empty_blocks = true (control)",
+      "idle_seconds": 600.9,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1/RA",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "RH": {
+      "blocks_per_day": 1439.0,
+      "description": "R-idle research build, transaction-triggered + heartbeat 60 s",
+      "idle_seconds": 600.4,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1-rerun/RH",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "RH5": {
+      "blocks_per_day": 288.0,
+      "description": "R-idle research build, transaction-triggered + heartbeat 5 min",
+      "idle_seconds": 3000.5,
+      "minted_per_day_yip": 0,
+      "research": true,
+      "source": "e1-rerun/RH5",
+      "timeout_commit": "1s",
+      "validators": 1
+    },
+    "T10": {
+      "blocks_per_day": 8487.5,
+      "description": "production defaults, timeout_commit 10 s",
+      "idle_seconds": 600.6,
+      "minted_per_day_yip": 16974751229,
+      "research": false,
+      "source": "e1-cadence/T10",
+      "timeout_commit": "10s",
+      "validators": 1
+    },
+    "T2": {
+      "blocks_per_day": 41841.2,
+      "description": "production defaults, timeout_commit 2 s",
+      "idle_seconds": 600.9,
+      "minted_per_day_yip": 83685572432,
+      "research": false,
+      "source": "e1-cadence/T2",
+      "timeout_commit": "2s",
+      "validators": 1
+    },
+    "T30": {
+      "blocks_per_day": 2879.8,
+      "description": "production defaults, timeout_commit 30 s",
+      "idle_seconds": 1200.1,
+      "minted_per_day_yip": 5759375867,
+      "research": false,
+      "source": "e1-cadence/T30",
+      "timeout_commit": "30s",
+      "validators": 1
+    },
+    "T5": {
+      "blocks_per_day": 16972.2,
+      "description": "production defaults, timeout_commit 5 s",
+      "idle_seconds": 600.7,
+      "minted_per_day_yip": 33947088805,
+      "research": false,
+      "source": "e1-cadence/T5",
+      "timeout_commit": "5s",
+      "validators": 1
+    }
+  },
+  "costs": {
+    "e2_inputs": {
+      "burn": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 765.6,
+        "transactions": 19990
+      },
+      "empty": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 763.8,
+        "transactions": 0
+      },
+      "empty_discard": {
+        "blocks": 2000,
+        "config": {
+          "storage.discard_abci_responses": "true"
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 763.5,
+        "transactions": 0
+      },
+      "empty_noindex": {
+        "blocks": 2000,
+        "config": {
+          "tx_index.indexer": "\"null\""
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 764.0,
+        "transactions": 0
+      },
+      "transfer_existing": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 766.6,
+        "transactions": 19990
+      },
+      "transfer_existing_discard": {
+        "blocks": 2000,
+        "config": {
+          "storage.discard_abci_responses": "true"
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 766.3,
+        "transactions": 19990
+      },
+      "transfer_existing_noindex": {
+        "blocks": 2000,
+        "config": {
+          "tx_index.indexer": "\"null\""
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 765.9,
+        "transactions": 19990
+      },
+      "transfer_new": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 767.2,
+        "transactions": 19990
+      },
+      "update_same": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 767.2,
+        "transactions": 19990
+      }
+    },
+    "lmdb_live_bytes_per_event": {
+      "burn": 4.9,
+      "transfer_existing": 4.3,
+      "transfer_existing_discard": 4.3,
+      "transfer_existing_noindex": 3.7,
+      "transfer_new": 524.8,
+      "update_same": 4.5
+    },
+    "notes": [
+      "allocated = st_blocks*512 on a btrfs directory with compression disabled; CometBFT LevelDB sizes move in compaction steps, so short-window per-event values are noisy (see snapshots)"
+    ],
+    "per_empty_block": {
+      "cometbft.blockstore.db": 1648.64,
+      "cometbft.cs.wal": 1626.11,
+      "cometbft.data.total": 5251.07,
+      "cometbft.state.db": 1452.03,
+      "cometbft.tx_index.db": 524.29,
+      "yapd.data.mdb": 81.92
+    },
+    "per_tx_incremental": {
+      "burn": {
+        "cometbft.blockstore.db": 84.4,
+        "cometbft.cs.wal": 158.0,
+        "cometbft.data.total": 670.2,
+        "cometbft.state.db": -44.5,
+        "cometbft.tx_index.db": 472.3,
+        "yapd.data.mdb": 6.8
+      },
+      "transfer_existing": {
+        "cometbft.blockstore.db": 134.2,
+        "cometbft.cs.wal": 204.5,
+        "cometbft.data.total": 988.2,
+        "cometbft.state.db": -9.4,
+        "cometbft.tx_index.db": 659.0,
+        "yapd.data.mdb": 4.9
+      },
+      "transfer_existing_discard": {
+        "cometbft.blockstore.db": 135.6,
+        "cometbft.cs.wal": 206.7,
+        "cometbft.data.total": 1128.4,
+        "cometbft.state.db": 125.4,
+        "cometbft.tx_index.db": 660.0,
+        "yapd.data.mdb": 6.4
+      },
+      "transfer_existing_noindex": {
+        "cometbft.blockstore.db": 135.6,
+        "cometbft.cs.wal": 206.5,
+        "cometbft.data.total": 332.8,
+        "cometbft.state.db": -9.4,
+        "cometbft.tx_index.db": 0.0,
+        "yapd.data.mdb": 5.7
+      },
+      "transfer_new": {
+        "cometbft.blockstore.db": 132.2,
+        "cometbft.cs.wal": 199.0,
+        "cometbft.data.total": 1047.1,
+        "cometbft.state.db": -4.5,
+        "cometbft.tx_index.db": 720.4,
+        "yapd.data.mdb": 754.5
+      },
+      "update_same": {
+        "cometbft.blockstore.db": 122.3,
+        "cometbft.cs.wal": 197.7,
+        "cometbft.data.total": 913.9,
+        "cometbft.state.db": -36.9,
+        "cometbft.tx_index.db": 630.7,
+        "yapd.data.mdb": 5.7
+      }
+    }
+  },
+  "kind": "MEASURED"
+}

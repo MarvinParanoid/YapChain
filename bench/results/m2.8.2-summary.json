@@ -1,0 +1,4457 @@
+{
+ "e1_block_production": {
+  "e1-cadence/A4": {
+   "blocks_total": 767,
+   "burst_latencies_s": [
+    1.008,
+    1.007,
+    1.007,
+    1.007,
+    1.006
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 765,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults, four validators",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.2916338443756104,
+    "header_lag_s": 1.3917605876922607,
+    "interval_s": 1.2697782516479492,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 1.508,
+   "genesis_overrides": null,
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 1200128,
+     "cometbft.cs.wal": 2424832,
+     "cometbft.data.total": 5763072,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 1515520,
+     "cometbft.tx_index.db": 622592,
+     "yapd.data.mdb": 40960,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 40960
+    },
+    "app_hash_changes": 481,
+    "blocks": 481,
+    "blocks_per_hour": 2881.8,
+    "classes": {
+     "proof": 481
+    },
+    "cpu_percent": {
+     "cometbft": 0.58,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.6803357601165771,
+     "p50": 1.245,
+     "p95": 1.369
+    },
+    "minted_per_day": 138326715193,
+    "reward_producing": 481,
+    "rss_max": {
+     "cometbft": 91758592,
+     "yapd": 8683520
+    },
+    "seconds": 600.9
+   },
+   "post_idle_classes": {
+    "proof": 242
+   },
+   "raw": "build/m282/e1-cadence/A4",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 4,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-cadence/C4": {
+   "blocks_total": 758,
+   "burst_latencies_s": [
+    0.759,
+    0.758,
+    0.757,
+    0.756,
+    0.756
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 756,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "create_empty_blocks = false, research block_reward = 0, four validators",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.314406394958496,
+    "header_lag_s": 1.3658602237701416,
+    "interval_s": 1.2798759937286377,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 0.503,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 1187840,
+     "cometbft.cs.wal": 2547712,
+     "cometbft.data.total": 4476928,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 716800,
+     "cometbft.tx_index.db": 24576,
+     "yapd.data.mdb": 40960,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 40960
+    },
+    "app_hash_changes": 475,
+    "blocks": 475,
+    "blocks_per_hour": 2846.0,
+    "classes": {
+     "proof": 475
+    },
+    "cpu_percent": {
+     "cometbft": 0.56,
+     "yapd": 0.03
+    },
+    "interval_s": {
+     "max": 1.69572114944458,
+     "p50": 1.263,
+     "p95": 1.4
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 85110784,
+     "yapd": 8544256
+    },
+    "seconds": 600.8
+   },
+   "post_idle_classes": {
+    "proof": 240
+   },
+   "raw": "build/m282/e1-cadence/C4",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 4,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-cadence/T10": {
+   "blocks_total": 96,
+   "burst_latencies_s": [
+    9.284,
+    9.283,
+    9.283,
+    9.283,
+    9.282
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 94,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults, timeout_commit 10 s",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 10.079362630844116,
+    "header_lag_s": 10.304091215133667,
+    "interval_s": 10.080402374267578,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 3.012,
+   "genesis_overrides": null,
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 94208,
+     "cometbft.cs.wal": 94208,
+     "cometbft.data.total": 303104,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 86016,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 0,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 0
+    },
+    "app_hash_changes": 59,
+    "blocks": 59,
+    "blocks_per_hour": 353.6,
+    "classes": {
+     "proof": 59
+    },
+    "cpu_percent": {
+     "cometbft": 0.06,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 10.298508882522583,
+     "p50": 10.061,
+     "p95": 10.18
+    },
+    "minted_per_day": 16974751229,
+    "reward_producing": 59,
+    "rss_max": {
+     "cometbft": 60833792,
+     "yapd": 8245248
+    },
+    "seconds": 600.6
+   },
+   "post_idle_classes": {
+    "proof": 29
+   },
+   "raw": "build/m282/e1-cadence/T10",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "10s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-cadence/T2": {
+   "blocks_total": 464,
+   "burst_latencies_s": [
+    2.012,
+    2.011,
+    2.011,
+    2.011,
+    2.01
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 462,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults, timeout_commit 2 s",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 2.101402997970581,
+    "header_lag_s": 2.2488250732421875,
+    "interval_s": 2.0899765491485596,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 2.008,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 475136,
+     "cometbft.cs.wal": 471040,
+     "cometbft.data.total": 1519616,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 421888,
+     "cometbft.tx_index.db": 151552,
+     "yapd.data.mdb": 28672,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 28672
+    },
+    "app_hash_changes": 291,
+    "blocks": 291,
+    "blocks_per_hour": 1743.4,
+    "classes": {
+     "proof": 291
+    },
+    "cpu_percent": {
+     "cometbft": 0.19,
+     "yapd": 0.02
+    },
+    "interval_s": {
+     "max": 2.4052953720092773,
+     "p50": 2.069,
+     "p95": 2.154
+    },
+    "minted_per_day": 83685572432,
+    "reward_producing": 291,
+    "rss_max": {
+     "cometbft": 66887680,
+     "yapd": 8536064
+    },
+    "seconds": 600.9
+   },
+   "post_idle_classes": {
+    "proof": 145
+   },
+   "raw": "build/m282/e1-cadence/T2",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "2s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-cadence/T30": {
+   "blocks_total": 54,
+   "burst_latencies_s": [
+    28.916,
+    28.916,
+    28.915,
+    28.915,
+    28.915
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 52,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults, timeout_commit 30 s",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 30.013392686843872,
+    "header_lag_s": 30.16720986366272,
+    "interval_s": 30.01936936378479,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 11.817,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 65536,
+     "cometbft.cs.wal": 65536,
+     "cometbft.data.total": 204800,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 57344,
+     "cometbft.tx_index.db": 16384,
+     "yapd.data.mdb": 20480,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 20480
+    },
+    "app_hash_changes": 40,
+    "blocks": 40,
+    "blocks_per_hour": 120.0,
+    "classes": {
+     "proof": 40
+    },
+    "cpu_percent": {
+     "cometbft": 0.05,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 30.14656376838684,
+     "p50": 30.061,
+     "p95": 30.143
+    },
+    "minted_per_day": 5759375867,
+    "reward_producing": 40,
+    "rss_max": {
+     "cometbft": 58871808,
+     "yapd": 8306688
+    },
+    "seconds": 1200.1
+   },
+   "post_idle_classes": {
+    "proof": 10
+   },
+   "raw": "build/m282/e1-cadence/T30",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "30s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-cadence/T5": {
+   "blocks_total": 190,
+   "burst_latencies_s": [
+    4.775,
+    4.775,
+    4.774,
+    4.774,
+    4.774
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 188,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults, timeout_commit 5 s",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 5.096304893493652,
+    "header_lag_s": 5.180943012237549,
+    "interval_s": 5.053731679916382,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 2.363,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 192512,
+     "cometbft.cs.wal": 192512,
+     "cometbft.data.total": 614400,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 167936,
+     "cometbft.tx_index.db": 61440,
+     "yapd.data.mdb": 16384,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 16384
+    },
+    "app_hash_changes": 118,
+    "blocks": 118,
+    "blocks_per_hour": 707.2,
+    "classes": {
+     "proof": 118
+    },
+    "cpu_percent": {
+     "cometbft": 0.09,
+     "yapd": 0.01
+    },
+    "interval_s": {
+     "max": 5.261627674102783,
+     "p50": 5.069,
+     "p95": 5.142
+    },
+    "minted_per_day": 33947088805,
+    "reward_producing": 118,
+    "rss_max": {
+     "cometbft": 64020480,
+     "yapd": 8720384
+    },
+    "seconds": 600.7
+   },
+   "post_idle_classes": {
+    "proof": 59
+   },
+   "raw": "build/m282/e1-cadence/T5",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "5s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/D": {
+   "blocks_total": 982,
+   "burst_latencies_s": [
+    1.008,
+    1.008,
+    1.007,
+    1.007,
+    1.007
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 980,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "periodic empty blocks (interval 60 s), current rewards",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0811793804168701,
+    "header_lag_s": 1.2303013801574707,
+    "interval_s": 1.1026151180267334,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 1.107,
+   "genesis_overrides": null,
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 925696,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2953216,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 819200,
+     "cometbft.tx_index.db": 294912,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3387.2,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.33,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.44331693649292,
+     "p50": 1.067,
+     "p95": 1.128
+    },
+    "minted_per_day": 162587895216,
+    "reward_producing": 565,
+    "rss_max": {
+     "cometbft": 78209024,
+     "yapd": 8671232
+    },
+    "seconds": 600.5
+   },
+   "post_idle_classes": {
+    "proof": 280
+   },
+   "raw": "build/m282/e1-rerun/D",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/D5": {
+   "blocks_total": 4997,
+   "burst_latencies_s": [
+    1.012,
+    1.011,
+    1.01,
+    1.01,
+    1.01
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 4995,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "periodic empty blocks (interval 5 min), current rewards",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0139763355255127,
+    "header_lag_s": 1.0489914417266846,
+    "interval_s": 1.013286828994751,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 3047424,
+     "cometbft.cs.wal": 4718592,
+     "cometbft.data.total": 13500416,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 4210688,
+     "cometbft.tx_index.db": 1523712,
+     "yapd.data.mdb": 196608,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 196608
+    },
+    "app_hash_changes": 2904,
+    "blocks": 2904,
+    "blocks_per_hour": 3483.7,
+    "classes": {
+     "proof": 2904
+    },
+    "cpu_percent": {
+     "cometbft": 0.35,
+     "yapd": 0.05
+    },
+    "interval_s": {
+     "max": 1.3644537925720215,
+     "p50": 1.016,
+     "p95": 1.093
+    },
+    "minted_per_day": 167218162570,
+    "reward_producing": 2904,
+    "rss_max": {
+     "cometbft": 85843968,
+     "yapd": 8880128
+    },
+    "seconds": 3000.9
+   },
+   "post_idle_classes": {
+    "proof": 1478
+   },
+   "raw": "build/m282/e1-rerun/D5",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/E": {
+   "blocks_total": 980,
+   "burst_latencies_s": [
+    0.505,
+    0.505,
+    0.504,
+    0.504,
+    0.504
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 978,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "periodic empty blocks (interval 60 s), research block_reward = 0",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0801234245300293,
+    "header_lag_s": 1.1496334075927734,
+    "interval_s": 1.094249963760376,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 1.007,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 921600,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2351104,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 487424,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 564,
+    "blocks": 564,
+    "blocks_per_hour": 3381.5,
+    "classes": {
+     "proof": 564
+    },
+    "cpu_percent": {
+     "cometbft": 0.32,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.4432950019836426,
+     "p50": 1.07,
+     "p95": 1.157
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 75964416,
+     "yapd": 8728576
+    },
+    "seconds": 600.4
+   },
+   "post_idle_classes": {
+    "proof": 279
+   },
+   "raw": "build/m282/e1-rerun/E",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/E5": {
+   "blocks_total": 4997,
+   "burst_latencies_s": [
+    1.012,
+    1.011,
+    1.01,
+    1.01,
+    1.01
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 4995,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "periodic empty blocks (interval 5 min), research block_reward = 0",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0168893337249756,
+    "header_lag_s": 1.0575106143951416,
+    "interval_s": 1.0126736164093018,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 3072000,
+     "cometbft.cs.wal": 4714496,
+     "cometbft.data.total": 10461184,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 2523136,
+     "cometbft.tx_index.db": 151552,
+     "yapd.data.mdb": 196608,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 196608
+    },
+    "app_hash_changes": 2904,
+    "blocks": 2904,
+    "blocks_per_hour": 3483.7,
+    "classes": {
+     "proof": 2904
+    },
+    "cpu_percent": {
+     "cometbft": 0.35,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.426887035369873,
+     "p50": 1.016,
+     "p95": 1.093
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 82939904,
+     "yapd": 8937472
+    },
+    "seconds": 3000.9
+   },
+   "post_idle_classes": {
+    "proof": 1478
+   },
+   "raw": "build/m282/e1-rerun/E5",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/F": {
+   "blocks_total": 980,
+   "burst_latencies_s": [
+    1.009,
+    1.008,
+    1.008,
+    1.008,
+    1.008
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 978,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "transaction-triggered + heartbeat (interval 60 s), current rewards",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0719413757324219,
+    "header_lag_s": 1.3262767791748047,
+    "interval_s": 1.090083360671997,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.504,
+   "genesis_overrides": null,
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 925696,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2953216,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 819200,
+     "cometbft.tx_index.db": 294912,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3389.8,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.33,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.3512561321258545,
+     "p50": 1.07,
+     "p95": 1.127
+    },
+    "minted_per_day": 162709072244,
+    "reward_producing": 565,
+    "rss_max": {
+     "cometbft": 80310272,
+     "yapd": 8736768
+    },
+    "seconds": 600.0
+   },
+   "post_idle_classes": {
+    "proof": 279
+   },
+   "raw": "build/m282/e1-rerun/F",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/F0": {
+   "blocks_total": 983,
+   "burst_latencies_s": [
+    1.258,
+    1.257,
+    1.257,
+    1.256,
+    1.256
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 981,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "transaction-triggered + heartbeat (interval 60 s), research block_reward = 0",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0802245140075684,
+    "header_lag_s": 1.2199950218200684,
+    "interval_s": 1.0711092948913574,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 1.005,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 925696,
+     "cometbft.cs.wal": 917504,
+     "cometbft.data.total": 2363392,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 491520,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 567,
+    "blocks": 567,
+    "blocks_per_hour": 3397.2,
+    "classes": {
+     "proof": 567
+    },
+    "cpu_percent": {
+     "cometbft": 0.32,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.2773382663726807,
+     "p50": 1.069,
+     "p95": 1.13
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 82436096,
+     "yapd": 8552448
+    },
+    "seconds": 600.9
+   },
+   "post_idle_classes": {
+    "proof": 280
+   },
+   "raw": "build/m282/e1-rerun/F0",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1-rerun/RH": {
+   "blocks_total": 21,
+   "burst_latencies_s": [
+    0.254,
+    1.261,
+    1.26,
+    1.26,
+    1.259
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 15,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "R-idle research build, transaction-triggered + heartbeat 60 s",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 61.03589844703674,
+    "header_lag_s": 10.869220495223999,
+    "interval_s": 10.666334867477417,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.253,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 16384,
+     "cometbft.cs.wal": 16384,
+     "cometbft.data.total": 40960,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 8192,
+     "cometbft.tx_index.db": 0,
+     "yapd.data.mdb": 12288,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 12288
+    },
+    "app_hash_changes": 0,
+    "blocks": 10,
+    "blocks_per_hour": 60.0,
+    "classes": {
+     "heartbeat": 10
+    },
+    "cpu_percent": {
+     "cometbft": 0.04,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 61.09844446182251,
+     "p50": 61.036,
+     "p95": 61.098
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 61132800,
+     "yapd": 8667136
+    },
+    "seconds": 600.4
+   },
+   "post_idle_classes": {
+    "heartbeat": 4,
+    "proof": 1
+   },
+   "raw": "build/m282/e1-rerun/RH",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
+  },
+  "e1-rerun/RH5": {
+   "blocks_total": 21,
+   "burst_latencies_s": [
+    0.256,
+    1.262,
+    1.261,
+    1.261,
+    1.26
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 15,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "R-idle research build, transaction-triggered + heartbeat 5 min",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 301.0092742443085,
+    "header_lag_s": 10.94973874092102,
+    "interval_s": 10.706202268600464,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": null,
+   "host_suspended_s": -0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 16384,
+     "cometbft.cs.wal": 16384,
+     "cometbft.data.total": 40960,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 8192,
+     "cometbft.tx_index.db": 0,
+     "yapd.data.mdb": 12288,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 12288
+    },
+    "app_hash_changes": 0,
+    "blocks": 10,
+    "blocks_per_hour": 12.0,
+    "classes": {
+     "heartbeat": 10
+    },
+    "cpu_percent": {
+     "cometbft": 0.05,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 301.11664175987244,
+     "p50": 301.015,
+     "p95": 301.117
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 59449344,
+     "yapd": 8642560
+    },
+    "seconds": 3000.5
+   },
+   "post_idle_classes": {
+    "heartbeat": 4,
+    "proof": 1
+   },
+   "raw": "build/m282/e1-rerun/RH5",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
+  },
+  "e1/A": {
+   "blocks_total": 892,
+   "burst_latencies_s": [
+    0.506,
+    0.506,
+    0.505,
+    0.505,
+    0.505
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 890,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults: create_empty_blocks = true, current rewards",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0894453525543213,
+    "header_lag_s": 1.2332491874694824,
+    "interval_s": 1.0743906497955322,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.755,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 925696,
+     "cometbft.cs.wal": 917504,
+     "cometbft.data.total": 2957312,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 819200,
+     "cometbft.tx_index.db": 294912,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 566,
+    "blocks": 566,
+    "blocks_per_hour": 3390.7,
+    "classes": {
+     "proof": 566
+    },
+    "cpu_percent": {
+     "cometbft": 0.36,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.3681535720825195,
+     "p50": 1.078,
+     "p95": 1.103
+    },
+    "minted_per_day": 162752283952,
+    "reward_producing": 566,
+    "rss_max": {
+     "cometbft": 76156928,
+     "yapd": 8687616
+    },
+    "seconds": 600.9
+   },
+   "post_idle_classes": {
+    "proof": 275
+   },
+   "raw": "build/m282/e1/A",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/B": {
+   "blocks_total": 890,
+   "burst_latencies_s": [
+    0.506,
+    0.505,
+    0.505,
+    0.505,
+    0.504
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 888,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "create_empty_blocks = false, current rewards",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0812602043151855,
+    "header_lag_s": 1.2483861446380615,
+    "interval_s": 1.0910284519195557,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.504,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 921600,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2945024,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 815104,
+     "cometbft.tx_index.db": 294912,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 564,
+    "blocks": 564,
+    "blocks_per_hour": 3382.3,
+    "classes": {
+     "proof": 564
+    },
+    "cpu_percent": {
+     "cometbft": 0.35,
+     "yapd": 0.05
+    },
+    "interval_s": {
+     "max": 1.2989540100097656,
+     "p50": 1.08,
+     "p95": 1.104
+    },
+    "minted_per_day": 162348224028,
+    "reward_producing": 564,
+    "rss_max": {
+     "cometbft": 80162816,
+     "yapd": 8650752
+    },
+    "seconds": 600.3
+   },
+   "post_idle_classes": {
+    "proof": 275
+   },
+   "raw": "build/m282/e1/B",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/C": {
+   "blocks_total": 893,
+   "burst_latencies_s": [
+    0.504,
+    0.503,
+    0.503,
+    0.503,
+    0.502
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 891,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "create_empty_blocks = false, research block_reward = 0",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0804147720336914,
+    "header_lag_s": 1.3335330486297607,
+    "interval_s": 1.2728276252746582,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 1.277,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 921600,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2355200,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 491520,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3385.3,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.34,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.3648388385772705,
+     "p50": 1.078,
+     "p95": 1.099
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 76079104,
+     "yapd": 8671232
+    },
+    "seconds": 600.8
+   },
+   "post_idle_classes": {
+    "proof": 276
+   },
+   "raw": "build/m282/e1/C",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/D": {
+   "blocks_total": 913,
+   "burst_latencies_s": [
+    1.008,
+    1.007,
+    1.007,
+    1.006,
+    1.006
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 911,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "periodic empty blocks (interval 60 s), current rewards",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0862994194030762,
+    "header_lag_s": 1.342149019241333,
+    "interval_s": 1.0808007717132568,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 1.258,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 925696,
+     "cometbft.cs.wal": 917504,
+     "cometbft.data.total": 2957312,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 819200,
+     "cometbft.tx_index.db": 294912,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3386.1,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.35,
+     "yapd": 0.05
+    },
+    "interval_s": {
+     "max": 1.515192985534668,
+     "p50": 1.079,
+     "p95": 1.1
+    },
+    "minted_per_day": 162534306582,
+    "reward_producing": 565,
+    "rss_max": {
+     "cometbft": 75923456,
+     "yapd": 8740864
+    },
+    "seconds": 600.7
+   },
+   "post_idle_classes": {
+    "proof": 212
+   },
+   "raw": "build/m282/e1/D",
+   "research": false,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/D5": {
+   "blocks_total": 2936,
+   "burst_latencies_s": [
+    0.254,
+    0.254,
+    0.253,
+    0.253,
+    0.253
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 2934,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "periodic empty blocks (interval 5 min), current rewards",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 26838.206196069717,
+    "header_lag_s": 1.2302732467651367,
+    "interval_s": 1.018129587173462,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 1.008,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 1462272,
+     "cometbft.cs.wal": 1445888,
+     "cometbft.data.total": 4669440,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 1290240,
+     "cometbft.tx_index.db": 466944,
+     "yapd.data.mdb": 69632,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 69632
+    },
+    "app_hash_changes": 892,
+    "blocks": 892,
+    "blocks_per_hour": 115.5,
+    "classes": {
+     "proof": 892
+    },
+    "cpu_percent": {
+     "cometbft": 0.01,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 1.4850947856903076,
+     "p50": 1.081,
+     "p95": 1.117
+    },
+    "minted_per_day": 5545828437,
+    "reward_producing": 892,
+    "rss_max": {
+     "cometbft": 80621568,
+     "yapd": 8716288
+    },
+    "seconds": 27793.4
+   },
+   "post_idle_classes": {
+    "proof": 1428
+   },
+   "raw": "build/m282/e1/D5",
+   "research": false,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/E": {
+   "blocks_total": 913,
+   "burst_latencies_s": [
+    0.506,
+    0.505,
+    0.504,
+    0.504,
+    0.504
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 911,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "periodic empty blocks (interval 60 s), research block_reward = 0",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0861201286315918,
+    "header_lag_s": 1.1359989643096924,
+    "interval_s": 1.0861783027648926,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 921600,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2355200,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 491520,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3388.2,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.34,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.2423632144927979,
+     "p50": 1.079,
+     "p95": 1.102
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 75956224,
+     "yapd": 8552448
+    },
+    "seconds": 600.3
+   },
+   "post_idle_classes": {
+    "proof": 214
+   },
+   "raw": "build/m282/e1/E",
+   "research": true,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/E5": {
+   "blocks_total": 2936,
+   "burst_latencies_s": [
+    0.255,
+    0.254,
+    0.253,
+    0.253,
+    0.252
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 2934,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "periodic empty blocks (interval 5 min), research block_reward = 0",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 26838.753350496292,
+    "header_lag_s": 1.219602346420288,
+    "interval_s": 1.013014316558838,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 1.02,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 1458176,
+     "cometbft.cs.wal": 1445888,
+     "cometbft.data.total": 3723264,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 774144,
+     "cometbft.tx_index.db": 45056,
+     "yapd.data.mdb": 69632,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 69632
+    },
+    "app_hash_changes": 891,
+    "blocks": 891,
+    "blocks_per_hour": 115.4,
+    "classes": {
+     "proof": 891
+    },
+    "cpu_percent": {
+     "cometbft": 0.01,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 1.3346211910247803,
+     "p50": 1.083,
+     "p95": 1.113
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 78012416,
+     "yapd": 8683520
+    },
+    "seconds": 27793.3
+   },
+   "post_idle_classes": {
+    "proof": 1429
+   },
+   "raw": "build/m282/e1/E5",
+   "research": true,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/F": {
+   "blocks_total": 913,
+   "burst_latencies_s": [
+    0.354,
+    0.354,
+    0.353,
+    0.353,
+    0.353
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 911,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "transaction-triggered + heartbeat (interval 60 s), current rewards",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.086035966873169,
+    "header_lag_s": 1.1444556713104248,
+    "interval_s": 1.0817573070526123,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.253,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 925696,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2953216,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 819200,
+     "cometbft.tx_index.db": 294912,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3387.7,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.36,
+     "yapd": 0.05
+    },
+    "interval_s": {
+     "max": 1.252338171005249,
+     "p50": 1.079,
+     "p95": 1.102
+    },
+    "minted_per_day": 162607381744,
+    "reward_producing": 565,
+    "rss_max": {
+     "cometbft": 82702336,
+     "yapd": 8765440
+    },
+    "seconds": 600.4
+   },
+   "post_idle_classes": {
+    "proof": 214
+   },
+   "raw": "build/m282/e1/F",
+   "research": false,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/F0": {
+   "blocks_total": 913,
+   "burst_latencies_s": [
+    0.254,
+    0.253,
+    0.253,
+    0.252,
+    0.252
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 911,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "transaction-triggered + heartbeat (interval 60 s), research block_reward = 0",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0910334587097168,
+    "header_lag_s": 1.337820291519165,
+    "interval_s": 1.0749742984771729,
+    "reward_producing": false
+   },
+   "first_tx_latency_s": 1.258,
+   "genesis_overrides": {
+    "block_reward": "0"
+   },
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 921600,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2355200,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 491520,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 565,
+    "blocks": 565,
+    "blocks_per_hour": 3386.0,
+    "classes": {
+     "proof": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.34,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.3551318645477295,
+     "p50": 1.079,
+     "p95": 1.097
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 75788288,
+     "yapd": 8704000
+    },
+    "seconds": 600.7
+   },
+   "post_idle_classes": {
+    "proof": 213
+   },
+   "raw": "build/m282/e1/F0",
+   "research": true,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
+  },
+  "e1/R": {
+   "blocks_total": 6,
+   "burst_latencies_s": [
+    0.253,
+    1.26,
+    1.26,
+    1.26,
+    1.259
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "R-idle research build, transaction-triggered (create_empty_blocks = false)",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 3.0413382053375244,
+    "header_lag_s": 621.4020380973816,
+    "interval_s": 621.1932730674744,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 0,
+     "cometbft.cs.wal": 0,
+     "cometbft.data.total": 0,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 0,
+     "cometbft.tx_index.db": 0,
+     "yapd.data.mdb": 0,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 0
+    },
+    "app_hash_changes": 0,
+    "blocks": 0,
+    "blocks_per_hour": 0.0,
+    "classes": {},
+    "cpu_percent": {
+     "cometbft": 0.03,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": null,
+     "p50": null,
+     "p95": null
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 58793984,
+     "yapd": 8495104
+    },
+    "seconds": 600.5
+   },
+   "post_idle_classes": {
+    "proof": 1
+   },
+   "raw": "build/m282/e1/R",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "9bf85c7013b474590a63401e98fdbc9bf9b3d3aa9bac46ea7d530dfbf18fcb1e"
+  },
+  "e1/RA": {
+   "blocks_total": 891,
+   "burst_latencies_s": [
+    0.254,
+    0.253,
+    0.253,
+    0.252,
+    0.252
+   ],
+   "class_totals": {
+    "empty": 886,
+    "heartbeat": 0,
+    "proof": 3,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "R-idle research build, create_empty_blocks = true (control)",
+   "error": null,
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.091026782989502,
+    "header_lag_s": 1.1985454559326172,
+    "interval_s": 1.0751197338104248,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.754,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 921600,
+     "cometbft.cs.wal": 913408,
+     "cometbft.data.total": 2355200,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 491520,
+     "cometbft.tx_index.db": 28672,
+     "yapd.data.mdb": 49152,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 49152
+    },
+    "app_hash_changes": 0,
+    "blocks": 565,
+    "blocks_per_hour": 3385.2,
+    "classes": {
+     "empty": 565
+    },
+    "cpu_percent": {
+     "cometbft": 0.35,
+     "yapd": 0.04
+    },
+    "interval_s": {
+     "max": 1.3738734722137451,
+     "p50": 1.08,
+     "p95": 1.102
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 78036992,
+     "yapd": 8712192
+    },
+    "seconds": 600.9
+   },
+   "post_idle_classes": {
+    "empty": 274,
+    "proof": 1
+   },
+   "raw": "build/m282/e1/RA",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "9bf85c7013b474590a63401e98fdbc9bf9b3d3aa9bac46ea7d530dfbf18fcb1e"
+  },
+  "e1/RH": {
+   "blocks_total": 20,
+   "burst_latencies_s": [
+    0.254,
+    1.259,
+    1.259,
+    1.259,
+    1.258
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 14,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"60s\""
+   },
+   "description": "R-idle research build, transaction-triggered + heartbeat 60 s",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 61.06847167015076,
+    "header_lag_s": 10.833895683288574,
+    "interval_s": 10.625216960906982,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 16384,
+     "cometbft.cs.wal": 16384,
+     "cometbft.data.total": 40960,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 8192,
+     "cometbft.tx_index.db": 0,
+     "yapd.data.mdb": 12288,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 12288
+    },
+    "app_hash_changes": 0,
+    "blocks": 10,
+    "blocks_per_hour": 60.0,
+    "classes": {
+     "heartbeat": 10
+    },
+    "cpu_percent": {
+     "cometbft": 0.04,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 61.09405469894409,
+     "p50": 61.068,
+     "p95": 61.094
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 58851328,
+     "yapd": 8482816
+    },
+    "seconds": 600.5
+   },
+   "post_idle_classes": {
+    "heartbeat": 3,
+    "proof": 1
+   },
+   "raw": "build/m282/e1/RH",
+   "research": true,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "9bf85c7013b474590a63401e98fdbc9bf9b3d3aa9bac46ea7d530dfbf18fcb1e"
+  },
+  "e1/RH5": {
+   "blocks_total": 14,
+   "burst_latencies_s": [
+    0.255,
+    1.262,
+    1.262,
+    1.261,
+    1.261
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 8,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "R-idle research build, transaction-triggered + heartbeat 5 min",
+   "error": "host suspended 2026-11-28 23:15 to 2026-11-29 06:42 during the run (sample gap ~26860 s); superseded by build/m282/e1-rerun; data kept",
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 301.09746074676514,
+    "header_lag_s": 26911.07724547386,
+    "interval_s": 26910.837866783142,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.254,
+   "genesis_overrides": null,
+   "host_suspended_s": null,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 4096,
+     "cometbft.cs.wal": 4096,
+     "cometbft.data.total": 12288,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 4096,
+     "cometbft.tx_index.db": 0,
+     "yapd.data.mdb": 12288,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 12288
+    },
+    "app_hash_changes": 0,
+    "blocks": 3,
+    "blocks_per_hour": 0.4,
+    "classes": {
+     "heartbeat": 3
+    },
+    "cpu_percent": {
+     "cometbft": 0.0,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 301.09746074676514,
+     "p50": 301.084,
+     "p95": 301.097
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 59076608,
+     "yapd": 8663040
+    },
+    "seconds": 27793.4
+   },
+   "post_idle_classes": {
+    "heartbeat": 4,
+    "proof": 1
+   },
+   "raw": "build/m282/e1/RH5",
+   "research": true,
+   "status": "invalid",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "9bf85c7013b474590a63401e98fdbc9bf9b3d3aa9bac46ea7d530dfbf18fcb1e"
+  },
+  "e1x-24h.suspended-1/A": {
+   "error": null,
+   "status": "running"
+  },
+  "e1x-24h.suspended-1/R": {
+   "error": null,
+   "status": "running"
+  },
+  "e1x-24h.suspended-1/RH5": {
+   "error": null,
+   "status": "running"
+  },
+  "e1x-24h/A": {
+   "error": null,
+   "status": "running"
+  },
+  "e1x-24h/R": {
+   "error": null,
+   "status": "running"
+  },
+  "e1x-24h/RH5": {
+   "error": null,
+   "status": "running"
+  }
+ },
+ "e2_storage": {
+  "build/m282/e2/burn": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 2492.42,
+    "cometbft.cs.wal": 3205.12,
+    "cometbft.data.total": 11950.08,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1007.62,
+    "cometbft.tx_index.db": 5244.93,
+    "yapd.data.mdb": 149.5,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 149.5
+   },
+   "allocated_per_tx": {
+    "cometbft.blockstore.db": 249.37,
+    "cometbft.cs.wal": 320.67,
+    "cometbft.data.total": 1195.61,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 100.81,
+    "cometbft.tx_index.db": 524.76,
+    "yapd.data.mdb": 14.96,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 14.96
+   },
+   "blocks": 2000,
+   "config": {},
+   "host_suspended_s": null,
+   "kind": "burn",
+   "lmdb_free_pages_end": 52,
+   "lmdb_live_pages": [
+    18,
+    76
+   ],
+   "lmdb_pages_used": [
+    58,
+    131
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 212992,
+     "entries_delta": 2000,
+     "entries_end": 2034,
+     "pages_delta": 52
+    },
+    "smt": {
+     "bytes_delta": 24576,
+     "entries_delta": 0,
+     "entries_end": 280,
+     "pages_delta": 6
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 765.6,
+   "smt_census": {
+    "results_entries": 2034,
+    "results_payload_bytes": 186168,
+    "root": "dc461b81cbaa54ad278a61def090d67dfa39ec6466b91ee39e5679fb8705bffb",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 280,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 280,
+    "smt_payload_bytes_total": 27160,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 19990
+  },
+  "build/m282/e2/empty": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 1648.64,
+    "cometbft.cs.wal": 1626.11,
+    "cometbft.data.total": 5251.07,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1452.03,
+    "cometbft.tx_index.db": 524.29,
+    "yapd.data.mdb": 81.92,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 81.92
+   },
+   "allocated_per_tx": null,
+   "blocks": 2000,
+   "config": {},
+   "host_suspended_s": null,
+   "kind": "empty",
+   "lmdb_free_pages_end": 44,
+   "lmdb_live_pages": [
+    18,
+    52
+   ],
+   "lmdb_pages_used": [
+    59,
+    99
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 131072,
+     "entries_delta": 1999,
+     "entries_end": 2033,
+     "pages_delta": 32
+    },
+    "smt": {
+     "bytes_delta": 8192,
+     "entries_delta": 0,
+     "entries_end": 271,
+     "pages_delta": 2
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 763.8,
+   "smt_census": {
+    "results_entries": 2034,
+    "results_payload_bytes": 106208,
+    "root": "21354b08e4c874fd6f178fa4731d8402f29e0740fa649e59c6a05c1ec2e7e470",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 271,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 271,
+    "smt_payload_bytes_total": 26287,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 0
+  },
+  "build/m282/e2/empty_discard": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 1667.07,
+    "cometbft.cs.wal": 1636.35,
+    "cometbft.data.total": 4921.34,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1093.63,
+    "cometbft.tx_index.db": 524.29,
+    "yapd.data.mdb": 69.63,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 69.63
+   },
+   "allocated_per_tx": null,
+   "blocks": 2000,
+   "config": {
+    "storage.discard_abci_responses": "true"
+   },
+   "host_suspended_s": null,
+   "kind": "empty",
+   "lmdb_free_pages_end": 44,
+   "lmdb_live_pages": [
+    21,
+    53
+   ],
+   "lmdb_pages_used": [
+    66,
+    100
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 131072,
+     "entries_delta": 1999,
+     "entries_end": 2034,
+     "pages_delta": 32
+    },
+    "smt": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 293,
+     "pages_delta": 0
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 763.5,
+   "smt_census": {
+    "results_entries": 2035,
+    "results_payload_bytes": 106260,
+    "root": "8d9f94a1e62a2088a869c9cc2884abef8a818dd31486a134454d8eaab8bcab82",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 293,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 293,
+    "smt_payload_bytes_total": 28421,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 0
+  },
+  "build/m282/e2/empty_noindex": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 1667.07,
+    "cometbft.cs.wal": 1636.35,
+    "cometbft.data.total": 4761.6,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1458.18,
+    "cometbft.tx_index.db": 0.0,
+    "yapd.data.mdb": 75.78,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 75.78
+   },
+   "allocated_per_tx": null,
+   "blocks": 2000,
+   "config": {
+    "tx_index.indexer": "\"null\""
+   },
+   "host_suspended_s": null,
+   "kind": "empty",
+   "lmdb_free_pages_end": 46,
+   "lmdb_live_pages": [
+    20,
+    53
+   ],
+   "lmdb_pages_used": [
+    65,
+    102
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 131072,
+     "entries_delta": 1999,
+     "entries_end": 2034,
+     "pages_delta": 32
+    },
+    "smt": {
+     "bytes_delta": 4096,
+     "entries_delta": 0,
+     "entries_end": 289,
+     "pages_delta": 1
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 764.0,
+   "smt_census": {
+    "results_entries": 2035,
+    "results_payload_bytes": 106260,
+    "root": "43854ba1a3c6ee7ae8dd3f197d6deeb42eed6a37d7a7a403f4e0404bc3b5d418",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 289,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 289,
+    "smt_payload_bytes_total": 28033,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 0
+  },
+  "build/m282/e2/transfer_existing": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 2990.08,
+    "cometbft.cs.wal": 3670.02,
+    "cometbft.data.total": 15128.58,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1357.82,
+    "cometbft.tx_index.db": 7110.66,
+    "yapd.data.mdb": 131.07,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 131.07
+   },
+   "allocated_per_tx": {
+    "cometbft.blockstore.db": 299.16,
+    "cometbft.cs.wal": 367.19,
+    "cometbft.data.total": 1513.61,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 135.85,
+    "cometbft.tx_index.db": 711.42,
+    "yapd.data.mdb": 13.11,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 13.11
+   },
+   "blocks": 2000,
+   "config": {},
+   "host_suspended_s": null,
+   "kind": "transfer_existing",
+   "lmdb_free_pages_end": 51,
+   "lmdb_live_pages": [
+    20,
+    75
+   ],
+   "lmdb_pages_used": [
+    65,
+    129
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 212992,
+     "entries_delta": 1999,
+     "entries_end": 2034,
+     "pages_delta": 52
+    },
+    "smt": {
+     "bytes_delta": 12288,
+     "entries_delta": 0,
+     "entries_end": 288,
+     "pages_delta": 3
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 766.6,
+   "smt_census": {
+    "results_entries": 2035,
+    "results_payload_bytes": 186220,
+    "root": "d9f98800d6ebf61b6cee69dd9e080aea1122153484c9382d37042ab7d6bccb34",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 288,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 288,
+    "smt_payload_bytes_total": 27936,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 19990
+  },
+  "build/m282/e2/transfer_existing_discard": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 3022.85,
+    "cometbft.cs.wal": 3702.78,
+    "cometbft.data.total": 16199.68,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 2347.01,
+    "cometbft.tx_index.db": 7120.9,
+    "yapd.data.mdb": 133.12,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 133.12
+   },
+   "allocated_per_tx": {
+    "cometbft.blockstore.db": 302.44,
+    "cometbft.cs.wal": 370.46,
+    "cometbft.data.total": 1620.78,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 234.82,
+    "cometbft.tx_index.db": 712.45,
+    "yapd.data.mdb": 13.32,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 13.32
+   },
+   "blocks": 2000,
+   "config": {
+    "storage.discard_abci_responses": "true"
+   },
+   "host_suspended_s": null,
+   "kind": "transfer_existing",
+   "lmdb_free_pages_end": 50,
+   "lmdb_live_pages": [
+    19,
+    74
+   ],
+   "lmdb_pages_used": [
+    62,
+    127
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 212992,
+     "entries_delta": 2000,
+     "entries_end": 2035,
+     "pages_delta": 52
+    },
+    "smt": {
+     "bytes_delta": 12288,
+     "entries_delta": 0,
+     "entries_end": 287,
+     "pages_delta": 3
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 766.3,
+   "smt_census": {
+    "results_entries": 2035,
+    "results_payload_bytes": 186220,
+    "root": "f877facd9d6b35859a07775a2ca42aa931441932ddaa7fb02e17c76a86bd4e75",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 287,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 287,
+    "smt_payload_bytes_total": 27839,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 19990
+  },
+  "build/m282/e2/transfer_existing_noindex": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 3022.85,
+    "cometbft.cs.wal": 3700.74,
+    "cometbft.data.total": 8087.55,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1363.97,
+    "cometbft.tx_index.db": 0.0,
+    "yapd.data.mdb": 133.12,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 133.12
+   },
+   "allocated_per_tx": {
+    "cometbft.blockstore.db": 302.44,
+    "cometbft.cs.wal": 370.26,
+    "cometbft.data.total": 809.16,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 136.47,
+    "cometbft.tx_index.db": 0.0,
+    "yapd.data.mdb": 13.32,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 13.32
+   },
+   "blocks": 2000,
+   "config": {
+    "tx_index.indexer": "\"null\""
+   },
+   "host_suspended_s": null,
+   "kind": "transfer_existing",
+   "lmdb_free_pages_end": 55,
+   "lmdb_live_pages": [
+    20,
+    72
+   ],
+   "lmdb_pages_used": [
+    65,
+    130
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 212992,
+     "entries_delta": 2000,
+     "entries_end": 2035,
+     "pages_delta": 52
+    },
+    "smt": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 281,
+     "pages_delta": 0
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 765.9,
+   "smt_census": {
+    "results_entries": 2035,
+    "results_payload_bytes": 186220,
+    "root": "4813876311f5b1cba094d678a05dcc52b69273c0924c5563e1c25c5b312c90b7",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 281,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 281,
+    "smt_payload_bytes_total": 27257,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 19990
+  },
+  "build/m282/e2/transfer_new": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 2969.6,
+    "cometbft.cs.wal": 3614.72,
+    "cometbft.data.total": 15716.35,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1406.98,
+    "cometbft.tx_index.db": 7725.06,
+    "yapd.data.mdb": 7622.66,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 7622.66
+   },
+   "allocated_per_tx": {
+    "cometbft.blockstore.db": 297.11,
+    "cometbft.cs.wal": 361.65,
+    "cometbft.data.total": 1572.42,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 140.77,
+    "cometbft.tx_index.db": 772.89,
+    "yapd.data.mdb": 762.65,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 762.65
+   },
+   "blocks": 2000,
+   "config": {},
+   "host_suspended_s": null,
+   "kind": "transfer_new",
+   "lmdb_free_pages_end": 1163,
+   "lmdb_live_pages": [
+    21,
+    2616
+   ],
+   "lmdb_pages_used": [
+    64,
+    3786
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 212992,
+     "entries_delta": 1999,
+     "entries_end": 2034,
+     "pages_delta": 52
+    },
+    "smt": {
+     "bytes_delta": 8626176,
+     "entries_delta": 48460,
+     "entries_end": 48758,
+     "pages_delta": 2106
+    },
+    "state": {
+     "bytes_delta": 1789952,
+     "entries_delta": 19980,
+     "entries_end": 20098,
+     "pages_delta": 437
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 767.2,
+   "smt_census": {
+    "results_entries": 2035,
+    "results_payload_bytes": 186220,
+    "root": "ced167399ff41c0b90dc385e5af3b7c746e3903ef7da0f0e9eadaeb571b0fcef",
+    "smt_leaves_current": 20108,
+    "smt_nodes_current": 48784,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 48784,
+    "smt_payload_bytes_total": 4732048,
+    "state_entries": 20108,
+    "state_payload_bytes": 985369
+   },
+   "transactions": 19990
+  },
+  "build/m282/e2/update_same": {
+   "allocated_per_block": {
+    "cometbft.blockstore.db": 2871.3,
+    "cometbft.cs.wal": 3602.43,
+    "cometbft.data.total": 14385.15,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 1083.39,
+    "cometbft.tx_index.db": 6828.03,
+    "yapd.data.mdb": 139.26,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 139.26
+   },
+   "allocated_per_tx": {
+    "cometbft.blockstore.db": 287.27,
+    "cometbft.cs.wal": 360.42,
+    "cometbft.data.total": 1439.23,
+    "cometbft.evidence.db": 0.0,
+    "cometbft.state.db": 108.39,
+    "cometbft.tx_index.db": 683.14,
+    "yapd.data.mdb": 13.93,
+    "yapd.lock.mdb": 0.0,
+    "yapd.total": 13.93
+   },
+   "blocks": 2000,
+   "config": {},
+   "host_suspended_s": null,
+   "kind": "update_same",
+   "lmdb_free_pages_end": 52,
+   "lmdb_live_pages": [
+    20,
+    76
+   ],
+   "lmdb_pages_used": [
+    63,
+    131
+   ],
+   "lmdb_tables": {
+    "Main DB": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 5,
+     "pages_delta": 0
+    },
+    "blocks": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 0,
+     "pages_delta": 0
+    },
+    "meta": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 1,
+     "pages_delta": 0
+    },
+    "results": {
+     "bytes_delta": 212992,
+     "entries_delta": 1999,
+     "entries_end": 2033,
+     "pages_delta": 52
+    },
+    "smt": {
+     "bytes_delta": 16384,
+     "entries_delta": 0,
+     "entries_end": 286,
+     "pages_delta": 4
+    },
+    "state": {
+     "bytes_delta": 0,
+     "entries_delta": 0,
+     "entries_end": 118,
+     "pages_delta": 0
+    }
+   },
+   "map_size": 1073741824,
+   "rejected": 0,
+   "seconds": 767.2,
+   "smt_census": {
+    "results_entries": 2034,
+    "results_payload_bytes": 186168,
+    "root": "66de2ce1009419c99f03c010c51d9b5a573c47b2d2fb8ef38633853a97b6f41f",
+    "smt_leaves_current": 118,
+    "smt_nodes_current": 286,
+    "smt_nodes_historical": 0,
+    "smt_nodes_total": 286,
+    "smt_payload_bytes_total": 27742,
+    "state_entries": 118,
+    "state_payload_bytes": 5859
+   },
+   "transactions": 19990
+  }
+ },
+ "e4_profiles": {
+  "build/m282/e4/1v-2g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 15370240,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 0,
+   "full_sync": null,
+   "host_suspended_s": 0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "2G",
+   "memory_peak": 101314560,
+   "oom_kill": 0,
+   "phases": {
+    "idle": {
+     "anon_max": 49647616,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 56786944,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 68657152,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.029,
+     "memory_current_max": 99266560,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 58793984,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.01,
+     "memory_current_max": 70422528,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 52994048,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.005,
+     "memory_current_max": 74477568,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 69316608,
+     "block_interval_s": 1.0,
+     "blocks": 10,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 100192256,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 37896192,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.01,
+     "memory_current_max": 40837120,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 11.72,
+    "down_s": 10
+   },
+   "startup_s": 2.41,
+   "validators": 1
+  },
+  "build/m282/e4/1v-4g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 15390720,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 0,
+   "full_sync": null,
+   "host_suspended_s": 0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "4G",
+   "memory_peak": 108826624,
+   "oom_kill": 0,
+   "phases": {
+    "end": {
+     "anon_max": 46931968,
+     "block_interval_s": 1.0,
+     "blocks": 5,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 67289088,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "idle": {
+     "anon_max": 49651712,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 55754752,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 71962624,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.029,
+     "memory_current_max": 108539904,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 63004672,
+     "block_interval_s": 1.011,
+     "blocks": 292,
+     "cpu_cores_avg": 0.01,
+     "memory_current_max": 74076160,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 11444224,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.0,
+     "memory_current_max": 34058240,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 71852032,
+     "block_interval_s": 1.0,
+     "blocks": 10,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 108003328,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 37998592,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.01,
+     "memory_current_max": 40898560,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 10.62,
+    "down_s": 10
+   },
+   "startup_s": 2.41,
+   "validators": 1
+  },
+  "build/m282/e4/1v1f-2g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 15421440,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.01
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 1,
+   "full_sync": {
+    "blocks": 897,
+    "blocks_per_s": 84.3,
+    "seconds": 10.64
+   },
+   "host_suspended_s": -0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "2G",
+   "memory_peak": 187408384,
+   "oom_kill": 0,
+   "phases": {
+    "fullsync": {
+     "anon_max": 124141568,
+     "block_interval_s": 1.0,
+     "blocks": 5,
+     "cpu_cores_avg": 0.255,
+     "memory_current_max": 177991680,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "idle": {
+     "anon_max": 51793920,
+     "block_interval_s": 1.065,
+     "blocks": 277,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 59691008,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 71675904,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.029,
+     "memory_current_max": 105598976,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 63008768,
+     "block_interval_s": 1.018,
+     "blocks": 290,
+     "cpu_cores_avg": 0.009,
+     "memory_current_max": 77352960,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 50835456,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.005,
+     "memory_current_max": 79630336,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 69324800,
+     "block_interval_s": 1.0,
+     "blocks": 10,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 106397696,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 40132608,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.01,
+     "memory_current_max": 43700224,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 11.73,
+    "down_s": 10
+   },
+   "startup_s": 2.41,
+   "validators": 1
+  },
+  "build/m282/e4/1v1f-4g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 15462400,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 1,
+   "full_sync": {
+    "blocks": 912,
+    "blocks_per_s": 84.1,
+    "seconds": 10.85
+   },
+   "host_suspended_s": -0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "4G",
+   "memory_peak": 174395392,
+   "oom_kill": 0,
+   "phases": {
+    "fullsync": {
+     "anon_max": 120815616,
+     "block_interval_s": 1.0,
+     "blocks": 5,
+     "cpu_cores_avg": 0.252,
+     "memory_current_max": 165584896,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "idle": {
+     "anon_max": 47542272,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 61399040,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 73564160,
+     "block_interval_s": 1.011,
+     "blocks": 292,
+     "cpu_cores_avg": 0.029,
+     "memory_current_max": 114675712,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 56696832,
+     "block_interval_s": 1.014,
+     "blocks": 291,
+     "cpu_cores_avg": 0.01,
+     "memory_current_max": 75116544,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 46694400,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.005,
+     "memory_current_max": 74502144,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 69173248,
+     "block_interval_s": 1.111,
+     "blocks": 9,
+     "cpu_cores_avg": 0.004,
+     "memory_current_max": 116264960,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 35930112,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.015,
+     "memory_current_max": 46174208,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 11.63,
+    "down_s": 10
+   },
+   "startup_s": 2.41,
+   "validators": 1
+  },
+  "build/m282/e4/4v-2g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 19599360,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 0,
+   "full_sync": null,
+   "host_suspended_s": -0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "2G",
+   "memory_peak": 427298816,
+   "oom_kill": 0,
+   "phases": {
+    "end": {
+     "anon_max": 241676288,
+     "block_interval_s": 1.668,
+     "blocks": 3,
+     "cpu_cores_avg": 0.027,
+     "memory_current_max": 374263808,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "idle": {
+     "anon_max": 207409152,
+     "block_interval_s": 1.167,
+     "blocks": 253,
+     "cpu_cores_avg": 0.026,
+     "memory_current_max": 230899712,
+     "seconds": 295.2,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 269955072,
+     "block_interval_s": 1.185,
+     "blocks": 249,
+     "cpu_cores_avg": 0.082,
+     "memory_current_max": 419717120,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 243437568,
+     "block_interval_s": 1.195,
+     "blocks": 247,
+     "cpu_cores_avg": 0.038,
+     "memory_current_max": 293273600,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 212557824,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.014,
+     "memory_current_max": 347672576,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 273268736,
+     "block_interval_s": 1.251,
+     "blocks": 8,
+     "cpu_cores_avg": 0.027,
+     "memory_current_max": 418123776,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 121909248,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.036,
+     "memory_current_max": 130306048,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 14.74,
+    "down_s": 10
+   },
+   "startup_s": 3.21,
+   "validators": 4
+  },
+  "build/m282/e4/4v-4g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 20172800,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 0,
+   "full_sync": null,
+   "host_suspended_s": 0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "4G",
+   "memory_peak": 426524672,
+   "oom_kill": 0,
+   "phases": {
+    "idle": {
+     "anon_max": 205488128,
+     "block_interval_s": 1.176,
+     "blocks": 251,
+     "cpu_cores_avg": 0.026,
+     "memory_current_max": 228884480,
+     "seconds": 295.2,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 272523264,
+     "block_interval_s": 1.181,
+     "blocks": 250,
+     "cpu_cores_avg": 0.08,
+     "memory_current_max": 418013184,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 241258496,
+     "block_interval_s": 1.176,
+     "blocks": 251,
+     "cpu_cores_avg": 0.038,
+     "memory_current_max": 291282944,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 240840704,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.022,
+     "memory_current_max": 374525952,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 270626816,
+     "block_interval_s": 1.251,
+     "blocks": 8,
+     "cpu_cores_avg": 0.026,
+     "memory_current_max": 421359616,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 124194816,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.038,
+     "memory_current_max": 131866624,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 14.75,
+    "down_s": 10
+   },
+   "startup_s": 3.82,
+   "validators": 4
+  },
+  "build/m282/e4/4v1f-2g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 19937280,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 1,
+   "full_sync": {
+    "blocks": 791,
+    "blocks_per_s": 87.5,
+    "seconds": 9.04
+   },
+   "host_suspended_s": -0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "2G",
+   "memory_peak": 460681216,
+   "oom_kill": 0,
+   "phases": {
+    "end": {
+     "anon_max": 310161408,
+     "block_interval_s": 1.251,
+     "blocks": 4,
+     "cpu_cores_avg": 0.031,
+     "memory_current_max": 459923456,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "idle": {
+     "anon_max": 203366400,
+     "block_interval_s": 1.181,
+     "blocks": 250,
+     "cpu_cores_avg": 0.025,
+     "memory_current_max": 226181120,
+     "seconds": 295.2,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 277495808,
+     "block_interval_s": 1.195,
+     "blocks": 247,
+     "cpu_cores_avg": 0.078,
+     "memory_current_max": 411934720,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 239194112,
+     "block_interval_s": 1.167,
+     "blocks": 253,
+     "cpu_cores_avg": 0.038,
+     "memory_current_max": 289832960,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 236052480,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.023,
+     "memory_current_max": 360308736,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 281260032,
+     "block_interval_s": 1.112,
+     "blocks": 9,
+     "cpu_cores_avg": 0.027,
+     "memory_current_max": 421294080,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 132599808,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.036,
+     "memory_current_max": 140144640,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 14.75,
+    "down_s": 10
+   },
+   "startup_s": 3.42,
+   "validators": 4
+  },
+  "build/m282/e4/4v1f-4g": {
+   "backup_restore": {
+    "backup_s": 0.01,
+    "extract_s": 0.01,
+    "tar_bytes": 20654080,
+    "verify_state_rc": 0,
+    "verify_state_s": 0.0
+   },
+   "cpu_quota": "200%",
+   "full_nodes": 1,
+   "full_sync": {
+    "blocks": 795,
+    "blocks_per_s": 89.0,
+    "seconds": 8.93
+   },
+   "host_suspended_s": -0.0,
+   "load30": {
+    "rate": 30,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 9001
+   },
+   "load5": {
+    "rate": 5,
+    "rejected": 0,
+    "seconds": 300,
+    "sent": 1500
+   },
+   "memory_max": "4G",
+   "memory_peak": 477556736,
+   "oom_kill": 0,
+   "phases": {
+    "end": {
+     "anon_max": 318136320,
+     "block_interval_s": 1.251,
+     "blocks": 4,
+     "cpu_cores_avg": 0.035,
+     "memory_current_max": 476098560,
+     "seconds": 5.0,
+     "throttled_s": 0.0
+    },
+    "idle": {
+     "anon_max": 207757312,
+     "block_interval_s": 1.167,
+     "blocks": 253,
+     "cpu_cores_avg": 0.026,
+     "memory_current_max": 231038976,
+     "seconds": 295.2,
+     "throttled_s": 0.0
+    },
+    "load30": {
+     "anon_max": 272621568,
+     "block_interval_s": 1.176,
+     "blocks": 251,
+     "cpu_cores_avg": 0.083,
+     "memory_current_max": 423161856,
+     "seconds": 295.1,
+     "throttled_s": 0.0
+    },
+    "load5": {
+     "anon_max": 245678080,
+     "block_interval_s": 1.167,
+     "blocks": 253,
+     "cpu_cores_avg": 0.04,
+     "memory_current_max": 296005632,
+     "seconds": 295.2,
+     "throttled_s": 0.0
+    },
+    "restart": {
+     "anon_max": 232386560,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.025,
+     "memory_current_max": 368259072,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "settle": {
+     "anon_max": 275673088,
+     "block_interval_s": 1.251,
+     "blocks": 8,
+     "cpu_cores_avg": 0.028,
+     "memory_current_max": 420769792,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    },
+    "startup": {
+     "anon_max": 122073088,
+     "block_interval_s": null,
+     "blocks": null,
+     "cpu_cores_avg": 0.037,
+     "memory_current_max": 129224704,
+     "seconds": 10.0,
+     "throttled_s": 0.0
+    }
+   },
+   "restart": {
+    "caught_up_after_s": 14.64,
+    "down_s": 10
+   },
+   "startup_s": 3.21,
+   "validators": 4
+  }
+ },
+ "e5_idle_correctness": {
+  "build/m282/e5-v1": {
+   "error": null,
+   "facts": {
+    "S1": {
+     "blocks_after": [
+      {
+       "app_hash": "10A7860A1206467B50D26564ACA49FB6A5B633280803F4C5D746A3D9F95FCBAE",
+       "height": 7,
+       "time": "2026-11-29T06:26:12.840595816Z",
+       "txs": 1
+      },
+      {
+       "app_hash": "90DED8DA66373AE515A77042EF4782038595DF42C4238F2598EF8F83C8B6777C",
+       "height": 8,
+       "time": "2026-11-29T06:26:52.033550198Z",
+       "txs": 0
+      }
+     ],
+     "first_tx_latency_s": 0.201,
+     "idle_s": 1800.0
+    },
+    "S10": {
+     "app_hash_at_common_height": {
+      "0": "5A87CDE3B912FC94D1A252A51CA3FEF16EDFB8E59B2FF4B93462C630F730BD09",
+      "1": "5A87CDE3B912FC94D1A252A51CA3FEF16EDFB8E59B2FF4B93462C630F730BD09"
+     },
+     "duplicates": {},
+     "heights": {
+      "0": 17,
+      "1": 17
+     },
+     "verify_state": {
+      "0": {
+       "out": "status: ok\nheight: 17\nstate_root: 5a87cde3b912fc94d1a252a51ca3fef16edfb8e59b2ff4b93462c630f730bd09\nstate_entries: 18\nsmt_leaves: 18\nsmt_internal_nodes: 29",
+       "rc": 0
+      },
+      "1": {
+       "out": "status: ok\nheight: 17\nstate_root: 5a87cde3b912fc94d1a252a51ca3fef16edfb8e59b2ff4b93462c630f730bd09\nstate_entries: 18\nsmt_leaves: 18\nsmt_internal_nodes: 29",
+       "rc": 0
+      }
+     }
+    },
+    "S2": {
+     "all_final_s": 1.211,
+     "blocks": [
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       19
+      ],
+      [
+       11,
+       0
+      ]
+     ],
+     "check_codes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "submitted": 20
+    },
+    "S3": {
+     "expires_H": {
+      "check_code": 8,
+      "log": "ERR_EXPIRED"
+     },
+     "expires_H_plus_1": {
+      "check_code": 0,
+      "final_after_s": 0.201,
+      "heights": [
+       5
+      ]
+     },
+     "pause_s": 1800.0,
+     "signed_at_height": 4
+    },
+    "S4": {
+     "height_before": 11,
+     "restart_to_rpc_s": 10.5,
+     "tx_final_s": 0.201
+    },
+    "S7": {
+     "check_code": 0,
+     "final_s": 0.202,
+     "submitted_to": "full node"
+    },
+    "S8": {
+     "a_final": true,
+     "b_final": false,
+     "check_codes": [
+      0,
+      10
+     ],
+     "mempool_sizes_after": [
+      0
+     ]
+    },
+    "S9": {
+     "history_height": 15,
+     "sync_s": 4.7,
+     "synced": true
+    },
+    "idle_signals_sample": {
+     "0": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-29T05:56:02.65759888Z",
+      "n_peers": 0
+     },
+     "t": 1795933511.8541186
+    }
+   },
+   "findings": [],
+   "host_suspended_s": -0.0,
+   "idle_s": 1800.0,
+   "validators": 1,
+   "yapd_sha256": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
+  },
+  "build/m282/e5-v1.failed-1": {
+   "error": "<urlopen error [Errno 111] Connection refused>",
+   "facts": {
+    "idle_signals_sample": {
+     "0": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-28T22:14:54.127942015Z",
+      "n_peers": 0
+     },
+     "t": 1795904103.3252044
+    }
+   },
+   "findings": [],
+   "host_suspended_s": null,
+   "idle_s": 1800.0,
+   "validators": 1,
+   "yapd_sha256": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
+  },
+  "build/m282/e5-v4": {
+   "error": null,
+   "facts": {
+    "S1": {
+     "blocks_after": [
+      {
+       "app_hash": "0F3CA7369604704131B2C0B8EC320148407619D46F93B6C29918A0C164650CAA",
+       "height": 7,
+       "time": "2026-11-29T06:26:15.307996279Z",
+       "txs": 1
+      },
+      {
+       "app_hash": "92EC85C6E8B0D208BE1E3FF52B2BEB0B3E94CB4A6329CE00DC4594CAD00AF0CE",
+       "height": 8,
+       "time": "2026-11-29T06:26:54.520901754Z",
+       "txs": 0
+      }
+     ],
+     "first_tx_latency_s": 0.202,
+     "idle_s": 1800.0
+    },
+    "S10": {
+     "app_hash_at_common_height": {
+      "0": "97D56821A487E0D75FFE31748F05946EF009D44518F1E352C207242DEF564B92",
+      "1": "97D56821A487E0D75FFE31748F05946EF009D44518F1E352C207242DEF564B92",
+      "2": "97D56821A487E0D75FFE31748F05946EF009D44518F1E352C207242DEF564B92",
+      "3": "97D56821A487E0D75FFE31748F05946EF009D44518F1E352C207242DEF564B92",
+      "4": "97D56821A487E0D75FFE31748F05946EF009D44518F1E352C207242DEF564B92"
+     },
+     "duplicates": {},
+     "heights": {
+      "0": 23,
+      "1": 23,
+      "2": 23,
+      "3": 23,
+      "4": 23
+     },
+     "verify_state": {
+      "0": {
+       "out": "status: ok\nheight: 23\nstate_root: 97d56821a487e0d75ffe31748f05946ef009d44518f1e352c207242def564b92\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 35",
+       "rc": 0
+      },
+      "1": {
+       "out": "status: ok\nheight: 23\nstate_root: 97d56821a487e0d75ffe31748f05946ef009d44518f1e352c207242def564b92\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 35",
+       "rc": 0
+      },
+      "2": {
+       "out": "status: ok\nheight: 23\nstate_root: 97d56821a487e0d75ffe31748f05946ef009d44518f1e352c207242def564b92\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 35",
+       "rc": 0
+      },
+      "3": {
+       "out": "status: ok\nheight: 23\nstate_root: 97d56821a487e0d75ffe31748f05946ef009d44518f1e352c207242def564b92\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 35",
+       "rc": 0
+      },
+      "4": {
+       "out": "status: ok\nheight: 23\nstate_root: 97d56821a487e0d75ffe31748f05946ef009d44518f1e352c207242def564b92\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 35",
+       "rc": 0
+      }
+     }
+    },
+    "S2": {
+     "all_final_s": 1.423,
+     "blocks": [
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       19
+      ],
+      [
+       11,
+       0
+      ]
+     ],
+     "check_codes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "submitted": 20
+    },
+    "S3": {
+     "expires_H": {
+      "check_code": 8,
+      "log": "ERR_EXPIRED"
+     },
+     "expires_H_plus_1": {
+      "check_code": 0,
+      "final_after_s": 0.404,
+      "heights": [
+       5
+      ]
+     },
+     "pause_s": 1800.0,
+     "signed_at_height": 4
+    },
+    "S4": {
+     "catch_up_s": 11.5,
+     "caught_up": true,
+     "signatures_on_tx_block": 4,
+     "tx_final_s": 1.007
+    },
+    "S5": {
+     "check_code": 0,
+     "pending_final_after_restore_s": 3.617
+    },
+    "S5_unavailable_signals": {
+     "0": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "14/0/4",
+      "latest_block_height": 13,
+      "latest_block_time": "2026-11-29T06:27:47.754547567Z",
+      "n_peers": 1
+     },
+     "1": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "14/0/4",
+      "latest_block_height": 13,
+      "latest_block_time": "2026-11-29T06:27:47.754547567Z",
+      "n_peers": 1
+     }
+    },
+    "S6": {
+     "2_2_final_after_heal_s": 2.616,
+     "2_2_final_during": null,
+     "3_1_majority_final_s": 4.621,
+     "minority_caught_up": true
+    },
+    "S7": {
+     "check_code": 0,
+     "final_s": 0.404,
+     "submitted_to": "full node"
+    },
+    "S8": {
+     "a_final": true,
+     "b_final": false,
+     "check_codes": [
+      0,
+      0
+     ],
+     "mempool_sizes_after": [
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "S9": {
+     "history_height": 21,
+     "sync_s": 4.7,
+     "synced": true
+    },
+    "idle_signals_sample": {
+     "0": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-29T05:56:05.022559327Z",
+      "n_peers": 3
+     },
+     "1": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-29T05:56:05.022559327Z",
+      "n_peers": 3
+     },
+     "2": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-29T05:56:05.022559327Z",
+      "n_peers": 3
+     },
+     "3": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-29T05:56:05.022559327Z",
+      "n_peers": 3
+     },
+     "t": 1795933514.136451
+    }
+   },
+   "findings": [],
+   "host_suspended_s": -0.0,
+   "idle_s": 1800.0,
+   "validators": 4,
+   "yapd_sha256": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
+  },
+  "build/m282/e5-v4.suspended-1": {
+   "error": null,
+   "facts": {
+    "S1": {
+     "blocks_after": [
+      {
+       "app_hash": "D8BA79FEB04E4A51A14943ACC08AD72888CC2B94343E6B17484B413A238BFFED",
+       "height": 7,
+       "time": "2026-11-29T05:43:20.376248082Z",
+       "txs": 1
+      },
+      {
+       "app_hash": "C39EC4F8E529DC3887636D145F902709AF550160B9810309B8B1D6004D9B698F",
+       "height": 8,
+       "time": "2026-11-29T05:43:59.450558338Z",
+       "txs": 0
+      }
+     ],
+     "first_tx_latency_s": 0.403,
+     "idle_s": 1800.0
+    },
+    "S10": {
+     "app_hash_at_common_height": {
+      "0": "45097226DCEF95AAB6204DD5CF7A6715DC79517C6A56402AA89A01DB3E213531",
+      "1": "45097226DCEF95AAB6204DD5CF7A6715DC79517C6A56402AA89A01DB3E213531",
+      "2": "45097226DCEF95AAB6204DD5CF7A6715DC79517C6A56402AA89A01DB3E213531",
+      "3": "45097226DCEF95AAB6204DD5CF7A6715DC79517C6A56402AA89A01DB3E213531",
+      "4": "45097226DCEF95AAB6204DD5CF7A6715DC79517C6A56402AA89A01DB3E213531"
+     },
+     "duplicates": {},
+     "heights": {
+      "0": 23,
+      "1": 23,
+      "2": 23,
+      "3": 23,
+      "4": 23
+     },
+     "verify_state": {
+      "0": {
+       "out": "status: ok\nheight: 23\nstate_root: 45097226dcef95aab6204dd5cf7a6715dc79517c6a56402aa89a01db3e213531\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 34",
+       "rc": 0
+      },
+      "1": {
+       "out": "status: ok\nheight: 23\nstate_root: 45097226dcef95aab6204dd5cf7a6715dc79517c6a56402aa89a01db3e213531\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 34",
+       "rc": 0
+      },
+      "2": {
+       "out": "status: ok\nheight: 23\nstate_root: 45097226dcef95aab6204dd5cf7a6715dc79517c6a56402aa89a01db3e213531\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 34",
+       "rc": 0
+      },
+      "3": {
+       "out": "status: ok\nheight: 23\nstate_root: 45097226dcef95aab6204dd5cf7a6715dc79517c6a56402aa89a01db3e213531\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 34",
+       "rc": 0
+      },
+      "4": {
+       "out": "status: ok\nheight: 23\nstate_root: 45097226dcef95aab6204dd5cf7a6715dc79517c6a56402aa89a01db3e213531\nstate_entries: 26\nsmt_leaves: 26\nsmt_internal_nodes: 34",
+       "rc": 0
+      }
+     }
+    },
+    "S2": {
+     "all_final_s": 1.427,
+     "blocks": [
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       19
+      ],
+      [
+       11,
+       0
+      ]
+     ],
+     "check_codes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "submitted": 20
+    },
+    "S3": {
+     "expires_H": {
+      "check_code": 8,
+      "log": "ERR_EXPIRED"
+     },
+     "expires_H_plus_1": {
+      "check_code": 0,
+      "final_after_s": 0.203,
+      "heights": [
+       5
+      ]
+     },
+     "pause_s": 1800.0,
+     "signed_at_height": 4
+    },
+    "S4": {
+     "catch_up_s": 12.5,
+     "caught_up": true,
+     "signatures_on_tx_block": 4,
+     "tx_final_s": 2.01
+    },
+    "S5": {
+     "check_code": 0,
+     "pending_final_after_restore_s": 3.614
+    },
+    "S5_unavailable_signals": {
+     "0": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "14/0/4",
+      "latest_block_height": 13,
+      "latest_block_time": "2026-11-29T05:44:53.857030501Z",
+      "n_peers": 1
+     },
+     "1": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "14/0/4",
+      "latest_block_height": 13,
+      "latest_block_time": "2026-11-29T05:44:53.857030501Z",
+      "n_peers": 1
+     }
+    },
+    "S6": {
+     "2_2_final_after_heal_s": 1.809,
+     "2_2_final_during": null,
+     "3_1_majority_final_s": 0.403,
+     "minority_caught_up": true
+    },
+    "S7": {
+     "check_code": 0,
+     "final_s": 0.202,
+     "submitted_to": "full node"
+    },
+    "S8": {
+     "a_final": true,
+     "b_final": false,
+     "check_codes": [
+      0,
+      0
+     ],
+     "mempool_sizes_after": [
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "S9": {
+     "history_height": 21,
+     "sync_s": 4.7,
+     "synced": true
+    },
+    "idle_signals_sample": {
+     "0": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-28T22:14:55.997273142Z",
+      "n_peers": 3
+     },
+     "1": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-28T22:14:55.997273142Z",
+      "n_peers": 3
+     },
+     "2": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-28T22:14:55.997273142Z",
+      "n_peers": 3
+     },
+     "3": {
+      "catching_up": false,
+      "health": "ok",
+      "height_round_step": "5/0/2",
+      "latest_block_height": 4,
+      "latest_block_time": "2026-11-28T22:14:55.997273142Z",
+      "n_peers": 3
+     },
+     "t": 1795904105.1092286
+    }
+   },
+   "findings": [],
+   "host_suspended_s": null,
+   "idle_s": 1800.0,
+   "validators": 4,
+   "yapd_sha256": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
+  }
+ },
+ "h2_exhaustion": {
+  "build/m282/h2": {
+   "at_failure": {
+    "accounts": 17078,
+    "data_mdb": {
+     "allocated": 16748544,
+     "files": 1,
+     "logical": 16748544
+    },
+    "lmdb": {
+     "free_pages": 1922,
+     "live_pages": 2160,
+     "map_size": 16777216,
+     "page_size": 4096,
+     "pages_used": 4089
+    },
+    "results_entries": 354,
+    "smt_nodes": 41847
+   },
+   "extrapolation_1gib": {
+    "accounts_to_fill": 1094863,
+    "bytes_per_account_incl_overhead": 980.7,
+    "fees_yap_at_min_fee": 1094.9,
+    "hours_at_measured_rate": 2.89,
+    "kind": "EXTRAPOLATED",
+    "measured_rate_tx_per_s": 105.2,
+    "note": "fees at the testnet min_fee of 1000 yip; transfers of 1 yip each; ignores the per-block results growth that adds to it"
+   },
+   "fill": {
+    "cometbft_alive": true,
+    "cometbft_log_tail": [
+     "I[2026-11-29|07:10:33.268] Closing rpc listener                         module=main listener=\"&{Listener:0xfbf8b920f40 sem:0xfbf8b563570 closeOnce:{_:{} done:{_:{} v:0} m:{_:{} mu:{state:0 sema:0}}} done:0xfbf8b5635e0}\"",
+     "I[2026-11-29|07:10:33.268] RPC HTTP server stopped                      module=rpc-server err=\"accept tcp 127.0.0.1:42473: use of closed network connection\"",
+     "E[2026-11-29|07:10:33.268] Error serving server                         module=main err=\"accept tcp 127.0.0.1:42473: use of closed network connection\"",
+     "I[2026-11-29|07:10:33.268] Closing blockstore                           module=main ",
+     "I[2026-11-29|07:10:33.268] Closing statestore                           module=main ",
+     "I[2026-11-29|07:10:33.268] Closing evidencestore                        module=main "
+    ],
+    "last_height_seen": 353,
+    "rejected": 0,
+    "seconds": 162.5,
+    "submit_errors": 0,
+    "submitted_accepted": 17100,
+    "yapd_alive": true,
+    "yapd_log_tail": [
+     "2026-11-29T06:10:30.446Z yapd: Commit: height 345, app_hash a656421ea912a6273a6212af8bcd1fefdc5ded121cd7a580cf34f7127173345e",
+     "2026-11-29T06:10:30.759Z yapd: Commit: height 346, app_hash b5c04f8b03b744b881fa42aabb2ccbefc31d38548946b949026ca5173e9cfa83",
+     "2026-11-29T06:10:31.073Z yapd: Commit: height 347, app_hash cfc0f772981cf43dd5dc0e69cc837e0fe54fd23aaa2ac74e4ea668118d3da7b9",
+     "2026-11-29T06:10:31.385Z yapd: Commit: height 348, app_hash 59c2a801ead3d11248202234e17e7eaac7458bbfde9a3909832442fcd3c32474",
+     "2026-11-29T06:10:31.706Z yapd: Commit: height 349, app_hash 67328432f0f7c1e4be816ce04e5e88747be897d518090b9f764b2fa5d6c5737b",
+     "2026-11-29T06:10:32.017Z yapd: Commit: height 350, app_hash 15891259c76355097fff38ba2a349b3da85c7aaf54cc4943e7cdf5249de7cc65",
+     "2026-11-29T06:10:32.330Z yapd: Commit: height 351, app_hash 2de4bdf0c259940c28792ed84e2cdf32c90517952c6c5438dbd92beafc93d725",
+     "2026-11-29T06:10:32.642Z yapd: Commit: height 352, app_hash 8f465fbd9b02abe4925d65a04591e6e7491d76850074d3f3ce6828265f37b83e",
+     "2026-11-29T06:10:32.964Z yapd: Commit: height 353, app_hash 4b7db2811eb267705612a7884c91fa25d18c5f151f5545021c2c94bde3afe12c",
+     "2026-11-29T06:10:33.267Z yapd: FATAL: mdb_del: MDB_MAP_FULL: Environment mapsize limit reached",
+     "2026-11-29T06:10:33.267Z yapd: fail-stop: mdb_del: MDB_MAP_FULL: Environment mapsize limit reached",
+     "2026-11-29T06:10:33.321Z yapd: stopped at height 353"
+    ]
+   },
+   "host_suspended_s": -0.0,
+   "map_mib": 16,
+   "recover_mib": 64,
+   "recovery": {
+    "height": 357,
+    "resumed": true,
+    "seconds": 2.0
+   },
+   "verify_state_after_failure": {
+    "rc": 0,
+    "tail": [
+     "state_entries: 17078",
+     "smt_leaves: 17078",
+     "smt_internal_nodes: 24769"
+    ]
+   },
+   "verify_state_after_recovery": {
+    "rc": 0,
+    "tail": [
+     "state_entries: 17128",
+     "smt_leaves: 17128",
+     "smt_internal_nodes: 24846"
+    ]
+   }
+  }
+ },
+ "h3_double_sign_check": {
+  "build/m282/h3": {
+   "facts": {
+    "A": {
+     "first_signatures": [
+      48,
+      49
+     ],
+     "floor": 47,
+     "peer_check_last_window": [],
+     "running": true,
+     "signatures_at_or_below_floor": []
+    },
+    "H": {
+     "cometbft_exited": true,
+     "floor": 60,
+     "last_signed_by_restored_identity": 49,
+     "log_message": true,
+     "still_halted": true,
+     "stuck_confirmed": true,
+     "stuck_height": 50
+    },
+    "P_within_window": {
+     "heights": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+     ],
+     "window": 20
+    },
+    "W": {
+     "cometbft_exited": true,
+     "floor": 26,
+     "log_message": true,
+     "signatures_after_original": []
+    },
+    "original": {
+     "backup_signing_height": 8,
+     "last_signed_height": 20,
+     "tip_at_decommission": 20
+    }
+   },
+   "findings": [],
+   "window": 20
+  }
+ }
+}
