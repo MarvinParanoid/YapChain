@@ -9,6 +9,7 @@
 
 #include "commands.hpp"
 #include "local_chain.hpp"
+#include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
 #include "yap/tx/chain_id.hpp"
 #include "yap/crypto/domains.hpp"
@@ -18,7 +19,7 @@
 namespace yap::cli {
 namespace {
 
-constexpr std::uint64_t kDefaultExpiryWindow = 100;
+constexpr std::uint64_t kDefaultExpiryWindowMs = 600'000;  // 10 min of consensus time (capped by max_tx_ttl_ms)
 
 struct BuildArgs {
     std::string type = "transfer";
@@ -88,15 +89,14 @@ tx::TxBody build_body(const Context& ctx, const BuildArgs& a) {
         b.nonce = local->account(b.sender()).value_or(state::AccountState{}).nonce;
     }
     if (n.expires) {
-        b.expires_at_height = *n.expires;
-    } else {  // within the chain's TTL limit (T2), never more than the default window
-        b.expires_at_height = local->engine->info().last_height +
-                              std::min<std::uint64_t>(kDefaultExpiryWindow, local->params().max_tx_ttl_blocks);
-    }
-    if (!a.fee.empty()) {
-        b.fee = amount_or_fail(a.fee, "fee");
+        b.expires_at_ms = *n.expires;
     } else {
-        b.fee = local ? local->params().min_fee : tx::testnet_params().min_fee;
+        // From the chain's own consensus time T(A), never from the local clock (ADR-0034). Every later block has
+        // T >= T(A), so the window is open now and stays within max_tx_ttl_ms (T2).
+        const auto t = checked_add(local->engine->meta().last_block_time_ms,
+                                   std::min<std::uint64_t>(kDefaultExpiryWindowMs, local->params().max_tx_ttl_ms));
+        if (!t) throw CliError(kExitRejected, "expiry time overflows");
+        b.expires_at_ms = *t;
     }
     if (a.memo.size() > tx::kMemoCeiling) throw CliError(kExitRejected, "memo longer than 1024 bytes");
     b.memo.assign(a.memo.begin(), a.memo.end());
@@ -118,6 +118,17 @@ tx::TxBody build_body(const Context& ctx, const BuildArgs& a) {
     if (auto* bn = std::get_if<tx::Burn>(&b.payload); bn && bn->amount == 0) {
         throw CliError(kExitRejected, "burn amount must be >= 1 yip");
     }
+    if (!a.fee.empty()) {
+        b.fee = amount_or_fail(a.fee, "fee");
+    } else if (local) {
+        // §6.5: a transfer to an account absent on the local chain needs min_fee + account_creation_fee (the
+        // surcharge is part of the signed fee and is burned). Accounts are never deleted, so "exists" stays true.
+        const auto p = local->params();
+        const auto* t = std::get_if<tx::Transfer>(&b.payload);
+        b.fee = (t && !local->account(t->to)) ? p.min_fee + p.account_creation_fee : p.min_fee;
+    } else {
+        b.fee = tx::testnet_params().min_fee;
+    }
     return b;
 }
 
@@ -131,7 +142,7 @@ void print_body(const tx::TxBody& b) {
     out("sender_pubkey", to_hex(b.sender_pubkey));
     out("nonce", b.nonce);
     out("fee", wallet::format_amount(b.fee));
-    out("expires_at_height", b.expires_at_height);
+    out("expires_at_ms", b.expires_at_ms);
     if (const auto* t = std::get_if<tx::Transfer>(&b.payload)) {
         out("to", crypto::encode_address(crypto::kTestnetHrp, t->to));
         out("amount", wallet::format_amount(t->amount));
@@ -180,9 +191,13 @@ void add_build_options(CLI::App* c, BuildArgs& a, bool with_type) {
     c->add_option("--from-pubkey", a.from_pubkey, "Sender public key (hex), instead of --from");
     if (a.type == "transfer" || with_type) c->add_option("--to", a.to, "Recipient address (tyap1...)");
     c->add_option("--amount", a.amount, "Amount: integer yip, or decimal YAP like 1.5YAP")->required();
-    c->add_option("--fee", a.fee, "Fee (default: min_fee of the local chain, else 1000 yip)");
+    c->add_option("--fee", a.fee,
+                  "Signed fee (default: min_fee of the local chain, plus account_creation_fee for a new recipient; "
+                  "else 1000 yip)");
     c->add_option("--nonce", a.nonce, "Sender nonce (default: from the local chain)");
-    c->add_option("--expires", a.expires, "Last valid height (default: local height + 100)");
+    c->add_option("--expires", a.expires,
+                  "expires_at_ms: end of the admission window in consensus time, Unix ms (default: the local chain's "
+                  "last block time + 10 min, capped by max_tx_ttl_ms; the window does not prove the signature's age)");
     c->add_option("--memo", a.memo, "Memo text (stored as bytes)");
     c->add_option("--chain-id", a.chain_id, "Chain id (default: from the local chain)");
     c->add_option("--out", a.out, "Output file (hex)")->required();

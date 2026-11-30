@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "localnet"))
-sys.path.insert(0, os.path.join(ROOT, "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
+sys.path.insert(0, os.path.join(ROOT, "tools", "refgen"))
 sys.path.insert(0, HERE)
 import localnet as ln  # noqa: E402
 import bech32m_ref  # noqa: E402
@@ -35,7 +35,7 @@ N = 4
 POWER = 10
 YIP = 1_000_000
 GENESIS = {"alice": 1_000_000 * YIP, "bob": 1_000 * YIP, "carol": 1_000 * YIP, "dave": 10 * YIP}
-REWARD, V_SHARE, POOL_SHARE, T_SHARE = 2_000_000, 1_200_000, 600_000, 200_000  # economics.md §8
+CREATION_FEE = 1_000_000  # account_creation_fee, economics.md §8 (protocol v2)
 FEE = 1_000
 FEE_BURN_BPS = 5_000
 ABSENT, COMMIT, NIL = 1, 2, 3
@@ -286,7 +286,9 @@ class Net:
     def make_tx(self, kind, sender, nonce, amount, to=None, expires=None, fee=FEE, node=None):
         self.tx_counter = getattr(self, "tx_counter", 0) + 1
         out = os.path.join(self.d, f"tx-{self.tx_counter}.hex")
-        expires = expires if expires is not None else (node or self.up()[0]).height() + 100
+        if expires is None:  # protocol v2: the admission window from the node's last block time, never the host clock
+            st = (node or self.up()[0]).rpc("status")["sync_info"]
+            expires = reference_chain.time_ms(st["latest_block_time"]) + 1_800_000
         args = ["tx", kind, "--from", sender, "--amount", str(amount), "--fee", str(fee), "--nonce", str(nonce),
                 "--expires", str(expires), "--chain-id", self.info["chain_id"], "--out", out, "--yes"]
         if kind == "transfer":
@@ -336,14 +338,14 @@ class Net:
 
 class Model:
     """Expected state after each height, from consensus data only (blocks, their last commits) and our
-    own record of what every transaction we built does. Rules: protocol.md §9.3 (fees), §9.5 and
-    economics.md §8 (emission). Every block transaction must be one we built and must have succeeded
+    own record of what every transaction we built does. Rules: protocol.md §6.5 and §9.3 (fees, account
+    creation), §9.5 and economics.md §4, §8 (settlement by consensus time, by total power). Every block transaction must be one we built and must have succeeded
     (ProcessProposal rejects blocks with failing transactions).
 
     Independence (audit M2.8.1 M2, L4): every included transaction is decoded from the block bytes and
     checked here — chain id, signature and stateless rules (tools/refgen tx_ref), the registered sender,
-    payload and fee, the sender's next nonce (T3: no replay, no gap, no reordering), expiry and TTL at the
-    execution height (T1, T2). The same blocks also go through the reference executor
+    payload and fee, the sender's next nonce (T3: no replay, no gap, no reordering), the admission window at
+    the block's consensus time (T1, T2) and the account-creation fee (T8). The same blocks also go through the reference executor
     (reference_chain.ReferenceRoots, tools/refgen exec_ref), which must accept every transaction, whose
     root after H-1 must equal Header(H).AppHash, and whose balances, nonces, issuance and burns must equal
     this model's. Nothing is taken from a node's application state."""
@@ -359,9 +361,13 @@ class Model:
         self.txs = {}  # CometBFT hash (upper hex) -> dict(kind, sender, to, amount, fee)
         bal = {a[k]: v for k, v in GENESIS.items()}
         bal.update(net.extra_accounts)
+        exists = sorted(bal)  # accounts present in the state (genesis); others appear on their first credit
         bal.update({n.reward: 0 for n in net.validators})
-        bal.update({POOL: 0, TREASURY: 0})
-        self.states = {0: {"bal": bal, "nonce": {}, "minted": sum(bal.values()), "burned": 0}}
+        bal.update({POOL: bal.get(POOL, 0), TREASURY: bal.get(TREASURY, 0)})
+        self.genesis_time_ms = int(self.genesis["genesis_time_ms"])
+        self.states = {0: {"bal": bal, "nonce": {}, "minted": sum(bal.values()), "burned": 0, "exists": exists,
+                           "closed": 0, "skipped": 0}}
+        self.genesis_supply = self.states[0]["minted"]
         self.rewards = {}  # height -> {reward address: amount}
         self.signers = {}  # height -> [validator addresses with COMMIT in decided_last_commit]
         self.flags = {}    # height -> {validator address: flag}
@@ -394,6 +400,13 @@ class Model:
             st = json.loads(json.dumps(self.states[h - 1]))
             bal, nonce = st["bal"], st["nonce"]
             self.block_times[h] = blk["header"]["time"]
+            t_ms = reference_chain.time_ms(blk["header"]["time"])
+            exists = set(st["exists"])
+
+            def credit(addr, amount):
+                if amount:
+                    bal[addr] = bal.get(addr, 0) + amount
+                    exists.add(addr)
             # Header(H).AppHash is the state root after H-1: compare with the independent reference.
             check(blk["header"]["app_hash"].lower() == self.ref.roots[h - 1],
                   f"height {h}: header app_hash {blk['header']['app_hash']} != reference root of {h - 1} "
@@ -406,14 +419,19 @@ class Model:
                 check(th not in self.included, f"transaction {th} included twice ({self.included.get(th)} and {h})")
                 self.included[th] = h
                 t = self.txs[th]
-                self.check_tx(tx, th, t, h, nonce)
-                burn_part = t["fee"] * FEE_BURN_BPS // 10_000
+                self.check_tx(tx, th, t, h, nonce, t_ms)
+                created = t["kind"] == "transfer" and t["to"] not in exists
+                creation = self.params["account_creation_fee"] if created else 0
+                check(t["fee"] >= self.params["min_fee"] + creation,
+                      f"height {h}: transaction {th[:16]}… creates an account without the creation fee (T8)")
+                ordinary = t["fee"] - creation
+                ordinary_burn = ordinary * FEE_BURN_BPS // 10_000
                 bal[t["sender"]] -= t["amount"] + t["fee"]
                 check(bal[t["sender"]] >= 0, f"height {h}: negative balance of {t['sender']}")
-                bal[TREASURY] += t["fee"] - burn_part
-                st["burned"] += burn_part
+                credit(TREASURY, ordinary - ordinary_burn)
+                st["burned"] += creation + ordinary_burn
                 if t["kind"] == "transfer":
-                    bal[t["to"]] = bal.get(t["to"], 0) + t["amount"]
+                    credit(t["to"], t["amount"])
                 else:  # burn
                     st["burned"] += t["amount"]
                 nonce[t["sender"]] = nonce.get(t["sender"], 0) + 1
@@ -431,22 +449,35 @@ class Model:
             self.flags[h] = flags
             signers = sorted(a for a, f in flags.items() if f == COMMIT)
             self.signers[h] = signers
+            # Settlement by consensus time (protocol v2 §9.5): independent of signatures, by total power.
             rewards = {}
-            t = T_SHARE
-            if signers:
-                w = POWER * len(signers)
-                for s in signers:
-                    share = V_SHARE * POWER // w
-                    rewards[self.reward_of[s]] = share
-                    bal[self.reward_of[s]] += share
-                t += V_SHARE - sum(rewards.values())
-            else:
-                t += V_SHARE  # height 1 / no signers: the validators' share goes to the treasury
+            p = self.params
+            done = (t_ms - self.genesis_time_ms) // p["settlement_period_ms"]
+            if done > st["closed"] and st["minted"] < p["max_issuance"]:
+                n_periods = done - st["closed"]
+                k = min(n_periods, p["max_catchup_periods"])
+                amount = min(k * p["issuance_per_period"], p["max_issuance"] - st["minted"])
+                v = amount * p["reward_validators_bps"] // 10_000
+                pool = amount * p["reward_pool_bps"] // 10_000
+                t = amount - v - pool
+                w = POWER * len(vals)
+                for addr in sorted(vals):
+                    share = v * POWER // w
+                    if share:
+                        rewards[self.reward_of[addr]] = share
+                        credit(self.reward_of[addr], share)
+                t += v - sum(rewards.values())
+                credit(POOL, pool)
+                credit(TREASURY, t)
+                st["minted"] += amount
+                st["closed"], st["skipped"] = done, st["skipped"] + (n_periods - k)
             self.rewards[h] = rewards
-            bal[POOL] += POOL_SHARE
-            bal[TREASURY] += t
-            st["minted"] += REWARD
+            st["exists"] = sorted(exists)
             check(sum(bal.values()) == st["minted"] - st["burned"], f"model invariant broken at height {h}")
+            eligible = st["closed"] - st["skipped"]
+            check(st["minted"] == self.genesis_supply + min(eligible * p["issuance_per_period"],
+                                                            p["max_issuance"] - self.genesis_supply),
+                  f"model issuance off the schedule at height {h}")
             self.states[h] = st
             try:
                 self.ref.apply_block(blk, self.valset(node))
@@ -459,9 +490,9 @@ class Model:
                 raise Fail(f"height {upto}: {e}") from None
         return self.states[upto]
 
-    def check_tx(self, tx, th, t, h, nonce):
-        """The transaction in the block is the one we registered and is valid at height h (decoded and
-        judged here, independently of every node)."""
+    def check_tx(self, tx, th, t, h, nonce, t_ms):
+        """The transaction in the block is the one we registered and is valid at height h, consensus time t_ms
+        (decoded and judged here, independently of every node)."""
         code, dec = tx_ref.stateless(tx, self.chain_id, self.params)
         check(code == "OK", f"height {h}: transaction {th[:16]}… fails the stateless rules: {code}")
         body = dec[0]
@@ -474,9 +505,10 @@ class Model:
         if t["kind"] == "transfer":
             to = bech32m_ref.encode_address("tyap", p["to"])
             check(to == t["to"], f"height {h}: transaction {th[:16]}… pays {to}, registered for {t['to']}")
-        exp = body["expires_at_height"]
-        check(h <= exp, f"height {h}: transaction {th[:16]}… executed after its expiry {exp} (T1)")
-        check(exp - h <= self.params["max_tx_ttl_blocks"], f"height {h}: transaction {th[:16]}… TTL {exp - h} too long (T2)")
+        exp = body["expires_at_ms"]
+        check(t_ms <= exp, f"height {h}: transaction {th[:16]}… executed at {t_ms} after its expiry {exp} (T1)")
+        check(exp - t_ms <= self.params["max_tx_ttl_ms"],
+              f"height {h}: transaction {th[:16]}… outside its admission window at {t_ms} (T2)")
         want = nonce.get(sender, 0)
         check(body["nonce"] == want, f"height {h}: transaction {th[:16]}… has nonce {body['nonce']}, the sender's "
                                      f"next nonce is {want} (T3: replay, gap or reordering)")

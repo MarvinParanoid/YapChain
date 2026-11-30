@@ -29,12 +29,15 @@ inline constexpr Byte kSubjectUsage = 0x08;
 inline constexpr Byte kNullifier = 0x09;
 }  // namespace ns
 
+/// Protocol v2 (protocol.md §7.2). There is no "current height" in state: L is the last block that changed it.
 struct ChainState {
-    std::uint64_t height = 0;
-    std::uint64_t last_time_ms = 0;
+    std::uint64_t last_change_height = 0;   ///< L (0 = genesis)
+    std::uint64_t last_change_time_ms = 0;  ///< time of block L; genesis_time_ms when L = 0
     std::uint64_t total_supply = 0;
     std::uint64_t total_minted = 0;
     std::uint64_t total_burned = 0;
+    std::uint64_t closed_periods = 0;   ///< settlement periods closed (paid, partially paid or skipped), §9.5
+    std::uint64_t skipped_periods = 0;  ///< closed periods never admitted to payment (beyond the catch-up bound)
 
     bool operator==(const ChainState&) const = default;
     void encode_to(ycs::Writer& w) const;

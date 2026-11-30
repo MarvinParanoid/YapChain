@@ -8,7 +8,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen"))
 from clilib import Cli, check, password_file, tmpdir  # noqa: E402
 import bech32m_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
@@ -43,7 +43,7 @@ def main(yap):
         # Independent verification of the signed bytes.
         raw = read_hex(f("tx1.hex"))
         body, sig = tx_ref.decode_tx(raw)
-        check(body["chain_id"] == CHAIN and body["nonce"] == 0 and body["fee"] == 1000 and body["expires_at_height"] == 50,
+        check(body["chain_id"] == CHAIN and body["nonce"] == 0 and body["fee"] == 1000 and body["expires_at_ms"] == 50,
               "reference decodes header fields")
         check(body["payload"] == {"type": "transfer", "amount": 1_500_000,
                                   "to": bech32m_ref.decode_address(bob["address"].encode(), "tyap")},

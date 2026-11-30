@@ -26,7 +26,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen"))
 from mock_rpc import MockRpc, chain_answer, query_result, status_result  # noqa: E402
 import bech32m_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
@@ -47,7 +47,7 @@ def check(cond, msg):
 def signed_burn(nonce=0):
     seed = bytes([7]) * 32
     body = {"version": 1, "chain_id": CHAIN, "sender_pubkey": ed25519_ref.public_key(seed), "nonce": nonce,
-            "fee": 1000, "expires_at_height": 500, "memo": b"", "payload": {"type": "burn", "amount": 5}}
+            "fee": 1000, "expires_at_ms": 500, "memo": b"", "payload": {"type": "burn", "amount": 5}}
     return bytes(tx_ref.sign_tx(body, seed))
 
 
@@ -62,7 +62,7 @@ def main(yap):
             if p["path"] == "/chain":
                 return ("result", query_result(chain_answer(CHAIN, 77), 77))
             if p["path"] == "/params":
-                return ("result", query_result({"min_fee": mode["min_fee"], "max_tx_ttl_blocks": "1800"}, 77))
+                return ("result", query_result({"min_fee": mode["min_fee"], "account_creation_fee": "1000000", "max_tx_ttl_ms": "3600000"}, 77))
             if p["path"].startswith("/account/"):
                 a = p["path"][len("/account/"):]
                 return ("result", query_result({"address": a, "account_id": "00" * 32, "exists": True,

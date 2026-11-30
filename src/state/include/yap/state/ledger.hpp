@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -24,14 +25,18 @@ struct TxResult {
     tx::TxCode code = tx::TxCode::ErrDecode;
     std::string log;
     std::vector<Event> events;
+    /// Set only when code == Ok: the sender and the nonce the transaction consumed (storage schema 2 history).
+    std::optional<std::pair<crypto::AccountId, std::uint64_t>> executed;
 };
 
 /// Validates and applies one transaction on top of `block_state` at `height`.
 /// The transaction runs in its own overlay: on any error nothing is written (no fee, no nonce).
-TxResult execute_tx(Overlay& block_state, ByteView tx_bytes, std::uint64_t height, std::string_view chain_id);
+/// Executes one transaction at consensus time `time_ms` (§9.2 step 4) in its own overlay (§7.5).
+TxResult execute_tx(Overlay& block_state, ByteView tx_bytes, std::uint64_t time_ms, std::string_view chain_id);
 
 /// Fee settlement (§9.3): floor(fee * fee_burn_bps / 10000) is burned, the rest goes to Treasury.
 /// Returns false on arithmetic failure (the caller rolls the transaction back).
-[[nodiscard]] bool settle_fee(State& state, std::uint64_t fee, std::vector<Event>& events);
+/// §6.5 fee accounting: `created` says whether the transaction created an account. Returns false on overflow.
+[[nodiscard]] bool settle_fee(State& state, std::uint64_t fee, bool created, std::vector<Event>& events);
 
 }  // namespace yap::state

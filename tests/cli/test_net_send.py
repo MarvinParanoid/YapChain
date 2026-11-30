@@ -20,8 +20,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
-from mock_rpc import MockRpc, chain_answer, query_result, status_result  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen"))
+from mock_rpc import CHAIN_TIME_MS, MockRpc, chain_answer, query_result, status_result  # noqa: E402,F401
 import bech32m_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
 import tx_ref  # noqa: E402
@@ -39,8 +39,8 @@ def check(cond, msg):
 
 def signed(chain=CHAIN, nonce=0, corrupt=False):
     seed = bytes([7]) * 32
-    body = {"version": 1, "chain_id": chain, "sender_pubkey": ed25519_ref.public_key(seed), "nonce": nonce, "fee": 1000,
-            "expires_at_height": 500, "memo": b"", "payload": {"type": "burn", "amount": 5}}
+    body = {"version": 2, "chain_id": chain, "sender_pubkey": ed25519_ref.public_key(seed), "nonce": nonce, "fee": 1000,
+            "expires_at_ms": 500, "memo": b"", "payload": {"type": "burn", "amount": 5}}
     raw = bytearray(tx_ref.sign_tx(body, seed))
     if corrupt:
         raw[-1] ^= 1
@@ -58,7 +58,7 @@ def main(yap):
             if p["path"] == "/chain":
                 return ("result", query_result(chain_answer(CHAIN, 77), 77))
             if p["path"] == "/params":
-                return ("result", query_result({"min_fee": "1500", "max_tx_ttl_blocks": "1800"}, 77))
+                return ("result", query_result({"min_fee": "1500", "account_creation_fee": "1000000", "max_tx_ttl_ms": "3600000"}, 77))
             if p["path"].startswith("/account/"):
                 a = p["path"][len("/account/"):]
                 return ("result", query_result({"address": a, "account_id": "00" * 32, "exists": True,
@@ -108,14 +108,14 @@ def main(yap):
               f"accepted: {r.returncode} {r.stdout} {r.stderr}")
         body, _ = tx_ref.decode_tx(sent[-1])
         check(body["chain_id"] == CHAIN and body["nonce"] == 3 and body["fee"] == 1500 and
-              body["expires_at_height"] == 177 and body["payload"]["amount"] == 2_500_000,
+              body["expires_at_ms"] == CHAIN_TIME_MS + 600_000 and body["payload"]["amount"] == 2_500_000,
               f"signed body {body}")
         check(j["hash"] == hashlib.sha256(sent[-1]).hexdigest().upper(), "hash computed locally")
         # overrides
         r = run("burn", "--from", "alice", "--amount", "7", "--nonce", "9", "--expires", "90", "--fee", "2000",
                 "--yes", "--out", os.path.join(home, "b.hex"))
         body, _ = tx_ref.decode_tx(sent[-1])
-        check(r.returncode == 0 and body["nonce"] == 9 and body["expires_at_height"] == 90 and body["fee"] == 2000,
+        check(r.returncode == 0 and body["nonce"] == 9 and body["expires_at_ms"] == 90 and body["fee"] == 2000,
               f"overrides {body}")
         check(open(os.path.join(home, "b.hex")).read().strip() == sent[-1].hex(), "--out writes the signed tx")
         # confirmation is required off a terminal

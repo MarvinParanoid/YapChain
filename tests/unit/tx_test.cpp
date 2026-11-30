@@ -16,11 +16,11 @@ crypto::SecretKey key(Byte b) {
 
 tx::TxBody transfer_body(const crypto::SecretKey& k) {
     tx::TxBody b;
-    b.chain_id = "yapchain-testnet-1";
+    b.chain_id = "yapchain-testnet-2";
     b.sender_pubkey = k.public_key();
     b.nonce = 5;
     b.fee = 1000;
-    b.expires_at_height = 10;
+    b.expires_at_ms = 10;
     b.memo = {0x6d, 0x65, 0x6d};
     b.payload = tx::Transfer{crypto::system_account_id("treasury"), 42};
     return b;
@@ -45,7 +45,7 @@ TEST_CASE("signed transaction round trip for every payload", "[tx]") {
     auto body = transfer_body(k);
     std::vector<tx::TxPayload> payloads{tx::Transfer{{}, 1}, tx::Burn{9}};
     tx::Attestation att;
-    att.chain_id = "yapchain-testnet-1";
+    att.chain_id = "yapchain-testnet-2";
     att.issuer_id = 3;
     att.subject = body.sender();
     payloads.emplace_back(tx::ClaimAchievement{tx::sign_attestation(att, key(2))});

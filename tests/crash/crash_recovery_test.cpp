@@ -103,7 +103,8 @@ void recover_and_finish(const std::filesystem::path& dir, const Reference& ref, 
     CHECK(e.info().last_height == expect_height);
     state::Overlay view(&e.committed());
     const auto cs = state::State(view).chain_state();
-    CHECK(cs.height == expect_height);
+    CHECK(cs.last_change_height == e.meta().last_change_height);  // I4 (verify_state checked it exhaustively)
+    CHECK(cs.last_change_height <= expect_height);
     CHECK(cs.total_supply == cs.total_minted - cs.total_burned);
 
     // Continue: the journal's expected roots make replay fail on any divergence.

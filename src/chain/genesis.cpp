@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "yap/chain/genesis.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 #include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
@@ -231,23 +233,26 @@ Genesis from_json(const json& root) {
 
     const json& p = root.at("params");
     exact_fields(p,
-                 {"min_fee", "fee_burn_bps", "block_reward", "reward_validators_bps", "reward_pool_bps",
-                  "reward_treasury_bps", "max_issuance", "max_tx_bytes", "max_memo_bytes", "max_tx_ttl_blocks",
-                  "epoch_length_blocks", "max_attestation_validity_s", "attestation_clock_skew_s",
-                  "max_claims_per_subject_per_epoch"},
+                 {"min_fee", "fee_burn_bps", "account_creation_fee", "issuance_per_period", "settlement_period_ms",
+                  "max_catchup_periods", "reward_validators_bps", "reward_pool_bps", "reward_treasury_bps",
+                  "max_issuance", "max_tx_bytes", "max_memo_bytes", "max_tx_ttl_ms", "epoch_length_ms",
+                  "max_attestation_validity_s", "attestation_clock_skew_s", "max_claims_per_subject_per_epoch"},
                  "$.params");
     auto& gp = g.params;
     gp.min_fee = parse_u64(p.at("min_fee"), "$.params.min_fee");
     gp.fee_burn_bps = parse_small<std::uint16_t>(p.at("fee_burn_bps"), "$.params.fee_burn_bps");
-    gp.block_reward = parse_u64(p.at("block_reward"), "$.params.block_reward");
+    gp.account_creation_fee = parse_u64(p.at("account_creation_fee"), "$.params.account_creation_fee");
+    gp.issuance_per_period = parse_u64(p.at("issuance_per_period"), "$.params.issuance_per_period");
+    gp.settlement_period_ms = parse_u64(p.at("settlement_period_ms"), "$.params.settlement_period_ms");
+    gp.max_catchup_periods = parse_u64(p.at("max_catchup_periods"), "$.params.max_catchup_periods");
     gp.reward_validators_bps = parse_small<std::uint16_t>(p.at("reward_validators_bps"), "$.params.reward_validators_bps");
     gp.reward_pool_bps = parse_small<std::uint16_t>(p.at("reward_pool_bps"), "$.params.reward_pool_bps");
     gp.reward_treasury_bps = parse_small<std::uint16_t>(p.at("reward_treasury_bps"), "$.params.reward_treasury_bps");
     gp.max_issuance = parse_u64(p.at("max_issuance"), "$.params.max_issuance");
     gp.max_tx_bytes = parse_small<std::uint32_t>(p.at("max_tx_bytes"), "$.params.max_tx_bytes");
     gp.max_memo_bytes = parse_small<std::uint32_t>(p.at("max_memo_bytes"), "$.params.max_memo_bytes");
-    gp.max_tx_ttl_blocks = parse_u64(p.at("max_tx_ttl_blocks"), "$.params.max_tx_ttl_blocks");
-    gp.epoch_length_blocks = parse_u64(p.at("epoch_length_blocks"), "$.params.epoch_length_blocks");
+    gp.max_tx_ttl_ms = parse_u64(p.at("max_tx_ttl_ms"), "$.params.max_tx_ttl_ms");
+    gp.epoch_length_ms = parse_u64(p.at("epoch_length_ms"), "$.params.epoch_length_ms");
     gp.max_attestation_validity_s = parse_u64(p.at("max_attestation_validity_s"), "$.params.max_attestation_validity_s");
     gp.attestation_clock_skew_s = parse_u64(p.at("attestation_clock_skew_s"), "$.params.attestation_clock_skew_s");
     gp.max_claims_per_subject_per_epoch =
@@ -354,15 +359,18 @@ std::string to_genesis_json(const Genesis& g) {
     root["initial_height"] = std::to_string(g.initial_height);
     root["params"] = {{"min_fee", std::to_string(p.min_fee)},
                       {"fee_burn_bps", p.fee_burn_bps},
-                      {"block_reward", std::to_string(p.block_reward)},
+                      {"account_creation_fee", std::to_string(p.account_creation_fee)},
+                      {"issuance_per_period", std::to_string(p.issuance_per_period)},
+                      {"settlement_period_ms", std::to_string(p.settlement_period_ms)},
+                      {"max_catchup_periods", std::to_string(p.max_catchup_periods)},
                       {"reward_validators_bps", p.reward_validators_bps},
                       {"reward_pool_bps", p.reward_pool_bps},
                       {"reward_treasury_bps", p.reward_treasury_bps},
                       {"max_issuance", std::to_string(p.max_issuance)},
                       {"max_tx_bytes", p.max_tx_bytes},
                       {"max_memo_bytes", p.max_memo_bytes},
-                      {"max_tx_ttl_blocks", std::to_string(p.max_tx_ttl_blocks)},
-                      {"epoch_length_blocks", std::to_string(p.epoch_length_blocks)},
+                      {"max_tx_ttl_ms", std::to_string(p.max_tx_ttl_ms)},
+                      {"epoch_length_ms", std::to_string(p.epoch_length_ms)},
                       {"max_attestation_validity_s", std::to_string(p.max_attestation_validity_s)},
                       {"attestation_clock_skew_s", std::to_string(p.attestation_clock_skew_s)},
                       {"max_claims_per_subject_per_epoch", p.max_claims_per_subject_per_epoch}};
@@ -422,6 +430,32 @@ void write_initial_state(const Genesis& g, state::Overlay& out) {
     const auto cs = state::genesis_chain_state(balances, g.genesis_time_ms, g.params.max_issuance);
     if (!cs) throw FailStop("genesis supply invalid (validate_genesis was not called?)");
     st.put_chain_state(*cs);
+}
+
+std::vector<std::pair<state::ConsensusAddress, std::uint64_t>> operator_allocation(
+    std::uint64_t total, std::vector<std::pair<state::ConsensusAddress, std::uint64_t>> validators) {
+    if (validators.empty()) throw std::invalid_argument("operator_allocation: no validators");
+    std::sort(validators.begin(), validators.end());
+    std::uint64_t w = 0;
+    for (const auto& [addr, power] : validators) {
+        const auto s = checked_add(w, power);
+        if (!s || power == 0) throw std::invalid_argument("operator_allocation: invalid power");
+        w = *s;
+    }
+    using U128 = detail::U128;
+    std::vector<std::pair<state::ConsensusAddress, std::uint64_t>> out;
+    std::vector<std::pair<std::uint64_t, std::size_t>> remainders;  // (remainder, index); ties keep address order
+    std::uint64_t given = 0;
+    for (std::size_t i = 0; i < validators.size(); ++i) {
+        const U128 product = static_cast<U128>(total) * validators[i].second;
+        out.emplace_back(validators[i].first, static_cast<std::uint64_t>(product / w));
+        remainders.emplace_back(static_cast<std::uint64_t>(product % w), i);
+        given += out.back().second;
+    }
+    std::stable_sort(remainders.begin(), remainders.end(),
+                     [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (std::uint64_t k = 0; k < total - given; ++k) out[remainders[k].second].second += 1;
+    return out;
 }
 
 }  // namespace yap::chain

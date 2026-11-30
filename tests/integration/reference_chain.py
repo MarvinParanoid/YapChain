@@ -3,7 +3,7 @@
 M2.8.1a for audit findings M2, M3, L4).
 
 ReferenceRoots feeds the CometBFT blocks of a network — never a node's application state — through the
-reference executor of tools/refgen (exec_ref: protocol rules S1–S11, T1–T7, fees, emission; merkle_ref:
+reference executor of tools/refgen (exec_ref: protocol v2 rules S1–S11, T1–T8, fees, settlement; merkle_ref:
 state root) and yields the expected state root after every height. Every transaction of a committed block
 must execute with OK under the reference (ADR-0010: a block with a failing transaction is never valid).
 """
@@ -15,7 +15,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REFGEN = os.path.normpath(os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
+REFGEN = os.path.normpath(os.path.join(HERE, "..", "..", "tools", "refgen"))
 if REFGEN not in sys.path:
     sys.path.insert(0, REFGEN)
 import bech32m_ref  # noqa: E402
@@ -71,7 +71,7 @@ class ReferenceRoots:
                     raise self.error(f"height {h}: validator {valset[i]} is not in the genesis")
                 votes.append((addr, self.chain.validators[addr]["power"], int(s["block_id_flag"])))
         txs = [base64.b64decode(t) for t in (block["data"]["txs"] or [])]
-        codes, root = self.chain.execute_block(h, time_ms(hdr["time"]), votes, txs)
+        codes, root, _changed = self.chain.execute_block(h, time_ms(hdr["time"]), votes, txs)
         if any(c != "OK" for c in codes):
             raise self.error(f"height {h}: the reference rejects a committed transaction: {codes}")
         self.roots[h] = root.hex()

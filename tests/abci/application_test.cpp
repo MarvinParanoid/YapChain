@@ -55,6 +55,7 @@ ta::Request init_chain_req(const chain::Genesis& g) {
     cp->mutable_version()->set_app(abci::kAppVersion);
     cp->mutable_abci()->set_vote_extensions_enable_height(0);
     cp->mutable_block()->set_max_bytes(4'194'304);
+    cp->mutable_evidence()->set_max_bytes(1'048'576);  // C2: 4 MiB - 1 MiB - 2 MiB >= one max-size transaction
     return r;
 }
 
@@ -75,13 +76,14 @@ void fill_votes(Commit* c, const chain::Genesis& g, std::uint64_t height, int ab
 
 std::uint64_t block_time(const chain::Genesis& g, std::uint64_t h) { return g.genesis_time_ms + (h - 1) * 1'000; }
 
-ta::Request finalize_req(const chain::Genesis& g, std::uint64_t h, const std::vector<Bytes>& txs, int absent = -1) {
+ta::Request finalize_req(const chain::Genesis& g, std::uint64_t h, const std::vector<Bytes>& txs, int absent = -1,
+                         std::uint64_t time_ms = 0) {
     ta::Request r;
     auto* f = r.mutable_finalize_block();
     for (const auto& t : txs) f->add_txs(str(t));
     fill_votes(f->mutable_decided_last_commit(), g, h, absent);
     f->set_height(static_cast<std::int64_t>(h));
-    set_time(f->mutable_time(), block_time(g, h));
+    set_time(f->mutable_time(), time_ms != 0 ? time_ms : block_time(g, h));
     f->set_proposer_address(str(addr_of(g.validators[h % g.validators.size()])));
     f->set_hash(std::string(32, 'h'));
     return r;
@@ -244,7 +246,7 @@ TEST_CASE("app: InitChain refuses every mismatch and fails stop without writing"
         const char* reason;  // expected in the fail-stop message
     };
     const std::vector<Case> cases = {
-        {"chain_id", [](auto& r) { r.set_chain_id("yapchain-testnet-2"); }, "chain_id"},
+        {"chain_id", [](auto& r) { r.set_chain_id("yapchain-testnet-1"); }, "chain_id"},
         {"initial_height", [](auto& r) { r.set_initial_height(2); }, "initial_height"},
         {"time +1ms", [](auto& r) { r.mutable_time()->set_nanos(r.time().nanos() + 1'000'000); }, "genesis time"},
         {"missing validator", [](auto& r) { r.mutable_validators()->RemoveLast(); }, "validator set differs"},
@@ -265,7 +267,13 @@ TEST_CASE("app: InitChain refuses every mismatch and fails stop without writing"
         {"vote extensions",
          [](auto& r) { r.mutable_consensus_params()->mutable_abci()->set_vote_extensions_enable_height(5); },
          "vote extensions"},
-        {"app version", [](auto& r) { r.mutable_consensus_params()->mutable_version()->set_app(2); }, "version.app"},
+        {"app version 1 (protocol v1)", [](auto& r) { r.mutable_consensus_params()->mutable_version()->set_app(1); },
+         "version.app"},
+        {"app version 3", [](auto& r) { r.mutable_consensus_params()->mutable_version()->set_app(3); }, "version.app"},
+        {"C2: evidence takes the proposal space",
+         [](auto& r) { r.mutable_consensus_params()->mutable_evidence()->set_max_bytes(4'194'304); }, "rule C2"},
+        {"C2: block too small", [](auto& r) { r.mutable_consensus_params()->mutable_block()->set_max_bytes(2'100'000); },
+         "rule C2"},
         {"no consensus params", [](auto& r) { r.clear_consensus_params(); }, "consensus_params are missing"},
     };
     for (const auto& c : cases) {
@@ -371,10 +379,11 @@ TEST_CASE("app: CheckTx, PrepareProposal, ProcessProposal, FinalizeBlock, Commit
     CHECK(n.app->failure().has_value());
 }
 
-TEST_CASE("app: decided_last_commit drives emission exactly like the core", "[abci][app]") {
+TEST_CASE("app: FinalizeBlock matches the core; an empty block before a boundary changes nothing", "[abci][app]") {
     const auto net = small_net();
     Node n;
     n.call(init_chain_req(net.genesis));
+    const auto genesis_hash = str(n.engine->info().last_state_root);
     n.call(finalize_req(net.genesis, 1, {}));
     n.call(simple(ta::Request::kCommit));
 
@@ -398,20 +407,12 @@ TEST_CASE("app: decided_last_commit drives emission exactly like the core", "[ab
                                   static_cast<std::uint8_t>(i == 2 ? 1 : 2)});
     }
     CHECK(fin.app_hash() == str(ref.finalize_block(c2).state_root));
+    CHECK(fin.app_hash() == genesis_hash);  // P1: nothing written, the AppHash repeats
     n.call(simple(ta::Request::kCommit));
-
-    const auto account = [&](const crypto::AccountId& id) {
-        const auto addr = crypto::encode_address(crypto::kTestnetHrp, id);
-        const auto q = n.call(query_req("/account/" + addr)).query();
-        REQUIRE(q.code() == 0);
-        return nlohmann::json::parse(q.value());
-    };
-    // Signers got their share; the absent validator nothing (ADR-0015, §9.5).
-    CHECK(account(net.genesis.validators[0].reward_account)["balance"] != "0");
-    CHECK(account(net.genesis.validators[2].reward_account)["exists"] == false);
     const auto chain = nlohmann::json::parse(n.call(query_req("/chain")).query().value());
     CHECK(chain["height"] == "2");
-    CHECK(chain["total_minted"] != chain["total_burned"]);
+    CHECK(chain["last_change_height"] == "0");
+    CHECK(chain["total_minted"] == chain["total_supply"]);  // nothing minted by producing blocks
 }
 
 TEST_CASE("app: inconsistent consensus input fails stop", "[abci][app]") {
@@ -437,7 +438,8 @@ TEST_CASE("app: inconsistent consensus input fails stop", "[abci][app]") {
          [](auto& r) { r.mutable_decided_last_commit()->mutable_votes(0)->mutable_validator()->set_address(std::string(32, 'a')); },
          "expected 20 bytes"},
         {"height skips", [](auto& r) { r.set_height(3); }, "last_height + 1"},
-        {"time before last block", [](auto& r) { r.mutable_time()->set_seconds(r.time().seconds() - 10); }, "time goes backwards"},
+        {"time before last block", [](auto& r) { r.mutable_time()->set_seconds(r.time().seconds() - 10); },
+         "before the previous block"},
         {"proposer address length", [](auto& r) { r.set_proposer_address("short"); }, "proposer_address"},
     };
     for (const auto& c : at_height_2) {
@@ -727,32 +729,34 @@ TEST_CASE("app: NIL and ABSENT in decided_last_commit — exact CometBFT message
     CHECK(v1.SerializeAsString().find(std::string("\x18\x03", 2)) != std::string::npos);
     CHECK(req.finalize_block().decided_last_commit().votes(2).block_id_flag() == 1);
 
+    // Protocol v2 (ADR-0035): the flags do not change anybody's reward. At the first hour boundary every validator
+    // receives its power share of 600 YAP (150 YAP each here), NIL and ABSENT included.
+    req.mutable_finalize_block()->mutable_time()->set_seconds(
+        static_cast<std::int64_t>((net.genesis.genesis_time_ms + 3'600'000) / 1000));
     const auto fin = n.call(req).finalize_block();
     n.call(simple(ta::Request::kCommit));
-    // Only COMMIT signers share the validators' part: 1.2 YAP over 2 x power 10 -> 600 000 yip each.
     std::map<std::string, std::uint64_t> paid;
     std::uint64_t treasury_part = 0;
     for (const auto& e : fin.events()) {
         std::map<std::string, std::string> a;
         for (const auto& kv : e.attributes()) a[kv.key()] = kv.value();
         if (e.type() == "validator_reward") paid[a["validator"]] = std::stoull(a["amount"]);
-        if (e.type() == "block_reward") treasury_part = std::stoull(a["treasury"]);
+        if (e.type() == "settlement") treasury_part = std::stoull(a["treasury"]);
     }
     const auto hex_addr = [&](std::size_t i) { return to_hex(addr_of(net.genesis.validators[i])); };
-    CHECK(paid == std::map<std::string, std::uint64_t>{{hex_addr(0), 600'000}, {hex_addr(3), 600'000}});
-    CHECK(treasury_part == 200'000);  // t plus the (zero) remainder
+    CHECK(paid == std::map<std::string, std::uint64_t>{{hex_addr(0), 150'000'000},
+                                                       {hex_addr(1), 150'000'000},
+                                                       {hex_addr(2), 150'000'000},
+                                                       {hex_addr(3), 150'000'000}});
+    CHECK(treasury_part == 100'000'000);
     const auto balance = [&](const crypto::AccountId& id) {
         const auto q = n.call(query_req("/account/" + crypto::encode_address(crypto::kTestnetHrp, id))).query();
         REQUIRE(q.code() == 0);
         return std::stoull(nlohmann::json::parse(q.value())["balance"].get<std::string>());
     };
-    CHECK(balance(net.genesis.validators[0].reward_account) == 600'000);
-    CHECK(balance(net.genesis.validators[1].reward_account) == 0);  // NIL: no reward
-    CHECK(balance(net.genesis.validators[2].reward_account) == 0);  // ABSENT: no reward
-    CHECK(balance(net.genesis.validators[3].reward_account) == 600'000);
-    // Height 1 (no votes): the validators' share went to the treasury; height 2: t only.
-    CHECK(balance(crypto::system_account_id(crypto::kTreasuryAccountName)) == 1'400'000 + 200'000);
-    CHECK(balance(crypto::system_account_id(crypto::kRewardsPoolAccountName)) == 2 * 600'000);
+    for (std::size_t i = 0; i < 4; ++i) CHECK(balance(net.genesis.validators[i].reward_account) == 150'000'000);
+    CHECK(balance(crypto::system_account_id(crypto::kTreasuryAccountName)) == 100'000'000);
+    CHECK(balance(crypto::system_account_id(crypto::kRewardsPoolAccountName)) == 300'000'000);
 }
 
 // ------------------------------------------------------------------ M2.4f: proposal safety and misbehavior
@@ -766,7 +770,7 @@ Bytes signed_tx(const crypto::SecretKey& from, const std::string& chain_id, std:
     b.sender_pubkey = from.public_key();
     b.nonce = nonce;
     b.fee = fee;
-    b.expires_at_height = expires;
+    b.expires_at_ms = expires;
     b.payload = std::move(payload);
     return ycs::encode(tx::sign_tx(b, from));
 }
@@ -815,7 +819,9 @@ TEST_CASE("app: ProcessProposal rejects every invalid proposer-controlled transa
         {"duplicate in the block", good},
         {"nonce gap", test::transfer_tx(alice, bob, 1, 5)},
         {"expired", signed_tx(alice, test::kTestChain, 0, 1'000, 1, tx::Transfer{bob, 1})},
-        {"ttl too long", signed_tx(alice, test::kTestChain, 0, 1'000, 10'000, tx::Transfer{bob, 1})},
+        {"window not open yet (future-dated)",
+         signed_tx(alice, test::kTestChain, 0, 1'000, block_time(net.genesis, 2) + 3'600'001, tx::Transfer{bob, 1})},
+        {"account creation fee missing", test::transfer_tx(alice, test::id_of(test::key_of(0x77)), 1, 0)},
         {"fee below min_fee", test::transfer_tx(alice, bob, 1, 0, 1)},
         {"insufficient funds", test::transfer_tx(alice, bob, 1'000'000'000, 0)},
         {"zero burn", test::burn_tx(alice, 0, 0)},
@@ -834,7 +840,7 @@ TEST_CASE("app: ProcessProposal rejects every invalid proposer-controlled transa
         CHECK_FALSE(n.engine->has_pending());
     }
     // A Byzantine proposer may leave honest signatures out of LastCommit (CometBFT only needs +2/3):
-    // valid input, ACCEPT; the omitted validator simply earns nothing for that height (ADR-0015).
+    // valid input, ACCEPT; under protocol v2 the omission changes nobody's reward (ADR-0035).
     auto partial = process_req(net.genesis, 2, {good});
     partial.mutable_process_proposal()->mutable_proposed_last_commit()->mutable_votes(3)->set_block_id_flag(
         tendermint::types::BLOCK_ID_FLAG_ABSENT);
@@ -903,8 +909,9 @@ TEST_CASE("app: misbehavior is reported as events only — no balance, power or 
     with.call(simple(ta::Request::kCommit));
     without.call(simple(ta::Request::kCommit));
     CHECK(with.engine->info().last_state_root == without.engine->info().last_state_root);
-    // The reported validators keep earning: height 3 with everyone signing pays all four equally.
-    const auto f3 = with.call(finalize_req(net.genesis, 3, {})).finalize_block();
+    // The reported validators keep earning: the first hour boundary pays all four by power (ADR-0035).
+    const auto f3 =
+        with.call(finalize_req(net.genesis, 3, {}, -1, net.genesis.genesis_time_ms + 3'600'000)).finalize_block();
     int rewards = 0;
     for (const auto& e : f3.events()) rewards += e.type() == "validator_reward" ? 1 : 0;
     CHECK(rewards == 4);

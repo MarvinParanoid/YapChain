@@ -5,6 +5,7 @@
 
 #include "yap/state/state.hpp"
 #include "yap/state/state_root.hpp"
+#include "yap/tx/transaction.hpp"
 
 namespace yap::chain {
 
@@ -43,9 +44,27 @@ Engine::Engine(storage::KvStore& store) : store_(&store), state_view_(store, Tab
         throw StoreCorruption(std::string("ChainState: ") + e.what());
     }
     if (!cs) throw StoreCorruption("committed state has no ChainState");
-    if (cs->height != meta_->last_height) {
-        throw StoreCorruption("ChainState height " + std::to_string(cs->height) + " != metadata last_height " +
-                              std::to_string(meta_->last_height));
+    std::optional<tx::ChainParams> params;
+    try {
+        params = state::read_value<tx::ChainParams>(snap_state, state::key::params());
+    } catch (const FailStop& e) {
+        throw StoreCorruption(std::string("ChainParams: ") + e.what());
+    }
+    if (!params) throw StoreCorruption("committed state has no ChainParams");
+    // I4 (O(1) part): the state version agrees with its metadata mirror and is not above the durable height.
+    if (cs->last_change_height != meta_->last_change_height) {
+        throw StoreCorruption("ChainState last_change_height " + std::to_string(cs->last_change_height) +
+                              " != metadata last_change_height " + std::to_string(meta_->last_change_height));
+    }
+    if (meta_->last_change_height > meta_->last_height) {
+        throw StoreCorruption("last_change_height is above the durable height");
+    }
+    // I7 (O(1) part): supply and issuance schedule.
+    try {
+        state::check_supply_invariants(*cs, *params);
+        state::check_schedule_invariant(*cs, *params, meta_->genesis_supply);
+    } catch (const FailStop& e) {
+        throw StoreCorruption(e.what());
     }
     if (meta_->last_state_root != Hash32{}) {
         const StoreNodeReader snap_nodes(*snap);
@@ -54,14 +73,55 @@ Engine::Engine(storage::KvStore& store) : store_(&store), state_view_(store, Tab
             throw StoreCorruption("SMT root node does not match metadata last_state_root");
         }
     }
+    auto record_at = [&snap](std::uint64_t h) -> std::optional<BlockRecord> {
+        const auto raw = snap->get(Table::Results, results_key(h));
+        if (!raw) return std::nullopt;
+        auto rec = ycs::decode<BlockRecord>(*raw);
+        if (!rec || rec->height != h) throw StoreCorruption("block record at height " + std::to_string(h) + " is corrupted");
+        return std::move(rec).value();
+    };
+    // I1 (O(1) part): records 0 and A exist, and nothing lies above A.
+    const auto last_key = snap->last_key(Table::Results);
+    if (!last_key || parse_results_key(*last_key) != meta_->last_height) {
+        throw StoreCorruption("the results table does not end at the durable height " +
+                              std::to_string(meta_->last_height));
+    }
+    const auto genesis_rec = record_at(0);
+    if (!genesis_rec || genesis_rec->time_ms != meta_->genesis_time_ms) {
+        throw StoreCorruption("genesis record is missing or disagrees with metadata");
+    }
+    // I2, I3 (h = A), I5: head record, root and times.
+    const auto head = record_at(meta_->last_height);
+    if (!head || head->state_root != meta_->last_state_root || head->time_ms != meta_->last_block_time_ms) {
+        throw StoreCorruption("block record of the last height is missing or disagrees with metadata");
+    }
     if (meta_->last_height > 0) {
-        const auto raw = snap->get(Table::Results, results_key(meta_->last_height));
-        const auto rec = raw ? ycs::decode<BlockRecord>(*raw) : Result<BlockRecord, ycs::DecodeError>(
-                                                                    unexpected(ycs::DecodeError::Truncated));
-        if (!rec || rec->state_root != meta_->last_state_root) {
-            throw StoreCorruption("block record of the last height is missing or disagrees with metadata");
+        const auto prev = record_at(meta_->last_height - 1);
+        if (!prev || head->changed != (head->state_root != prev->state_root)) {
+            throw StoreCorruption("change flag of the last block disagrees with its root");
         }
     }
+    // I4, I5: the record of L carries the current root and the committed change time.
+    if (meta_->last_change_height > 0) {
+        const auto rec_l = record_at(meta_->last_change_height);
+        if (!rec_l || !rec_l->changed || rec_l->state_root != meta_->last_state_root ||
+            rec_l->time_ms != cs->last_change_time_ms) {
+            throw StoreCorruption("block record of the last state change disagrees with ChainState");
+        }
+    } else if (cs->last_change_time_ms != meta_->genesis_time_ms || genesis_rec->state_root != meta_->last_state_root) {
+        throw StoreCorruption("unchanged state since genesis disagrees with the genesis record");
+    }
+}
+
+state::ChainConstants Engine::constants() const {
+    require_initialized();
+    return {meta_->genesis_time_ms, meta_->genesis_supply};
+}
+
+void Engine::check_sequence(const state::BlockContext& ctx) const {
+    // Node-local sequencing (storage metadata, not state): exactly the next height, non-decreasing time.
+    if (ctx.height != meta_->last_height + 1) throw FailStop("block height is not last_height + 1");
+    if (ctx.time_ms < meta_->last_block_time_ms) throw FailStop("block time is before the previous block's time");
 }
 
 void Engine::require_initialized() const {
@@ -128,14 +188,18 @@ Hash32 Engine::init_chain(const Genesis& genesis, const storage::WriteBatch& ext
     const Hash32 root = apply_state_changes(smt, o, /*check_committed=*/false);  // genesis: empty tree
     if (root != state::state_root(o)) throw FailStop("persistent SMT disagrees with the full recomputation");
 
-    StoreMeta meta{kSchemaVersion, genesis.chain_id, genesis_hash(genesis), 0, root};
+    const auto cs = state::read_value<state::ChainState>(o, state::key::chain_state());
+    if (!cs) throw FailStop("genesis state has no ChainState");
+    StoreMeta meta{kSchemaVersion, genesis.chain_id, genesis_hash(genesis), 0, root, 0,
+                   genesis.genesis_time_ms, genesis.genesis_time_ms, cs->total_minted};
+    BlockRecord genesis_record{0, root, true, genesis.genesis_time_ms, {}};
     storage::WriteBatch batch;
     batch.expect(Table::Meta, meta_key(), std::nullopt);  // nobody initialised it meanwhile
     append_state_changes(batch, o);
     append_smt_changes(batch, smt);
     batch.mark("after_smt");
     batch.put(Table::Meta, meta_key(), ycs::encode(meta));
-    batch.put(Table::Results, results_key(0), ycs::encode(BlockRecord{0, root, {}}));  // genesis root
+    batch.put(Table::Results, results_key(0), ycs::encode(genesis_record));  // genesis root and time
     for (const auto& op : extra.ops()) {
         if (op.kind == storage::WriteOp::Kind::Put) batch.put(op.table, op.key, op.value);
         if (op.kind == storage::WriteOp::Kind::Erase) batch.erase(op.table, op.key);
@@ -161,7 +225,9 @@ std::optional<BlockRecord> Engine::block_record(std::uint64_t height) const {
 CheckResult Engine::check_tx(ByteView tx_bytes) {
     require_fresh();
     if (!check_state_) check_state_ = std::make_unique<state::Overlay>(&state_view_);
-    auto r = state::execute_tx(*check_state_, tx_bytes, meta_->last_height + 1, meta_->chain_id);
+    // P8 (protocol.md §10): judged at the latest consensus block's time T(A), never at the frozen
+    // ChainState.last_change_time_ms and never at the wall clock.
+    auto r = state::execute_tx(*check_state_, tx_bytes, meta_->last_block_time_ms, meta_->chain_id);
     return {r.code, std::move(r.log)};
 }
 
@@ -171,13 +237,26 @@ std::uint64_t proposal_tx_cost(std::size_t tx_size) noexcept {
     return 1 + varint + tx_size;
 }
 
+std::string proposal_capacity_error(std::int64_t block_max_bytes, std::int64_t evidence_max_bytes,
+                                    std::uint32_t max_tx_bytes) {
+    const std::int64_t b = block_max_bytes == -1 ? kCometMaxBlockSizeBytes : block_max_bytes;
+    if (b <= 0 || b > kCometMaxBlockSizeBytes) return "block.max_bytes must be -1 or in 1..104857600";
+    if (evidence_max_bytes < 0 || evidence_max_bytes > b) return "evidence.max_bytes must be in 0..block.max_bytes";
+    const auto need = static_cast<std::int64_t>(proposal_tx_cost(max_tx_bytes));
+    if (b - evidence_max_bytes - kProposalReserveBytes < need) {
+        return "block.max_bytes - evidence.max_bytes - 2 MiB is smaller than one transaction of max_tx_bytes (" +
+               std::to_string(need) + " bytes): rule C2";
+    }
+    return {};
+}
+
 std::vector<Bytes> Engine::prepare_proposal(const state::BlockContext& ctx, const std::vector<Bytes>& candidates,
                                             std::uint64_t max_bytes, std::vector<tx::TxCode>* codes) const {
     require_fresh();
     state::Overlay scratch(&state_view_);
     std::vector<Bytes> out;
     std::uint64_t used = 0;
-    if (ctx.height != meta_->last_height + 1) throw FailStop("prepare_proposal: height is not last_height + 1");
+    check_sequence(ctx);
     if (codes != nullptr) codes->clear();
     for (const auto& tx : candidates) {
         const std::uint64_t cost = proposal_tx_cost(tx.size());
@@ -185,7 +264,7 @@ std::vector<Bytes> Engine::prepare_proposal(const state::BlockContext& ctx, cons
             if (codes != nullptr) codes->push_back(tx::TxCode::ErrTooLarge);
             continue;
         }
-        const auto code = state::execute_tx(scratch, tx, ctx.height, meta_->chain_id).code;
+        const auto code = state::execute_tx(scratch, tx, ctx.time_ms, meta_->chain_id).code;
         if (codes != nullptr) codes->push_back(code);
         if (code != tx::TxCode::Ok) continue;
         used += cost;
@@ -196,9 +275,10 @@ std::vector<Bytes> Engine::prepare_proposal(const state::BlockContext& ctx, cons
 
 bool Engine::process_proposal(const state::BlockContext& ctx) const {
     require_fresh();
+    check_sequence(ctx);
     state::Overlay scratch(&state_view_);  // discarded: ProcessProposal never changes the state
     merkle::SmtUpdater smt(nodes_, meta_->last_state_root);
-    const auto result = state::execute_block(scratch, meta_->chain_id, ctx, incremental_root(smt));
+    const auto result = state::execute_block(scratch, meta_->chain_id, constants(), ctx, incremental_root(smt));
     for (const auto& r : result.tx_results) {
         if (r.code != tx::TxCode::Ok) return false;
     }
@@ -208,10 +288,14 @@ bool Engine::process_proposal(const state::BlockContext& ctx) const {
 state::BlockResult Engine::finalize_block(const state::BlockContext& ctx) {
     require_fresh();
     if (pending_) throw std::logic_error("Engine: finalize_block called twice without commit");
+    check_sequence(ctx);
     auto overlay = std::make_unique<state::Overlay>(&state_view_);
     auto smt = std::make_unique<merkle::SmtUpdater>(nodes_, meta_->last_state_root);
     // Throws FailStop (or SmtCorruption): nothing is kept.
-    auto result = state::execute_block(*overlay, meta_->chain_id, ctx, incremental_root(*smt));
+    auto result = state::execute_block(*overlay, meta_->chain_id, constants(), ctx, incremental_root(*smt));
+    pending_tx_ids_.clear();
+    for (const auto& tx : ctx.txs) pending_tx_ids_.push_back(tx::tx_id(tx));
+    pending_time_ms_ = ctx.time_ms;
     pending_ = std::move(overlay);
     pending_smt_ = std::move(smt);
     pending_result_ = result;
@@ -228,6 +312,7 @@ void Engine::abort_pending() noexcept {
     pending_.reset();
     pending_smt_.reset();
     pending_result_.reset();
+    pending_tx_ids_.clear();
 }
 
 Hash32 Engine::commit(const storage::WriteBatch& extra) {
@@ -237,8 +322,14 @@ Hash32 Engine::commit(const storage::WriteBatch& extra) {
     StoreMeta next = *meta_;
     next.last_height = pending_height_;
     next.last_state_root = pending_result_->state_root;
-    BlockRecord record{pending_height_, pending_result_->state_root, {}};
-    for (const auto& r : pending_result_->tx_results) record.codes.push_back(static_cast<std::uint32_t>(r.code));
+    next.last_block_time_ms = pending_time_ms_;
+    if (pending_result_->changed) next.last_change_height = pending_height_;
+    BlockRecord record{pending_height_, pending_result_->state_root, pending_result_->changed, pending_time_ms_, {}};
+    const auto& results = pending_result_->tx_results;
+    if (results.size() != pending_tx_ids_.size()) throw std::logic_error("Engine: pending results and ids differ");
+    for (std::size_t i = 0; i < results.size(); ++i) {
+        record.txs.push_back({pending_tx_ids_[i], static_cast<std::uint32_t>(results[i].code)});
+    }
 
     storage::WriteBatch batch;
     // Compare-and-swap: the pending block was computed on top of exactly this committed height.
@@ -247,6 +338,20 @@ Hash32 Engine::commit(const storage::WriteBatch& extra) {
     append_smt_changes(batch, *pending_smt_);
     batch.mark("after_smt");
     batch.put(Table::Results, results_key(pending_height_), ycs::encode(record));
+    // Transaction history (ADR-0036): every inclusion, and the unique successful execution per (sender, nonce).
+    for (std::size_t i = 0; i < results.size(); ++i) {
+        const auto index = static_cast<std::uint32_t>(i);
+        batch.put(Table::Inclusions, inclusion_key(pending_tx_ids_[i], pending_height_, index),
+                  ycs::encode(InclusionValue{static_cast<std::uint32_t>(results[i].code)}));
+        if (const auto& ex = results[i].executed) {
+            const Bytes key = executed_key(ex->first, ex->second);
+            if (store_->get(Table::Executed, key)) {
+                throw FailStop("a second successful execution for the same sender and nonce");
+            }
+            batch.expect(Table::Executed, key, std::nullopt);
+            batch.put(Table::Executed, key, ycs::encode(Execution{pending_tx_ids_[i], pending_height_, index}));
+        }
+    }
     batch.put(Table::Meta, meta_key(), ycs::encode(next));
     for (const auto& op : extra.ops()) {
         if (op.kind == storage::WriteOp::Kind::Put) batch.put(op.table, op.key, op.value);
@@ -260,6 +365,7 @@ Hash32 Engine::commit(const storage::WriteBatch& extra) {
     pending_.reset();
     pending_smt_.reset();
     pending_result_.reset();
+    pending_tx_ids_.clear();
     check_state_.reset();  // mempool transactions are re-checked against the new state
     return next.last_state_root;
 }

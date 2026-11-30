@@ -28,6 +28,7 @@ std::string_view to_string(TxCode code) noexcept {
         case TxCode::ErrClaimBudget: return "ERR_CLAIM_BUDGET";
         case TxCode::ErrClaimPoolEmpty: return "ERR_CLAIM_POOL_EMPTY";
         case TxCode::ErrClaimTime: return "ERR_CLAIM_TIME";
+        case TxCode::ErrCreationFee: return "ERR_CREATION_FEE";
     }
     return "UNKNOWN";
 }

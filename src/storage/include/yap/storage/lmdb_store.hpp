@@ -49,6 +49,9 @@ public:
 
     [[nodiscard]] std::optional<Bytes> get(Table t, ByteView key) const override;
     void for_each(Table t, const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
+    void for_each_prefix(Table t, ByteView prefix,
+                         const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
+    [[nodiscard]] std::optional<Bytes> last_key(Table t) const override;
     /// One LMDB write transaction per batch. Throws StorageFull on MDB_MAP_FULL and StorageError
     /// otherwise; in both cases the transaction is aborted and nothing is applied.
     void write(const WriteBatch& batch) override;

@@ -11,6 +11,7 @@
 
 #include "yap/common/bytes.hpp"
 #include "yap/common/hex.hpp"
+#include "yap/tx/params.hpp"
 
 namespace yap::test {
 
@@ -22,7 +23,8 @@ inline json load_vectors(const std::string& name) {
         throw std::runtime_error("cannot open test vector file " + name);
     }
     json doc = json::parse(in);
-    REQUIRE(doc.at("version") == 1);
+    REQUIRE(doc.at("version") == 2);   // protocol v2 vectors (the frozen v1 set lives in test-vectors/v1)
+    REQUIRE(doc.at("protocol") == 2);
     return doc.at("vectors");
 }
 
@@ -46,5 +48,28 @@ FixedBytes<N> jhexn(const json& j) {
 inline std::uint64_t ju64(const json& j) { return std::stoull(j.get<std::string>()); }
 
 inline std::string as_string(ByteView b) { return {reinterpret_cast<const char*>(b.data()), b.size()}; }
+
+/// ChainParams v2 from a vector's {"name": "decimal"} object (every field required).
+inline tx::ChainParams params_from_json(const json& p) {
+    tx::ChainParams c;
+    c.min_fee = ju64(p.at("min_fee"));
+    c.fee_burn_bps = static_cast<std::uint16_t>(ju64(p.at("fee_burn_bps")));
+    c.account_creation_fee = ju64(p.at("account_creation_fee"));
+    c.issuance_per_period = ju64(p.at("issuance_per_period"));
+    c.settlement_period_ms = ju64(p.at("settlement_period_ms"));
+    c.max_catchup_periods = ju64(p.at("max_catchup_periods"));
+    c.reward_validators_bps = static_cast<std::uint16_t>(ju64(p.at("reward_validators_bps")));
+    c.reward_pool_bps = static_cast<std::uint16_t>(ju64(p.at("reward_pool_bps")));
+    c.reward_treasury_bps = static_cast<std::uint16_t>(ju64(p.at("reward_treasury_bps")));
+    c.max_issuance = ju64(p.at("max_issuance"));
+    c.max_tx_bytes = static_cast<std::uint32_t>(ju64(p.at("max_tx_bytes")));
+    c.max_memo_bytes = static_cast<std::uint32_t>(ju64(p.at("max_memo_bytes")));
+    c.max_tx_ttl_ms = ju64(p.at("max_tx_ttl_ms"));
+    c.epoch_length_ms = ju64(p.at("epoch_length_ms"));
+    c.max_attestation_validity_s = ju64(p.at("max_attestation_validity_s"));
+    c.attestation_clock_skew_s = ju64(p.at("attestation_clock_skew_s"));
+    c.max_claims_per_subject_per_epoch = static_cast<std::uint16_t>(ju64(p.at("max_claims_per_subject_per_epoch")));
+    return c;
+}
 
 }  // namespace yap::test

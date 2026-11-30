@@ -3,6 +3,7 @@
 
 #include "yap/common/hex.hpp"
 
+#include <algorithm>
 #include <limits>
 
 namespace yap::chain {
@@ -34,6 +35,10 @@ void StoreMeta::encode_to(ycs::Writer& w) const {
     w.fixed(genesis_hash);
     w.u64(last_height);
     w.fixed(last_state_root);
+    w.u64(last_change_height);
+    w.u64(last_block_time_ms);
+    w.u64(genesis_time_ms);
+    w.u64(genesis_supply);
 }
 
 StoreMeta StoreMeta::decode_from(ycs::Reader& r) {
@@ -48,26 +53,107 @@ StoreMeta StoreMeta::decode_from(ycs::Reader& r) {
     m.genesis_hash = r.fixed<32>();
     m.last_height = r.u64();
     m.last_state_root = r.fixed<32>();
+    m.last_change_height = r.u64();
+    m.last_block_time_ms = r.u64();
+    m.genesis_time_ms = r.u64();
+    m.genesis_supply = r.u64();
     return m;
 }
 
 void BlockRecord::encode_to(ycs::Writer& w) const {
     w.u64(height);
     w.fixed(state_root);
-    w.length(codes.size());
-    for (const auto c : codes) w.u32(c);
+    w.boolean(changed);
+    w.u64(time_ms);
+    w.length(txs.size());
+    for (const auto& t : txs) {
+        w.fixed(t.tx_id);
+        w.u32(t.code);
+    }
 }
 
 BlockRecord BlockRecord::decode_from(ycs::Reader& r) {
     BlockRecord b;
     b.height = r.u64();
     b.state_root = r.fixed<32>();
+    b.changed = r.boolean();
+    b.time_ms = r.u64();
     // No artificial cap: the record was written by this node for a block it executed, and the
-    // count is still bounded by the bytes present. (A 100 000 cap made a store unreadable after a
-    // legitimately committed block with more transactions — audit M1.5.)
-    const auto n = r.vec_length(std::numeric_limits<std::uint32_t>::max(), 4);
-    for (std::uint32_t i = 0; i < n && r.ok(); ++i) b.codes.push_back(r.u32());
+    // count is still bounded by the bytes present (audit M1.5).
+    const auto n = r.vec_length(std::numeric_limits<std::uint32_t>::max(), 36);
+    for (std::uint32_t i = 0; i < n && r.ok(); ++i) {
+        TxRecord t;
+        t.tx_id = r.fixed<32>();
+        t.code = r.u32();
+        b.txs.push_back(t);
+    }
     return b;
+}
+
+std::vector<std::uint32_t> BlockRecord::codes() const {
+    std::vector<std::uint32_t> out;
+    out.reserve(txs.size());
+    for (const auto& t : txs) out.push_back(t.code);
+    return out;
+}
+
+namespace {
+void put_be(Bytes& out, std::uint64_t v, int bytes) {
+    for (int i = bytes - 1; i >= 0; --i) out.push_back(static_cast<Byte>(v >> (8 * i)));
+}
+std::uint64_t get_be(ByteView in, std::size_t off, int bytes) {
+    std::uint64_t v = 0;
+    for (int i = 0; i < bytes; ++i) v = (v << 8) | in[off + static_cast<std::size_t>(i)];
+    return v;
+}
+}  // namespace
+
+std::optional<std::uint64_t> parse_results_key(ByteView key) {
+    if (key.size() != 8) return std::nullopt;
+    return get_be(key, 0, 8);
+}
+
+Bytes inclusion_key(const Hash32& tx_id, std::uint64_t height, std::uint32_t index) {
+    Bytes k(tx_id.begin(), tx_id.end());
+    put_be(k, height, 8);
+    put_be(k, index, 4);
+    return k;
+}
+
+std::optional<Inclusion> parse_inclusion(ByteView key, ByteView value) {
+    if (key.size() != 44) return std::nullopt;
+    auto code = ycs::decode<InclusionValue>(value);
+    if (!code) return std::nullopt;
+    Inclusion inc;
+    std::copy(key.begin(), key.begin() + 32, inc.tx_id.begin());
+    inc.height = get_be(key, 32, 8);
+    inc.index = static_cast<std::uint32_t>(get_be(key, 40, 4));
+    inc.code = code->code;
+    return inc;
+}
+
+Bytes executed_key(const crypto::AccountId& sender, std::uint64_t nonce) {
+    Bytes k(sender.begin(), sender.end());
+    put_be(k, nonce, 8);
+    return k;
+}
+
+void InclusionValue::encode_to(ycs::Writer& w) const { w.u32(code); }
+
+InclusionValue InclusionValue::decode_from(ycs::Reader& r) { return InclusionValue{r.u32()}; }
+
+void Execution::encode_to(ycs::Writer& w) const {
+    w.fixed(tx_id);
+    w.u64(height);
+    w.u32(index);
+}
+
+Execution Execution::decode_from(ycs::Reader& r) {
+    Execution e;
+    e.tx_id = r.fixed<32>();
+    e.height = r.u64();
+    e.index = r.u32();
+    return e;
 }
 
 Bytes results_key(std::uint64_t height) {

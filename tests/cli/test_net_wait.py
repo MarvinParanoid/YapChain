@@ -6,8 +6,9 @@
 
 Invariant: the CLI never claims that a transaction was not executed unless the data proves it — and
 the RPC's transaction index cannot prove absence (it is written asynchronously, can be incomplete or
-differ between nodes). Past expires_at_height the CLI reports two facts: the inclusion window is
-closed, and the execution is unknown (exit 8). Scripted index/status sequences reproduce the races.
+differ between nodes). Once the node's last block time is past expires_at_ms (protocol v2: consensus time)
+the CLI reports two facts: the transaction can no longer be executed, and its earlier execution is unknown
+(exit 8). Scripted index/status sequences reproduce the races; the mock's block time equals its height in ms.
 """
 import base64
 import hashlib
@@ -20,8 +21,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
-from mock_rpc import MockRpc, chain_answer, query_result, status_result  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen"))
+from mock_rpc import CHAIN_TIME_MS, MockRpc, chain_answer, query_result, status_result  # noqa: E402,F401
 import ed25519_ref  # noqa: E402
 import tx_ref  # noqa: E402
 
@@ -37,8 +38,8 @@ def check(cond, msg):
 
 def signed(expires=500):
     seed = bytes([9]) * 32
-    body = {"version": 1, "chain_id": CHAIN, "sender_pubkey": ed25519_ref.public_key(seed), "nonce": 0, "fee": 1000,
-            "expires_at_height": expires, "memo": b"", "payload": {"type": "burn", "amount": 5}}
+    body = {"version": 2, "chain_id": CHAIN, "sender_pubkey": ed25519_ref.public_key(seed), "nonce": 0, "fee": 1000,
+            "expires_at_ms": expires, "memo": b"", "payload": {"type": "burn", "amount": 5}}
     return tx_ref.sign_tx(body, seed)
 
 
@@ -70,7 +71,9 @@ def main(yap):
                     return ("close",)
             return ("result", status_result(CHAIN, st["height"], st["catching_up"]))
         if method == "abci_query" and p["path"] == "/chain":
-            return ("result", query_result(chain_answer(CHAIN, 100), 100))
+            if st["height"] == "close":
+                return ("close",)
+            return ("result", query_result(chain_answer(CHAIN, st["height"], block_time_ms=st["height"]), st["height"]))
         if method == "broadcast_tx_sync":
             return ("result", {"code": 0, "log": "", "hash": h})
         if method == "tx":
@@ -122,7 +125,8 @@ def main(yap):
             r, j, dt = run("wait", h, "--expires", "500", "--poll-ms", "200", "--timeout", "60", "--json")
             check(r.returncode == 8 and j.get("status") == "unknown" and j.get("execution") == "unknown"
                   and j.get("inclusion_window") == "closed", f"{label}: {r.returncode} {r.stdout}")
-            check(j.get("node_height") == "600" and j.get("expires_at_height") == "500", f"{label}: facts {j}")
+            check(j.get("node_height") == "600" and j.get("node_block_time_ms") == "600" and
+                  j.get("expires_at_ms") == "500", f"{label}: facts {j}")
             check("NOT proof" in j.get("note", ""), f"{label}: note {j}")
             check(dt < 15, f"{label}: stops after the grace period, not the full timeout ({dt:.1f}s)")
             never_claims_not_executed(r, j, label)

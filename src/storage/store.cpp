@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "yap/storage/store.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace yap::storage {
@@ -12,6 +13,8 @@ std::string_view table_name(Table t) noexcept {
         case Table::Results: return "results";
         case Table::Meta: return "meta";
         case Table::Blocks: return "blocks";
+        case Table::Inclusions: return "inclusions";
+        case Table::Executed: return "executed";
     }
     return "unknown";
 }
@@ -57,6 +60,37 @@ std::optional<Bytes> MemoryStore::get(Table t, ByteView key) const {
 
 void MemoryStore::for_each(Table t, const std::function<void(const Bytes&, const Bytes&)>& fn) const {
     for (const auto& [k, v] : tables_[static_cast<std::size_t>(t)]) fn(k, v);
+}
+
+namespace {
+bool has_prefix(const Bytes& key, ByteView prefix) {
+    return key.size() >= prefix.size() && std::equal(prefix.begin(), prefix.end(), key.begin());
+}
+}  // namespace
+
+void KvStore::for_each_prefix(Table t, ByteView prefix,
+                              const std::function<void(const Bytes&, const Bytes&)>& fn) const {
+    for_each(t, [&](const Bytes& k, const Bytes& v) {
+        if (has_prefix(k, prefix)) fn(k, v);
+    });
+}
+
+std::optional<Bytes> KvStore::last_key(Table t) const {
+    std::optional<Bytes> last;
+    for_each(t, [&](const Bytes& k, const Bytes&) { last = k; });
+    return last;
+}
+
+void MemoryStore::for_each_prefix(Table t, ByteView prefix,
+                                  const std::function<void(const Bytes&, const Bytes&)>& fn) const {
+    const auto& m = tables_[static_cast<std::size_t>(t)];
+    for (auto it = m.lower_bound(prefix); it != m.end() && has_prefix(it->first, prefix); ++it) fn(it->first, it->second);
+}
+
+std::optional<Bytes> MemoryStore::last_key(Table t) const {
+    const auto& m = tables_[static_cast<std::size_t>(t)];
+    if (m.empty()) return std::nullopt;
+    return m.rbegin()->first;
 }
 
 std::unique_ptr<KvStore> MemoryStore::snapshot() const {

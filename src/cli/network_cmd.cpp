@@ -283,10 +283,13 @@ void cmd_query_chain(const Context& ctx, const NetState& st) {
     latest_only(r, h);
     r.str("state_root", jstr(j, "state_root"));
     r.str("genesis_hash", jstr(j, "genesis_hash"));
-    r.u64("last_time_ms", ju64(j, "last_time_ms"));
+    r.u64("last_block_time_ms", ju64(j, "last_block_time_ms"));
+    r.u64("last_change_height", ju64(j, "last_change_height"));
     amount(r, "total_supply", ju64(j, "total_supply"));
     amount(r, "total_minted", ju64(j, "total_minted"));
     amount(r, "total_burned", ju64(j, "total_burned"));
+    r.u64("closed_periods", ju64(j, "closed_periods"));
+    r.u64("skipped_periods", ju64(j, "skipped_periods"));
     r.finish();
 }
 
@@ -297,10 +300,13 @@ void cmd_query_params(const Context& ctx, const NetState& st) {
     Report r(st.flags.json);
     latest_only(r, h);
     amount(r, "min_fee", ju64(j, "min_fee"));
-    amount(r, "block_reward", ju64(j, "block_reward"));
+    amount(r, "account_creation_fee", ju64(j, "account_creation_fee"));
+    amount(r, "issuance_per_period", ju64(j, "issuance_per_period"));
+    r.u64("settlement_period_ms", ju64(j, "settlement_period_ms"));
+    r.u64("max_catchup_periods", ju64(j, "max_catchup_periods"));
     amount(r, "max_issuance", ju64(j, "max_issuance"));
-    r.u64("max_tx_ttl_blocks", ju64(j, "max_tx_ttl_blocks"));
-    r.u64("epoch_length_blocks", ju64(j, "epoch_length_blocks"));
+    r.u64("max_tx_ttl_ms", ju64(j, "max_tx_ttl_ms"));
+    r.u64("epoch_length_ms", ju64(j, "epoch_length_ms"));
     for (const char* k : {"fee_burn_bps", "reward_validators_bps", "reward_pool_bps", "reward_treasury_bps",
                           "max_tx_bytes", "max_memo_bytes"}) {
         if (!j.contains(k) || !j[k].is_number_unsigned()) throw CliError(kExitNetwork, std::string("query answer lacks '") + k + "'");
@@ -381,7 +387,7 @@ void describe_tx(Report& r, const NetworkConfig& cfg, ByteView bytes) {
     r.str("sender", crypto::encode_address(cfg.hrp(), b.sender()));
     r.u64("nonce", b.nonce);
     amount(r, "fee", b.fee);
-    r.u64("expires_at_height", b.expires_at_height);
+    r.u64("expires_at_ms", b.expires_at_ms);
     if (const auto* t = std::get_if<tx::Transfer>(&b.payload)) {
         r.str("to", crypto::encode_address(cfg.hrp(), t->to));
         amount(r, "amount", t->amount);
@@ -587,7 +593,7 @@ struct NewTxArgs {
     std::string fee;
     std::string nonce;
     std::string expires;
-    std::uint64_t ttl = 100;
+    std::uint64_t ttl_s = 600;  ///< admission window when --expires is not given (capped by max_tx_ttl_ms)
     std::string memo;
     std::string out;
     bool yes = false;
@@ -627,7 +633,11 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     const auto status = check_identity(s, /*require=*/true);
     const auto [ph, params] = app_query(*s.client, "/params");
     const std::uint64_t min_fee = ju64(params, "min_fee");
-    const std::uint64_t max_ttl = ju64(params, "max_tx_ttl_blocks");
+    const std::uint64_t creation_fee = ju64(params, "account_creation_fee");
+    const std::uint64_t max_ttl_ms = ju64(params, "max_tx_ttl_ms");
+    // The chain's own consensus time T(A) (the node's last block), never the local clock (ADR-0034).
+    const auto [ch, chain] = app_query(*s.client, "/chain");
+    const std::uint64_t chain_time_ms = ju64(chain, "last_block_time_ms");
 
     tx::TxBody b;
     b.chain_id = s.cfg.chain_id.value;  // the expected chain id, never the node's answer
@@ -637,9 +647,21 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     const auto nonce = opt_decimal(a.nonce, "--nonce");
     b.nonce = nonce.value_or(acc.nonce);
     const auto expires = opt_decimal(a.expires, "--expires");
-    if (a.ttl == 0) throw CliError(kExitUsage, "--ttl must be >= 1");
-    b.expires_at_height = expires.value_or(std::max(acc.height, status.latest_height) + std::min(a.ttl, max_ttl));
-    b.fee = a.fee.empty() ? min_fee : parse_yip(a.fee, "--fee");
+    if (a.ttl_s == 0 || a.ttl_s > 86'400) throw CliError(kExitUsage, "--ttl-s must be 1..86400");
+    if (expires) {
+        b.expires_at_ms = *expires;
+    } else {
+        // Every later block has T >= T(A): the window is open now and within max_tx_ttl_ms (T2).
+        const auto t = checked_add(chain_time_ms, std::min(a.ttl_s * 1'000, max_ttl_ms));
+        if (!t) throw CliError(kExitRejected, "expiry time overflows");
+        b.expires_at_ms = *t;
+    }
+    (void)status;
+    bool new_recipient = false;
+    if (kind == "transfer") new_recipient = !remote_account(s, a.to).exists;
+    const auto default_fee = checked_add(min_fee, new_recipient ? creation_fee : 0);
+    if (!default_fee) throw CliError(kExitNetwork, "min_fee + account_creation_fee reported by the node overflows");
+    b.fee = a.fee.empty() ? *default_fee : parse_yip(a.fee, "--fee");
     // Audit M8: the node's min_fee is untrusted input. Nothing above the local limit is signed, whether
     // the fee came from the node or from --fee, and --yes changes nothing; only an explicit --max-fee
     // (or max_fee in network.json) raises the limit.
@@ -670,7 +692,13 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
                " (limit " + wallet::format_amount(s.cfg.max_fee.value) + ", " + s.cfg.max_fee.source + ")" +
                "\ntotal debit: " + wallet::format_amount(*debit) +
                "\nnonce: " + std::to_string(b.nonce) + (nonce ? " (given)" : " (from the node)") +
-               "\nexpires_at_height: " + std::to_string(b.expires_at_height) + "\nrpc: " + s.cfg.rpc.value + "\n";
+               (new_recipient ? "\nnew account: the recipient does not exist yet; the fee includes the account-creation "
+                                "fee " + wallet::format_amount(creation_fee) + " (burned). If it is created first by "
+                                "another transaction, the whole signed fee is still charged as an ordinary fee"
+                              : std::string()) +
+               "\nexpires_at_ms: " + std::to_string(b.expires_at_ms) +
+               " (consensus time; chain time now " + std::to_string(chain_time_ms) +
+               "; the window does not prove when this was signed)\nrpc: " + s.cfg.rpc.value + "\n";
     confirm(a, summary);
 
     const auto key = unlock_key(ctx, ctx.key_path(a.from), wallet::KeyPurpose::Account);  // stays local
@@ -687,9 +715,10 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     amount(r, "fee", b.fee);
     amount(r, "total_debit", amt + b.fee);  // checked above
     r.u64("nonce", b.nonce);
-    r.u64("expires_at_height", b.expires_at_height);
+    r.u64("expires_at_ms", b.expires_at_ms);
+    if (new_recipient) amount(r, "account_creation_fee", creation_fee);
     if (!a.out.empty()) r.str("tx_file", a.out);
-    broadcast_and_report(s, r, bytes, b.expires_at_height, o);
+    broadcast_and_report(s, r, bytes, b.expires_at_ms, o);
 }
 
 void check_wait_options(const SendOptions& o);
@@ -703,7 +732,7 @@ void cmd_send(const Context& ctx, const NetState& st, const std::string& file, c
     (void)check_identity(s, true);
     Report r(st.flags.json);
     describe_tx(r, s.cfg, bytes);
-    broadcast_and_report(s, r, bytes, stx.body.expires_at_height, o);
+    broadcast_and_report(s, r, bytes, stx.body.expires_at_ms, o);
 }
 
 // ------------------------------------------------------------------ confirmation (M2.6e)
@@ -712,8 +741,9 @@ void cmd_send(const Context& ctx, const NetState& st, const std::string& file, c
 /// concludes that a transaction was NOT executed: a CometBFT index is written asynchronously after the
 /// block store (IndexerService), can miss heights (indexer enabled later, reset) and can differ between
 /// nodes behind one endpoint, so "not in the index" proves nothing about the chain.
-/// What the node's height does prove: once it is above expires_at_height the transaction can no longer
-/// be INCLUDED (protocol T1; heights only grow). The index is then re-checked (immediately, closing the
+/// What the node's last block time does prove: once a final block has consensus time > expires_at_ms the
+/// transaction can no longer be executed in any later block (protocol T1; block time never decreases).
+/// It proves nothing about earlier blocks (ADR-0034). The index is then re-checked (immediately, closing the
 /// race between tx() and status(), and for a short grace period for a lagging indexer) and the result
 /// is "unknown" with both facts. The mempool is never relied upon; nothing is ever re-sent.
 void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::uint64_t> expires, const SendOptions& o,
@@ -722,7 +752,8 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
     const std::string hx = upper_hex(hash);
     const auto deadline = Clock::now() + std::chrono::seconds(o.wait_timeout_s);
     std::optional<Clock::time_point> grace_end;  // set once the inclusion window is seen closed
-    std::uint64_t closed_at = 0;                  // node height that proved the window closed
+    std::uint64_t closed_at = 0;                  // node height whose block time proved the window closed
+    std::uint64_t closed_at_ms = 0;               // that block's consensus time
     std::uint64_t last_height = 0;
     auto last_change = Clock::now();
     bool stall_noted = false;
@@ -732,8 +763,11 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
         report_finalized(r, s.cfg, t);
         r.finish();
         if (t.code != 0) {
-            throw ReportedError(kExitTxFailed, "finalized at height " + std::to_string(t.height) +
-                                                   " with execution code " + std::to_string(t.code));
+            throw ReportedError(kExitTxFailed, "included at height " + std::to_string(t.height) +
+                                                   " with execution code " + std::to_string(t.code) +
+                                                   " — a failed attempt consumes no nonce and is not a final outcome "
+                                                   "while its admission window is open; the node's index may also hide "
+                                                   "an earlier success of the same bytes (check the history)");
         }
     };
     for (;;) {
@@ -747,12 +781,18 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
                 std::cerr << "note: no new block on the node for 10 s (consensus may be stalled); still waiting\n";
                 stall_noted = true;
             }
-            if (expires && st.latest_height > *expires && !grace_end) {
-                closed_at = st.latest_height;
-                // Executed between the tx() and status() calls above? Ask again now.
-                if (const auto t = s.client->tx(hash)) return finalized(*t);
-                const auto grace = std::max(std::chrono::milliseconds(3 * o.poll_ms), std::chrono::milliseconds(3'000));
-                grace_end = std::min(deadline, Clock::now() + grace);
+            if (expires && !grace_end) {
+                const auto [ch, chain] = app_query(*s.client, "/chain");
+                const std::uint64_t block_ms = ju64(chain, "last_block_time_ms");
+                if (block_ms > *expires) {
+                    closed_at = ch;
+                    closed_at_ms = block_ms;
+                    // Executed between the tx() and the /chain calls above? Ask again now.
+                    if (const auto t = s.client->tx(hash)) return finalized(*t);
+                    const auto grace =
+                        std::max(std::chrono::milliseconds(3 * o.poll_ms), std::chrono::milliseconds(3'000));
+                    grace_end = std::min(deadline, Clock::now() + grace);
+                }
             }
         } catch (const rpc::RpcError& e) {
             if (e.data().contains("transaction indexing is disabled")) {
@@ -777,11 +817,13 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
             if (grace_end) {
                 r.str("inclusion_window", "closed");
                 r.u64("node_height", closed_at);
-                r.u64("expires_at_height", *expires);
-                r.str("note", "it can no longer be included (the node is past expires_at_height), but whether it was "
-                              "executed earlier is unknown: it is not in this node's transaction index, which can lag, "
-                              "be incomplete or differ between nodes. This is NOT proof that it was not executed — check "
-                              "`yap network tx " + hx + "` later or on another node before sending anything again");
+                r.u64("node_block_time_ms", closed_at_ms);
+                r.u64("expires_at_ms", *expires);
+                r.str("note", "it can no longer be executed (the node's last block time is past expires_at_ms), but "
+                              "whether it was executed earlier is unknown: it is not in this node's transaction index, "
+                              "which can lag, be incomplete or differ between nodes. This is NOT proof that it was not "
+                              "executed — check `yap network tx " + hx + "` later or on another node before sending "
+                              "anything again");
             } else {
                 r.u64("waited_s", static_cast<std::uint64_t>(o.wait_timeout_s));
                 if (last_height != 0) r.u64("node_height", last_height);
@@ -791,8 +833,8 @@ void wait_final(Session& s, Report& r, const Hash32& hash, std::optional<std::ui
             if (errors != 0) r.str("last_rpc_error", last_error);
             if (!sent.empty()) recovery_advice(r, hx, sent);
             r.finish();
-            throw ReportedError(kExitUnknown, grace_end ? "outcome unknown: the inclusion window is closed (height " +
-                                                              std::to_string(closed_at) + " > expires_at_height " +
+            throw ReportedError(kExitUnknown, grace_end ? "outcome unknown: the inclusion window is closed (block time " +
+                                                              std::to_string(closed_at_ms) + " > expires_at_ms " +
                                                               std::to_string(*expires) + "), past execution not established"
                                                         : "not finalized within " + std::to_string(o.wait_timeout_s) +
                                                               " s (outcome unknown)");
@@ -910,10 +952,14 @@ void register_network(CLI::App& app, Context& ctx) {
         c->add_option("--from", a->from, "Sender key name (local keystore; the key never leaves this machine)")->required();
         if (std::string(kind) == "transfer") c->add_option("--to", a->to, "Recipient address")->required();
         c->add_option("--amount", a->amount, "Amount: integer yip, or decimal YAP like 1.5YAP")->required();
-        c->add_option("--fee", a->fee, "Fee (default: min_fee from the node)");
+        c->add_option("--fee", a->fee, "Signed fee (default: min_fee from the node, plus account_creation_fee when the "
+                                       "recipient does not exist yet)");
         c->add_option("--nonce", a->nonce, "Nonce (default: the sender's committed nonce from the node)");
-        c->add_option("--expires", a->expires, "Last valid height (default: node height + --ttl)");
-        c->add_option("--ttl", a->ttl, "Blocks of validity when --expires is not given (capped by max_tx_ttl_blocks)")
+        c->add_option("--expires", a->expires,
+                      "expires_at_ms: end of the admission window in consensus time, Unix ms (default: the node's "
+                      "last block time + --ttl-s); the window does not prove when the transaction was signed");
+        c->add_option("--ttl-s", a->ttl_s, "Admission window in seconds when --expires is not given (capped by "
+                                           "max_tx_ttl_ms)")
             ->capture_default_str();
         c->add_option("--memo", a->memo, "Memo text");
         c->add_option("--out", a->out, "Also write the signed transaction (hex) to this file");
@@ -929,8 +975,9 @@ void register_network(CLI::App& app, Context& ctx) {
     auto* w = net->add_subcommand("wait", "Wait until a transaction is final (by hash; nothing is sent). A timeout "
                                           "means unknown, not rejected (exit 8)");
     w->add_option("hash", *whash, "Transaction hash")->required();
-    w->add_option("--expires", *wexp, "Its expires_at_height: once the node is past it, the wait stops early and reports "
-                                      "that it can no longer be included (execution stays unknown unless found)");
+    w->add_option("--expires", *wexp, "Its expires_at_ms: once the node's last block time is past it, the wait stops "
+                                      "early and reports that it can no longer be executed (its earlier execution stays "
+                                      "unknown unless found)");
     w->add_option("--timeout", wopts->wait_timeout_s, "Seconds to wait (1..3600)")->capture_default_str();
     w->add_option("--poll-ms", wopts->poll_ms, "Polling interval (100..60000 ms)")->capture_default_str();
     w->callback([&ctx, st, whash, wexp, wopts] { guarded(*st, [&] { cmd_wait(ctx, *st, *whash, *wexp, *wopts); }); });

@@ -18,12 +18,17 @@ struct VerifyReport {
     std::size_t state_entries = 0;
     std::size_t smt_leaves = 0;
     std::size_t smt_internal_nodes = 0;
+    std::size_t block_records = 0;  ///< records 0..A
+    std::size_t inclusions = 0;     ///< Table::Inclusions entries
+    std::size_t executions = 0;     ///< Table::Executed entries
 };
 
-/// Full logical verification of a store (the `verify-state` operation):
-/// metadata, ChainState height, block record of the last height, the complete SMT
-/// (verify_tree), leaves == consensus state, no orphan nodes, root == metadata ==
-/// full recomputation, supply invariants. Throws StoreCorruption on the first problem.
+/// Complete internal-consistency verification of a store (the `verify-state` operation, ADR-0033 I1–I7,
+/// ADR-0036): supply and schedule invariants, the complete SMT (verify_tree), leaves == consensus state, no
+/// orphan nodes, root == metadata == full recomputation, every block record 0..A (contiguity, change flags,
+/// times, last change, unchanged tail) and the transaction history indexes against the records and the
+/// account nonces. It is NOT an authenticated history check (that needs the CometBFT headers and commits).
+/// Throws StoreCorruption on the first problem.
 /// Read-only: never modifies the store.
 [[nodiscard]] VerifyReport verify_state(const storage::KvStore& store);
 

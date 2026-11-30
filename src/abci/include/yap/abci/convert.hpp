@@ -16,7 +16,7 @@
 namespace yap::abci {
 
 /// Application protocol version reported in Info and required in genesis consensus_params.version.app.
-inline constexpr std::uint64_t kAppVersion = 1;
+inline constexpr std::uint64_t kAppVersion = 2;  ///< protocol v2 (protocol.md §11.4, §16)
 
 /// §9.1: 0 <= seconds <= 9 223 372 036 854 775, 0 <= nanos <= 999 999 999;
 /// time_ms = seconds * 1000 + floor(nanos / 1e6).

@@ -8,20 +8,24 @@
 namespace yap::state {
 
 void ChainState::encode_to(ycs::Writer& w) const {
-    w.u64(height);
-    w.u64(last_time_ms);
+    w.u64(last_change_height);
+    w.u64(last_change_time_ms);
     w.u64(total_supply);
     w.u64(total_minted);
     w.u64(total_burned);
+    w.u64(closed_periods);
+    w.u64(skipped_periods);
 }
 
 ChainState ChainState::decode_from(ycs::Reader& r) {
     ChainState s;
-    s.height = r.u64();
-    s.last_time_ms = r.u64();
+    s.last_change_height = r.u64();
+    s.last_change_time_ms = r.u64();
     s.total_supply = r.u64();
     s.total_minted = r.u64();
     s.total_burned = r.u64();
+    s.closed_periods = r.u64();
+    s.skipped_periods = r.u64();
     return s;
 }
 

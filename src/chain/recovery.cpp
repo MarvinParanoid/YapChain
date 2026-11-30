@@ -2,8 +2,10 @@
 #include "yap/chain/recovery.hpp"
 
 #include <algorithm>
+#include <map>
 
 #include "yap/common/hex.hpp"
+#include "yap/state/economics.hpp"
 #include "yap/state/state.hpp"
 #include "yap/state/state_root.hpp"
 
@@ -23,15 +25,26 @@ VerifyReport verify_state(const storage::KvStore& live) {
     rep.state_root = meta->last_state_root;
 
     const TableReader state_view(store, Table::State);
+    state::ChainState cs;
+    tx::ChainParams params;
     try {
-        // Supply invariants and decodable ChainState / params / accounts (§7.3).
+        // Supply invariants and decodable ChainState / params / accounts (§7.3, items 1–4), the schedule (item 5).
         state::check_invariants(state_view);
         state::Overlay view(&state_view);
-        if (state::State(view).chain_state().height != meta->last_height) {
-            throw StoreCorruption("ChainState height disagrees with metadata");
+        const state::State st(view);
+        cs = st.chain_state();
+        params = st.params();
+        state::check_supply_invariants(cs, params);
+        state::check_schedule_invariant(cs, params, meta->genesis_supply);
+        if (cs.closed_periods > state::completed_periods(params, meta->genesis_time_ms, cs.last_change_time_ms)) {
+            throw FailStop("closed_periods exceeds the periods completed at the last change (EI2)");
         }
     } catch (const FailStop& e) {
         throw StoreCorruption(std::string("state invariants: ") + e.what());
+    }
+    // I4: the state version agrees with the metadata mirror.
+    if (cs.last_change_height != meta->last_change_height || cs.last_change_height > meta->last_height) {
+        throw StoreCorruption("ChainState last_change_height disagrees with metadata");
     }
 
     // Complete SMT check, then leaves == consensus state entries.
@@ -56,20 +69,113 @@ VerifyReport verify_state(const storage::KvStore& live) {
         throw StoreCorruption("SMT table holds " + std::to_string(stored_nodes) + " nodes, " +
                               std::to_string(tree.leaves.size() + tree.internal_nodes) + " are reachable");
     }
-    // Independent full recomputation must give the same root.
+    // I2: independent full recomputation must give the same root.
     if (state::state_root(state_view) != meta->last_state_root) {
         throw StoreCorruption("recomputed state root differs from metadata last_state_root");
     }
-    // The last block record agrees with the metadata.
-    if (meta->last_height > 0) {
-        const auto raw = store.get(Table::Results, results_key(meta->last_height));
-        if (!raw) throw StoreCorruption("block record of the last height is missing");
-        const auto rec = ycs::decode<BlockRecord>(*raw);
-        if (!rec || rec->state_root != meta->last_state_root || rec->height != meta->last_height) {
-            throw StoreCorruption("block record of the last height is missing or inconsistent");
+
+    // I1, I3, I5, I6: every block record 0..A, in order, nothing above A.
+    std::vector<BlockRecord> records;
+    store.for_each(Table::Results, [&](const Bytes& k, const Bytes& v) {
+        const auto h = parse_results_key(k);
+        auto rec = ycs::decode<BlockRecord>(v);
+        if (!h || !rec || rec->height != *h || *h != records.size()) {
+            throw StoreCorruption("results table is not exactly the records 0.." + std::to_string(meta->last_height) +
+                                  " (at position " + std::to_string(records.size()) + ")");
+        }
+        records.push_back(std::move(rec).value());
+    });
+    if (records.size() != meta->last_height + 1) {
+        throw StoreCorruption("results table holds " + std::to_string(records.size()) + " records, expected " +
+                              std::to_string(meta->last_height + 1));
+    }
+    rep.block_records = records.size();
+    const BlockRecord& genesis = records.front();
+    if (!genesis.changed || genesis.time_ms != meta->genesis_time_ms || !genesis.txs.empty()) {
+        throw StoreCorruption("genesis record disagrees with the metadata");
+    }
+    std::uint64_t last_changed = 0;
+    for (std::size_t h = 1; h < records.size(); ++h) {
+        const auto& r = records[h];
+        const auto& prev = records[h - 1];
+        if (r.changed != (r.state_root != prev.state_root)) {
+            throw StoreCorruption("change flag disagrees with the roots at height " + std::to_string(h));
+        }
+        if (r.time_ms < prev.time_ms || (h == 1 && r.time_ms != meta->genesis_time_ms)) {
+            throw StoreCorruption("block times are not consistent at height " + std::to_string(h));
+        }
+        if (r.changed) last_changed = h;
+    }
+    const auto& head = records.back();
+    if (head.state_root != meta->last_state_root || head.time_ms != meta->last_block_time_ms) {
+        throw StoreCorruption("block record of the last height disagrees with the metadata");
+    }
+    if (last_changed != cs.last_change_height) {
+        throw StoreCorruption("last state-changing record " + std::to_string(last_changed) +
+                              " != ChainState.last_change_height " + std::to_string(cs.last_change_height));
+    }
+    if (records[last_changed].time_ms != cs.last_change_time_ms) {
+        throw StoreCorruption("ChainState.last_change_time_ms disagrees with the record of the last change");
+    }
+    for (std::size_t h = last_changed + 1; h < records.size(); ++h) {
+        if (records[h].state_root != meta->last_state_root) throw StoreCorruption("unchanged tail has another root");
+    }
+
+    // Transaction history (ADR-0036): Inclusions == the records' transactions; Executed == their successes.
+    std::map<Bytes, std::uint32_t, BytesLess> inclusions;
+    std::map<Bytes, Execution, BytesLess> successes;  // by inclusion key
+    for (const auto& r : records) {
+        for (std::size_t i = 0; i < r.txs.size(); ++i) {
+            const auto key = inclusion_key(r.txs[i].tx_id, r.height, static_cast<std::uint32_t>(i));
+            inclusions.emplace(key, r.txs[i].code);
+            if (r.txs[i].code == static_cast<std::uint32_t>(tx::TxCode::Ok)) {
+                successes.emplace(key, Execution{r.txs[i].tx_id, r.height, static_cast<std::uint32_t>(i)});
+            }
         }
     }
-    if (!store.get(Table::Results, results_key(0))) throw StoreCorruption("genesis state root record is missing");
+    std::size_t seen = 0;
+    store.for_each(Table::Inclusions, [&](const Bytes& k, const Bytes& v) {
+        const auto inc = parse_inclusion(k, v);
+        const auto it = inclusions.find(k);
+        if (!inc || it == inclusions.end() || it->second != inc->code) {
+            throw StoreCorruption("inclusion index entry does not match a block record");
+        }
+        ++seen;
+    });
+    if (seen != inclusions.size()) throw StoreCorruption("inclusion index misses block records' transactions");
+    rep.inclusions = seen;
+
+    std::map<crypto::AccountId, std::uint64_t> executed_per_sender;
+    std::size_t executions = 0;
+    store.for_each(Table::Executed, [&](const Bytes& k, const Bytes& v) {
+        auto e = ycs::decode<Execution>(v);
+        if (k.size() != 40 || !e) throw StoreCorruption("malformed executed index entry");
+        crypto::AccountId sender{};
+        std::copy(k.begin(), k.begin() + 32, sender.begin());
+        std::uint64_t nonce = 0;
+        for (std::size_t i = 32; i < 40; ++i) nonce = (nonce << 8) | k[i];
+        if (!successes.contains(inclusion_key(e->tx_id, e->height, e->index))) {
+            throw StoreCorruption("executed index entry is not a successful inclusion");
+        }
+        auto& next = executed_per_sender[sender];  // keys are ordered: nonces of one sender ascend
+        if (nonce != next) throw StoreCorruption("executed nonces of a sender are not contiguous from 0");
+        ++next;
+        ++executions;
+    });
+    if (executions != successes.size()) throw StoreCorruption("executed index misses successful inclusions");
+    rep.executions = executions;
+    // Every account's nonce is exactly its number of successful executions.
+    state_view.for_each_prefix(Bytes{state::ns::kAccount}, [&](const Bytes& k, const Bytes& v) {
+        auto a = ycs::decode<state::AccountState>(v);
+        if (k.size() != 33 || !a) throw StoreCorruption("malformed account entry");
+        crypto::AccountId id{};
+        std::copy(k.begin() + 1, k.end(), id.begin());
+        const auto it = executed_per_sender.find(id);
+        const std::uint64_t n = it == executed_per_sender.end() ? 0 : it->second;
+        if (n != a->nonce) throw StoreCorruption("account nonce disagrees with its executed history");
+        if (it != executed_per_sender.end()) executed_per_sender.erase(it);
+    });
+    if (!executed_per_sender.empty()) throw StoreCorruption("executed history for an account absent from the state");
 
     // Dev chains: exactly one stored block per committed height, consistent with the metadata.
     const ByteView dev_config_key = as_bytes("yapchain/dev");  // owned by the dev module (ADR-0025)

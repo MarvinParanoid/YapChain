@@ -3,7 +3,7 @@
 // Test-only tool that damages a local database on purpose, so CLI tests can check that `yap`
 // detects it. Not installed, not part of the product.
 //   yap_test_corrupt <data_dir> balance <account_id_hex>   add 1 yip to an account behind the engine
-//   yap_test_corrupt <data_dir> schema                      set the schema version to 2
+//   yap_test_corrupt <data_dir> schema                      set the schema version to 3 (unsupported)
 //   yap_test_corrupt <data_dir> smt-node                    flip a byte of one stored SMT node
 #include <algorithm>
 #include <cstdio>
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
         b.put(storage::Table::State, key, ycs::encode(acct));
     } else if (mode == "schema") {
         auto raw = store.get(storage::Table::Meta, chain::meta_key()).value();
-        raw[0] = 2;
+        raw[0] = 3;  // the current schema is 2 (ADR-0036); 3 is unsupported
         b.put(storage::Table::Meta, chain::meta_key(), raw);
     } else if (mode == "empty-db") {
         return 0;  // opening with create=false already required the tables; nothing to write

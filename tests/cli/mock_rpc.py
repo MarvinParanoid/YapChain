@@ -105,6 +105,11 @@ def query_result(obj, height=10, code=0):
                          "value": base64.b64encode(json.dumps(obj).encode()).decode() if obj is not None else None}}
 
 
-def chain_answer(chain_id="yapchain-localnet-1", height=10):
+CHAIN_TIME_MS = 1_767_225_600_000  # the mock node's last block time (consensus time, protocol v2)
+
+
+def chain_answer(chain_id="yapchain-localnet-1", height=10, block_time_ms=CHAIN_TIME_MS):
     return {"chain_id": chain_id, "height": str(height), "state_root": "00" * 32, "genesis_hash": "11" * 32,
-            "last_time_ms": "1", "total_supply": "5", "total_minted": "5", "total_burned": "0"}
+            "last_block_time_ms": str(block_time_ms), "last_change_height": str(height),
+            "last_change_time_ms": str(block_time_ms), "total_supply": "5", "total_minted": "5", "total_burned": "0",
+            "closed_periods": "0", "skipped_periods": "0", "genesis_time_ms": str(CHAIN_TIME_MS)}

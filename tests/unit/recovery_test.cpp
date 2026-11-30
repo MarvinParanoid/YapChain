@@ -67,15 +67,16 @@ TEST_CASE("an unsupported schema version refuses to start and leaves the store u
     Fixture f;
     f.build(3);
     storage::LmdbStore store({f.dir.path()});
-    auto meta = meta_of(store);
-    meta.schema_version = 2;
-    ycs::Writer w;
-    w.u32(meta.schema_version);
-    raw_put(store, Table::Meta, chain::meta_key(), std::move(w).take());
-    const auto before = dump_all(store);
-    CHECK_THROWS_AS(chain::Engine(store), chain::IncompatibleSchema);
-    CHECK_THROWS_AS((void)chain::verify_state(store), chain::IncompatibleSchema);
-    CHECK(dump_all(store) == before);  // never recreated or "repaired"
+    for (const std::uint32_t version : {1U, 3U}) {  // schema 1 is protocol v1; 3 is from the future
+        INFO("schema " << version);
+        ycs::Writer w;
+        w.u32(version);
+        raw_put(store, Table::Meta, chain::meta_key(), std::move(w).take());
+        const auto before = dump_all(store);
+        CHECK_THROWS_AS(chain::Engine(store), chain::IncompatibleSchema);
+        CHECK_THROWS_AS((void)chain::verify_state(store), chain::IncompatibleSchema);
+        CHECK(dump_all(store) == before);  // never recreated, migrated or "repaired"
+    }
 }
 
 TEST_CASE("damaged metadata is detected at start-up", "[recovery]") {
@@ -85,7 +86,7 @@ TEST_CASE("damaged metadata is detected at start-up", "[recovery]") {
     const auto good = meta_of(store);
 
     SECTION("undecodable metadata") {
-        raw_put(store, Table::Meta, chain::meta_key(), {1, 0, 0, 0, 9});
+        raw_put(store, Table::Meta, chain::meta_key(), {2, 0, 0, 0, 9});  // schema 2, then garbage
         CHECK_THROWS_AS(chain::Engine(store), chain::StoreCorruption);
     }
     SECTION("last_height ahead of the state") {
@@ -249,11 +250,12 @@ TEST_CASE("replay after a restart continues without re-applying committed blocks
     CHECK(e.info().last_state_root == f.roots.back());
     CHECK(chain::replay(e, f.blocks) == 0);  // idempotent
 
-    // Emission was applied exactly once per height.
+    // Issuance is by consensus time (protocol v2 §9.5): 30 blocks 2 s apart complete no settlement period,
+    // so replaying them, once or twice, never mints anything.
     state::Overlay v30(&e.committed());
     const auto cs = state::State(v30).chain_state();
-    const auto& p = f.net.genesis.params;
-    CHECK(cs.total_minted == minted_12 + 18 * p.block_reward);
+    CHECK(cs.total_minted == minted_12);
+    CHECK(cs.closed_periods == 0);
     CHECK_NOTHROW((void)chain::verify_state(store));
 }
 

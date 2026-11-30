@@ -1,9 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "yap/state/kv.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace yap::state {
+
+namespace {
+bool has_prefix(const Bytes& key, ByteView prefix) {
+    return key.size() >= prefix.size() && std::equal(prefix.begin(), prefix.end(), key.begin());
+}
+}  // namespace
+
+void KvReader::for_each_prefix(ByteView prefix, const std::function<void(const Bytes&, const Bytes&)>& fn) const {
+    for_each([&](const Bytes& k, const Bytes& v) {
+        if (has_prefix(k, prefix)) fn(k, v);
+    });
+}
+
+void MemoryKvStore::for_each_prefix(ByteView prefix, const std::function<void(const Bytes&, const Bytes&)>& fn) const {
+    for (auto it = data_.lower_bound(prefix); it != data_.end() && has_prefix(it->first, prefix); ++it) {
+        fn(it->first, it->second);
+    }
+}
+
+void Overlay::for_each_prefix(ByteView prefix, const std::function<void(const Bytes&, const Bytes&)>& fn) const {
+    std::map<Bytes, Bytes, BytesLess> merged;
+    base_->for_each_prefix(prefix, [&merged](const Bytes& k, const Bytes& v) { merged.emplace(k, v); });
+    for (auto it = changes_.lower_bound(prefix); it != changes_.end() && has_prefix(it->first, prefix); ++it) {
+        if (it->second) {
+            merged[it->first] = *it->second;
+        } else {
+            merged.erase(it->first);
+        }
+    }
+    for (const auto& [k, v] : merged) fn(k, v);
+}
 
 std::optional<Bytes> MemoryKvStore::get(ByteView key) const {
     auto it = data_.find(key);

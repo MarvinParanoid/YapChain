@@ -216,12 +216,27 @@ LmdbStore::LmdbStore(const Options& options) : impl_(std::make_unique<Impl>()) {
         impl_->stale_readers += static_cast<std::size_t>(dead);
     }
 
-    // Open (and, when allowed, create) one named database per table.
+    // Open (and, for a new store only, create) one named database per table. An existing store (it has the
+    // "meta" table) is never given new tables: a store written by an older storage schema lacks some and is
+    // reported as incompatible instead of being silently extended (ADR-0036).
     Txn txn(impl_->env, options.read_only ? MDB_RDONLY : 0U);
-    const unsigned db_flags = (options.create && !options.read_only) ? MDB_CREATE : 0U;
+    bool existing = true;
+    if (options.create && !options.read_only) {
+        MDB_dbi probe{};
+        const int rc = mdb_dbi_open(txn.get(), std::string(table_name(Table::Meta)).c_str(), 0, &probe);
+        if (rc != MDB_SUCCESS && rc != MDB_NOTFOUND) throw_lmdb(rc, "mdb_dbi_open");
+        existing = rc == MDB_SUCCESS;
+    }
+    const unsigned db_flags = (options.create && !options.read_only && !existing) ? MDB_CREATE : 0U;
     for (std::size_t i = 0; i < kTableCount; ++i) {
         const std::string name(table_name(static_cast<Table>(i)));
-        check(mdb_dbi_open(txn.get(), name.c_str(), db_flags, &impl_->dbi[i]), "mdb_dbi_open");
+        const int rc = mdb_dbi_open(txn.get(), name.c_str(), db_flags, &impl_->dbi[i]);
+        if (rc == MDB_NOTFOUND && db_flags == 0U) {
+            throw IncompatibleStore("table '" + name + "' is missing in " + options.dir.string() +
+                                    ": the store was written by an older storage schema; it is not migrated or "
+                                    "modified (use the binary of its protocol version or a new data directory)");
+        }
+        check(rc, "mdb_dbi_open");
     }
     txn.commit();
 }
@@ -236,6 +251,47 @@ std::optional<Bytes> LmdbStore::get(Table t, ByteView key) const {
     if (rc == MDB_NOTFOUND) return std::nullopt;
     check(rc, "mdb_get");
     return to_bytes(v);  // copied before the read transaction ends
+}
+
+namespace {
+
+void cursor_prefix(MDB_txn* txn, MDB_dbi dbi, ByteView prefix,
+                   const std::function<void(const Bytes&, const Bytes&)>& fn) {
+    Cursor cur(txn, dbi);
+    MDB_val k = as_val(prefix);
+    MDB_val v{};
+    int rc = mdb_cursor_get(cur.get(), &k, &v, MDB_SET_RANGE);
+    while (rc == MDB_SUCCESS) {
+        if (k.mv_size < prefix.size() || (!prefix.empty() && std::memcmp(k.mv_data, prefix.data(), prefix.size()) != 0)) {
+            return;
+        }
+        fn(to_bytes(k), to_bytes(v));
+        rc = mdb_cursor_get(cur.get(), &k, &v, MDB_NEXT);
+    }
+    if (rc != MDB_NOTFOUND) throw_lmdb(rc, "mdb_cursor_get");
+}
+
+std::optional<Bytes> cursor_last(MDB_txn* txn, MDB_dbi dbi) {
+    Cursor cur(txn, dbi);
+    MDB_val k{};
+    MDB_val v{};
+    const int rc = mdb_cursor_get(cur.get(), &k, &v, MDB_LAST);
+    if (rc == MDB_NOTFOUND) return std::nullopt;
+    if (rc != MDB_SUCCESS) throw_lmdb(rc, "mdb_cursor_get");
+    return to_bytes(k);
+}
+
+}  // namespace
+
+void LmdbStore::for_each_prefix(Table t, ByteView prefix,
+                                const std::function<void(const Bytes&, const Bytes&)>& fn) const {
+    Txn txn(impl_->env, MDB_RDONLY);
+    cursor_prefix(txn.get(), impl_->dbi[static_cast<std::size_t>(t)], prefix, fn);
+}
+
+std::optional<Bytes> LmdbStore::last_key(Table t) const {
+    Txn txn(impl_->env, MDB_RDONLY);
+    return cursor_last(txn.get(), impl_->dbi[static_cast<std::size_t>(t)]);
 }
 
 void LmdbStore::for_each(Table t, const std::function<void(const Bytes&, const Bytes&)>& fn) const {
@@ -347,6 +403,13 @@ public:
             rc = mdb_cursor_get(cur.get(), &k, &v, MDB_NEXT);
         }
         if (rc != MDB_NOTFOUND) throw_lmdb(rc, "mdb_cursor_get");
+    }
+    void for_each_prefix(Table t, ByteView prefix,
+                         const std::function<void(const Bytes&, const Bytes&)>& fn) const override {
+        cursor_prefix(txn_.get(), dbi_[static_cast<std::size_t>(t)], prefix, fn);
+    }
+    [[nodiscard]] std::optional<Bytes> last_key(Table t) const override {
+        return cursor_last(txn_.get(), dbi_[static_cast<std::size_t>(t)]);
     }
     void write(const WriteBatch&) override { throw StorageError("snapshot is read-only"); }
     [[nodiscard]] std::unique_ptr<KvStore> snapshot() const override {

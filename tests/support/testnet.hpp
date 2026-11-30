@@ -27,7 +27,7 @@ inline Bytes burn_tx_until(const crypto::SecretKey& from, std::uint64_t amount, 
     b.sender_pubkey = from.public_key();
     b.nonce = nonce;
     b.fee = 1000;
-    b.expires_at_height = expires;
+    b.expires_at_ms = expires;
     b.payload = tx::Burn{amount};
     return ycs::encode(tx::sign_tx(b, from));
 }
@@ -76,7 +76,7 @@ struct TestNet {
             chain::ReplayBlock rb;
             rb.ctx.chain_id = genesis.chain_id;
             rb.ctx.height = b + 1;
-            rb.ctx.time_ms = genesis.genesis_time_ms + (b + 1) * 2'000;
+            rb.ctx.time_ms = genesis.genesis_time_ms + b * 2'000;  // block 1 at the genesis time (v2)
             if (b > 0) {
                 for (const auto& v : genesis.validators) {
                     const auto flag = static_cast<std::uint8_t>(1 + rng() % 3);  // Absent / Commit / Nil
@@ -92,19 +92,19 @@ struct TestNet {
                 const auto roll = rng() % 20;
                 const std::uint64_t n = nonce[fid];
                 if (roll == 0) {  // nonce gap
-                    rb.ctx.txs.push_back(transfer_tx(from, tid, 1, n + 2, 1000, rb.ctx.height + 100));
+                    rb.ctx.txs.push_back(transfer_tx(from, tid, 1, n + 2, 1000, rb.ctx.time_ms + 600'000));
                 } else if (roll == 1) {  // insufficient funds
-                    rb.ctx.txs.push_back(transfer_tx(from, tid, balance[fid] + 1, n, 1000, rb.ctx.height + 100));
+                    rb.ctx.txs.push_back(transfer_tx(from, tid, balance[fid] + 1, n, 1000, rb.ctx.time_ms + 600'000));
                 } else if (roll == 2) {  // fee below minimum
-                    rb.ctx.txs.push_back(transfer_tx(from, tid, 1, n, 999, rb.ctx.height + 100));
+                    rb.ctx.txs.push_back(transfer_tx(from, tid, 1, n, 999, rb.ctx.time_ms + 600'000));
                 } else if (roll == 3 && balance[fid] > 2'000) {  // burn
                     const std::uint64_t amount = 1 + rng() % 500;
-                    rb.ctx.txs.push_back(burn_tx_until(from, amount, n, rb.ctx.height + 100));
+                    rb.ctx.txs.push_back(burn_tx_until(from, amount, n, rb.ctx.time_ms + 600'000));
                     balance[fid] -= amount + 1000;
                     ++nonce[fid];
                 } else if (balance[fid] > 2'000) {  // valid transfer
                     const std::uint64_t amount = 1 + rng() % std::min<std::uint64_t>(balance[fid] - 1'000, 50'000);
-                    rb.ctx.txs.push_back(transfer_tx(from, tid, amount, n, 1000, rb.ctx.height + 100));
+                    rb.ctx.txs.push_back(transfer_tx(from, tid, amount, n, 1000, rb.ctx.time_ms + 600'000));
                     balance[fid] -= amount + 1000;
                     balance[tid] += amount;
                     ++nonce[fid];

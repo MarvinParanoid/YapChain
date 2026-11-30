@@ -6,18 +6,20 @@ Every step runs the real `yap` binary in its own process; the test never calls l
 Expected amounts are computed here from the protocol rules (economics.md §4, protocol.md §9.3), and
 system-account addresses come from the independent Python reference (tools/refgen)."""
 import hashlib
+import json
 import os
 import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "cli"))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen"))
 from clilib import Cli, check, password_file, tmpdir  # noqa: E402
 import bech32m_ref  # noqa: E402
 
 YAP = 1_000_000
 FEE = 1_000
+CREATE_FEE = 1_001_000  # min_fee + account_creation_fee (protocol v2 §6.5)
 VALIDATOR_PK = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
 
 
@@ -62,7 +64,11 @@ def main(yap):
 
         step(5, "sign a Transfer Alice -> Bob")
         t1 = a.kv("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "25YAP", "--out", f("t1.hex"))
-        check(t1["nonce"] == "0" and t1["expires_at_height"] == "100", f"nonce/expiry from local state: {t1}")
+        genesis_ms = int(json.load(open(f("genesis.json")))["genesis_time_ms"])
+        # Expiry from the chain's own last block time (the genesis time at height 0) + 10 min, never the local clock;
+        # Bob does not exist yet, so the default fee includes the account-creation fee (protocol v2 §6.5).
+        check(t1["nonce"] == "0" and t1["expires_at_ms"] == str(genesis_ms + 600_000), f"nonce/expiry from local state: {t1}")
+        check(t1["fee"] == f"1.001000 YAP ({CREATE_FEE} yip)", f"creation fee: {t1}")
         check(a.kv("tx", "inspect", f("t1.hex"))["signature"] == "valid", "signed transfer verifies")
 
         step(6, "produce a block")
@@ -71,7 +77,7 @@ def main(yap):
 
         step(7, "check balances and nonces")
         alice_acct = a.kv("query", "account", alice)
-        check(alice_acct["balance_yip"] == str(100 * YAP - 25 * YAP - FEE) and alice_acct["nonce"] == "1",
+        check(alice_acct["balance_yip"] == str(100 * YAP - 25 * YAP - CREATE_FEE) and alice_acct["nonce"] == "1",
               f"alice: {alice_acct}")
         bob_acct = a.kv("query", "account", bob)
         check(bob_acct["balance_yip"] == str(25 * YAP) and bob_acct["nonce"] == "0", f"bob: {bob_acct}")
@@ -85,18 +91,18 @@ def main(yap):
         check(b2["height"] == "2" and b2["prev_block_hash"] == b1["block_hash"], f"block 2: {b2}")
 
         step(10, "check total_supply and total_burned")
-        minted = 100 * YAP + 2 * 2 * YAP                       # genesis + two block rewards
-        burned = FEE // 2 + (2_500_000 + FEE // 2)              # fee burns + the Burn itself
+        minted = 100 * YAP                                      # protocol v2: producing blocks mints nothing; no hour passed
+        burned = (YAP + FEE // 2) + (2_500_000 + FEE // 2)      # creation fee + fee burns + the Burn itself
         chain = a.kv("query", "chain")
         check(chain["total_minted"] == str(minted) and chain["total_burned"] == str(burned) and
               chain["total_supply"] == str(minted - burned), f"supply: {chain}")
         # Full bookkeeping: every yip is in a known account.
         expected = {
-            alice: 100 * YAP - 25 * YAP - FEE - 2_500_000 - FEE,
+            alice: 100 * YAP - 25 * YAP - CREATE_FEE - 2_500_000 - FEE,
             bob: 25 * YAP,
-            val: 1_200_000,                                     # block 2 rewards the height-1 signers
-            system_address(b"treasury"): (200_000 + 1_200_000) + 200_000 + 2 * (FEE // 2),
-            system_address(b"rewards-pool"): 2 * 600_000,
+            val: 0,                                             # no settlement period completed
+            system_address(b"treasury"): 2 * (FEE // 2),
+            system_address(b"rewards-pool"): 0,
         }
         balances = {addr: int(a.kv("query", "balance", addr)["balance_yip"]) for addr in expected}
         check(balances == expected, f"balances {balances} != {expected}")

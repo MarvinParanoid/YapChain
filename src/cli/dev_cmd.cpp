@@ -148,6 +148,8 @@ void register_dev(CLI::App& app, Context& ctx) {
             std::vector<tx::TxCode> codes;
             auto probe = chain.context_for(dev::DevBlock{});
             probe.height = chain.engine().info().last_height + 1;
+            const auto last_time = chain.engine().meta().last_block_time_ms;
+            probe.time_ms = time_ms ? *time_ms : (probe.height == 1 ? last_time : last_time + 2'000);
             (void)chain.engine().prepare_proposal(probe, candidates, UINT64_MAX, &codes);
             for (std::size_t k = 0; k < codes.size(); ++k) {
                 if (codes[k] != tx::TxCode::Ok) {

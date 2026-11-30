@@ -33,6 +33,7 @@ enum class TxCode : std::uint32_t {
     ErrClaimBudget = 25,
     ErrClaimPoolEmpty = 26,
     ErrClaimTime = 27,
+    ErrCreationFee = 28,  ///< protocol v2 T8: the signed fee does not cover the account-creation fee
 };
 
 /// Protocol name of the code, e.g. "ERR_NONCE".

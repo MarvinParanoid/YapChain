@@ -21,7 +21,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
+sys.path.insert(0, os.path.join(ROOT, "tools", "refgen"))
 import livenet  # noqa: E402
 import bech32m_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
@@ -94,14 +94,15 @@ class FakeNode:
         truth = exec_ref.Chain(state_ref.parse_genesis_json(json.dumps(GENESIS_JSON)))
         root = truth.root().hex()
         for h, txs in enumerate(blocks, start=1):
-            time_s = GENESIS_MS // 1000 + h
-            hdr = {"height": str(h), "time": __import__("time").strftime("%Y-%m-%dT%H:%M:%S", __import__("time").gmtime(time_s)) + ".5Z",
+            t_ms = GENESIS_MS + (h - 1) * 1000 + (500 if h > 1 else 0)  # block 1 at the genesis time (v2)
+            stamp = __import__("time").strftime("%Y-%m-%dT%H:%M:%S", __import__("time").gmtime(t_ms // 1000))
+            hdr = {"height": str(h), "time": f"{stamp}.{t_ms % 1000:03d}Z",
                    "app_hash": (app_hash_override or {}).get(h, root).upper()}
             sigs = [] if h == 1 else [{"validator_address": a, "block_id_flag": livenet.COMMIT} for a in VALSET]
             self.blocks[h] = {"block": {"header": hdr, "data": {"txs": [base64.b64encode(t).decode() for t in txs]},
                                         "last_commit": {"signatures": sigs}}}
             votes = [(bytes.fromhex(a), livenet.POWER, livenet.COMMIT) for a in VALSET] if h > 1 else []
-            _, r = truth.execute_block(h, time_s * 1000 + 500, votes, txs)
+            _, r, _changed = truth.execute_block(h, t_ms, votes, txs)
             root = r.hex()
 
     def block(self, h):
@@ -112,9 +113,9 @@ class FakeNode:
         return {"validators": [{"address": a, "voting_power": str(livenet.POWER)} for a in VALSET]}
 
 
-def tx(sender, nonce, amount, to=None, fee=livenet.FEE, expires=50, chain=CHAIN, corrupt=False):
-    body = {"version": 1, "chain_id": chain, "sender_pubkey": ed25519_ref.public_key(USERS[sender]), "nonce": nonce,
-            "fee": fee, "expires_at_height": expires, "memo": b"",
+def tx(sender, nonce, amount, to=None, fee=livenet.FEE, expires=GENESIS_MS + 600_000, chain=CHAIN, corrupt=False):
+    body = {"version": 2, "chain_id": chain, "sender_pubkey": ed25519_ref.public_key(USERS[sender]), "nonce": nonce,
+            "fee": fee, "expires_at_ms": expires, "memo": b"",
             "payload": {"type": "transfer", "to": IDS[to], "amount": amount} if to else {"type": "burn", "amount": amount}}
     raw = bytearray(tx_ref.sign_tx(body, USERS[sender]))
     if corrupt:
@@ -161,7 +162,7 @@ def main():
     late = tx("alice", 0, YIP, to="bob", expires=1)
     err = run([[], [late]], [(late, "alice", YIP, "bob")])
     check(err is not None and "after its expiry" in err, f"execution after expiry fails: {err}")
-    ttl = tx("alice", 0, YIP, to="bob", expires=1 + tx_ref.TESTNET_PARAMS["max_tx_ttl_blocks"] + 1)
+    ttl = tx("alice", 0, YIP, to="bob", expires=GENESIS_MS + tx_ref.TESTNET_PARAMS["max_tx_ttl_ms"] + 1)
     err = run([[ttl]], [(ttl, "alice", YIP, "bob")])
     check(err is not None and "T2" in err, f"TTL above the limit fails: {err}")
     other = tx("alice", 0, YIP, to="bob", chain="other-chain-1")

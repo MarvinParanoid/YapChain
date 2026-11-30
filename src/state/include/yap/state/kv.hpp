@@ -18,6 +18,9 @@ public:
     [[nodiscard]] virtual std::optional<Bytes> get(ByteView key) const = 0;
     /// Visits every live entry in ascending key order.
     virtual void for_each(const std::function<void(const Bytes& key, const Bytes& value)>& fn) const = 0;
+    /// Visits the live entries whose key starts with `prefix`, in ascending key order. The default filters
+    /// for_each; ordered backends override it with a range scan.
+    virtual void for_each_prefix(ByteView prefix, const std::function<void(const Bytes&, const Bytes&)>& fn) const;
 };
 
 /// Committed in-memory store (persistence arrives in M1.3).
@@ -25,6 +28,7 @@ class MemoryKvStore final : public KvReader {
 public:
     [[nodiscard]] std::optional<Bytes> get(ByteView key) const override;
     void for_each(const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
+    void for_each_prefix(ByteView prefix, const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
     void put(Bytes key, Bytes value);
     void erase(const Bytes& key);
     [[nodiscard]] std::size_t size() const noexcept { return data_.size(); }
@@ -50,6 +54,7 @@ public:
 
     [[nodiscard]] std::optional<Bytes> get(ByteView key) const override;
     void for_each(const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
+    void for_each_prefix(ByteView prefix, const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
     void put(Bytes key, Bytes value);
     void erase(Bytes key);
 

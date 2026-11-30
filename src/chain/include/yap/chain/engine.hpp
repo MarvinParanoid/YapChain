@@ -25,6 +25,13 @@ namespace yap::chain {
 /// Bytes a transaction occupies in a CometBFT block's Data (field tag + varint length + payload).
 [[nodiscard]] std::uint64_t proposal_tx_cost(std::size_t tx_size) noexcept;
 
+/// Size rule C2 (protocol.md §11.4 item 3, ADR-0033): B − E − 2 MiB ≥ proposal_tx_cost(max_tx_bytes), with
+/// B = block.max_bytes (−1 = CometBFT's 104 857 600) and E = evidence.max_bytes. Returns "" if it holds.
+[[nodiscard]] std::string proposal_capacity_error(std::int64_t block_max_bytes, std::int64_t evidence_max_bytes,
+                                                  std::uint32_t max_tx_bytes);
+inline constexpr std::int64_t kCometMaxBlockSizeBytes = 104'857'600;
+inline constexpr std::int64_t kProposalReserveBytes = 2'097'152;
+
 struct Info {
     std::string chain_id;
     std::uint64_t last_height = 0;
@@ -54,7 +61,7 @@ public:
     [[nodiscard]] Info info() const;
 
     /// CheckTx against the mempool check-state (committed state + accepted transactions since the
-    /// last commit) at height last_height + 1. The check-state resets on commit.
+    /// last commit) at the consensus time of the last committed block, T(A) (P8). Resets on commit.
     CheckResult check_tx(ByteView tx_bytes);
 
     /// PrepareProposal: keeps, in order, the candidates that execute with OK on a scratch copy of the
@@ -86,11 +93,15 @@ public:
     /// Committed consensus state (Table::State) as a read-only view.
     [[nodiscard]] const state::KvReader& committed() const noexcept { return state_view_; }
     [[nodiscard]] std::optional<BlockRecord> block_record(std::uint64_t height) const;
+    /// Genesis constants kept in the metadata (settlement origin, genesis supply).
+    [[nodiscard]] state::ChainConstants constants() const;
 
 private:
     void require_initialized() const;
     /// Throws StorageConflict if another writer advanced the store since this engine read it.
     void require_fresh() const;
+    /// Node-local sequencing of a block context against the metadata (height A + 1, time >= T(A)).
+    void check_sequence(const state::BlockContext& ctx) const;
     void append_state_changes(storage::WriteBatch& batch, const state::Overlay& changes) const;
     static void append_smt_changes(storage::WriteBatch& batch, const merkle::SmtUpdater& smt);
     [[nodiscard]] state::RootFn incremental_root(merkle::SmtUpdater& smt) const;
@@ -103,6 +114,8 @@ private:
     std::unique_ptr<state::Overlay> pending_;
     std::optional<state::BlockResult> pending_result_;
     std::uint64_t pending_height_ = 0;
+    std::uint64_t pending_time_ms_ = 0;
+    std::vector<Hash32> pending_tx_ids_;
     std::unique_ptr<state::Overlay> check_state_;
 };
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "yap/state/state.hpp"
 
+#include <algorithm>
+
 #include "yap/common/checked.hpp"
 
 namespace yap::state {
@@ -23,6 +25,20 @@ ChainState State::chain_state() const {
 
 std::optional<ValidatorInfo> State::validator(const ConsensusAddress& address) const {
     return read_value<ValidatorInfo>(*kv_, key::validator(address));
+}
+
+std::vector<std::pair<ConsensusAddress, ValidatorInfo>> State::validators() const {
+    std::vector<std::pair<ConsensusAddress, ValidatorInfo>> out;
+    const Bytes prefix{ns::kValidator};
+    kv_->for_each_prefix(prefix, [&out](const Bytes& k, const Bytes& v) {
+        if (k.size() != 1 + ConsensusAddress{}.size()) throw FailStop("malformed validator key");
+        ConsensusAddress addr{};
+        std::copy(k.begin() + 1, k.end(), addr.begin());
+        auto decoded = ycs::decode<ValidatorInfo>(v);
+        if (!decoded) throw FailStop("corrupted validator value");
+        out.emplace_back(addr, std::move(decoded).value());
+    });
+    return out;
 }
 
 void State::put_account(const crypto::AccountId& id, const AccountState& account) {
@@ -59,6 +75,18 @@ void check_supply_invariants(const ChainState& cs, const tx::ChainParams& params
     const auto diff = checked_sub(cs.total_minted, cs.total_burned);
     if (!diff || *diff != cs.total_supply) throw FailStop("invariant 2: total_supply != minted - burned");
     if (cs.total_minted > params.max_issuance) throw FailStop("invariant 3: total_minted > max_issuance");
+    if (cs.skipped_periods > cs.closed_periods) throw FailStop("invariant 5: skipped_periods > closed_periods");
+}
+
+void check_schedule_invariant(const ChainState& cs, const tx::ChainParams& params, std::uint64_t genesis_supply) {
+    if (genesis_supply > params.max_issuance || cs.skipped_periods > cs.closed_periods) {
+        throw FailStop("invariant 5: inconsistent schedule counters");
+    }
+    using U128 = detail::U128;
+    const U128 eligible = static_cast<U128>(cs.closed_periods - cs.skipped_periods) * params.issuance_per_period;
+    const U128 room = params.max_issuance - genesis_supply;
+    const U128 expected = static_cast<U128>(genesis_supply) + (eligible < room ? eligible : room);
+    if (expected != cs.total_minted) throw FailStop("invariant 5: total_minted does not match the issuance schedule");
 }
 
 void check_invariants(const KvReader& kv) {

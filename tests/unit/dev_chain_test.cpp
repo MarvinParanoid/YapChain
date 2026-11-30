@@ -183,15 +183,17 @@ TEST_CASE("produce leaves out invalid candidates and uses deterministic time", "
     storage::MemoryStore store;
     dev::DevChain::init(store, net.genesis, producer_key().public_key());
     dev::DevChain c(store);
-    const auto good = transfer_tx(net.users[0], id_of(net.users[1]), 10, 0, 1000, 50);
+    const auto good = transfer_tx(net.users[0], id_of(net.users[1]), 10, 0);
     const auto b = c.produce(producer_key(), {Bytes{9, 9}, good, good});
     CHECK(b.txs == std::vector<Bytes>{good});
-    CHECK(b.header.time_ms == net.genesis.genesis_time_ms + 2'000);
+    CHECK(b.header.time_ms == net.genesis.genesis_time_ms);  // block 1 carries the genesis time (protocol v2)
+    const auto b2 = c.produce(producer_key(), {});
+    CHECK(b2.header.time_ms == net.genesis.genesis_time_ms + 2'000);
 }
 
 TEST_CASE("dev block decoding enforces the protocol limits", "[dev]") {
     dev::DevBlock b;
-    b.header.chain_id = "yapchain-testnet-1";
+    b.header.chain_id = "yapchain-testnet-2";
     b.txs.assign(dev::kMaxDevBlockTxs, Bytes{1});
     CHECK(ycs::decode<dev::DevBlock>(ycs::encode(b)).has_value());
     b.txs.push_back(Bytes{1});
@@ -224,7 +226,7 @@ TEST_CASE("dev import enforces the protocol size limits before committing", "[de
     dev::DevBlock b;
     b.header.chain_id = net.genesis.chain_id;
     b.header.height = 1;
-    b.header.time_ms = net.genesis.genesis_time_ms + 1;
+    b.header.time_ms = net.genesis.genesis_time_ms;  // block 1: exactly the genesis time
     b.header.prev_block_hash = c.tip_hash();
     b.header.producer_pubkey = producer_key().public_key();
     b.txs.assign(dev::kMaxDevBlockTxs + 1, Bytes{1});

@@ -76,15 +76,15 @@ int main(int argc, char** argv) {
     seed.fill(3);
     const auto key = yap::crypto::SecretKey::from_seed(seed);
     yap::tx::TxBody body;
-    body.chain_id = "yapchain-testnet-1";
+    body.chain_id = "yapchain-testnet-2";
     body.sender_pubkey = key.public_key();
     body.fee = 1000;
-    body.expires_at_height = 9;
+    body.expires_at_ms = 9;
     body.memo = {1, 2, 3};
     body.payload = yap::tx::Transfer{id, 77};
     const Input tx_seed = yap::ycs::encode(yap::tx::sign_tx(body, key));
     yap::dev::DevBlock block;
-    block.header.chain_id = "yapchain-testnet-1";
+    block.header.chain_id = "yapchain-testnet-2";
     block.header.height = 3;
     block.header.producer_pubkey = key.public_key();
     block.txs = {tx_seed, {1, 2, 3}};

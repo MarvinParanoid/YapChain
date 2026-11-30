@@ -20,7 +20,7 @@ const auto kBob = key_of(32);
 chain::Genesis genesis() {
     chain::Genesis g;
     g.chain_id = kTestChain;
-    g.genesis_time_ms = 1'000;
+    g.genesis_time_ms = kTestTime;
     g.params = tx::testnet_params();
     g.accounts = {{id_of(kAlice), 1'000'000}, {id_of(kBob), 5'000}};
     std::sort(g.accounts.begin(), g.accounts.end(),
@@ -38,7 +38,7 @@ state::BlockContext ctx(const chain::Genesis& g, std::uint64_t height, std::vect
     state::BlockContext c;
     c.chain_id = kTestChain;
     c.height = height;
-    c.time_ms = 1'000 + height * 2'000;
+    c.time_ms = kTestTime + (height - 1) * 2'000;  // block 1 carries the genesis time (protocol v2 §9.2)
     if (height > 1) {
         for (const auto& v : g.validators) c.last_commit.push_back({state::consensus_address(v.consensus_pubkey), 10, 2});
     }
@@ -154,7 +154,7 @@ TEST_CASE("invalid block context is fail-stop and leaves nothing pending", "[eng
     wrong_chain.chain_id = "other-chain";
     CHECK_THROWS_AS(e.finalize_block(wrong_chain), FailStop);
     auto backwards = ctx(g, 1, {});
-    backwards.time_ms = 999;  // genesis time is 1000
+    backwards.time_ms = kTestTime - 1;  // before the genesis time
     CHECK_THROWS_AS(e.finalize_block(backwards), FailStop);
     auto commit_at_1 = ctx(g, 1, {});
     commit_at_1.last_commit.push_back({state::consensus_address(g.validators[0].consensus_pubkey), 10, 2});
@@ -206,7 +206,7 @@ TEST_CASE("committed heights survive reopening the LMDB store", "[engine][lmdb]"
     const auto rec = e.block_record(3);
     REQUIRE(rec.has_value());
     CHECK(rec->state_root == root3);
-    CHECK(rec->codes == std::vector<std::uint32_t>{0});
+    CHECK(rec->codes() == std::vector<std::uint32_t>{0});
     CHECK_FALSE(e.block_record(4).has_value());
 }
 
@@ -248,11 +248,14 @@ TEST_CASE("a failing commit keeps the previous height and the pending block", "[
 }
 
 TEST_CASE("MAP_FULL during commit is reported and recoverable", "[engine][lmdb]") {
-    const auto g = genesis();
     test::TempDir dir;
     std::uint64_t committed_height = 0;
     Hash32 committed_root{};
     state::BlockContext failed_block;
+    auto g = genesis();
+    for (auto& a : g.accounts) {
+        if (a.account_id == id_of(kAlice)) a.balance = 10'000'000'000'000;  // pays the account-creation fees
+    }
     {
         storage::LmdbStore::Options small{dir.path()};
         small.map_size = 256 * 1024;
@@ -264,7 +267,8 @@ TEST_CASE("MAP_FULL during commit is reported and recoverable", "[engine][lmdb]"
             std::vector<Bytes> txs;
             for (std::uint64_t i = 0; i < 20; ++i) {
                 const auto nonce = (h - 1) * 20 + i;
-                txs.push_back(transfer_tx(kAlice, crypto::system_account_id("sink-" + std::to_string(nonce)), 1, nonce));
+                txs.push_back(transfer_tx(kAlice, crypto::system_account_id("sink-" + std::to_string(nonce)), 1, nonce,
+                                          g.params.min_fee + g.params.account_creation_fee));
             }
             auto c = ctx(g, h, txs);
             e.finalize_block(c);
@@ -341,7 +345,7 @@ TEST_CASE("a store stays readable after a block with more than 100 000 transacti
     storage::LmdbStore store({dir.path()});
     chain::Engine e(store);
     CHECK(e.info().last_height == 1);
-    CHECK(e.block_record(1)->codes.size() == 100'001);
+    CHECK(e.block_record(1)->txs.size() == 100'001);
 }
 
 TEST_CASE("a damaged SMT node on the update path is detected, not used", "[engine][audit]") {

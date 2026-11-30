@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "yap/common/result.hpp"
@@ -67,5 +68,11 @@ struct Genesis {
 
 /// Writes the initial state of §11.4 item 3 into `out`. `g` must be valid.
 void write_initial_state(const Genesis& g, state::Overlay& out);
+
+/// protocol.md §11.5 (genesis tooling, not a validation rule): splits `total` between validators proportionally to
+/// power by largest remainders; ties go to the lower consensus address. The amounts sum to exactly `total`.
+/// `validators` are (consensus address, power) pairs; the result is in ascending address order.
+[[nodiscard]] std::vector<std::pair<state::ConsensusAddress, std::uint64_t>> operator_allocation(
+    std::uint64_t total, std::vector<std::pair<state::ConsensusAddress, std::uint64_t>> validators);
 
 }  // namespace yap::chain

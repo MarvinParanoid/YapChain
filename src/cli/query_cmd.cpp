@@ -57,10 +57,13 @@ void register_query(CLI::App& app, Context& ctx) {
         out("height", info.last_height);
         out("state_root", to_hex(info.last_state_root));
         out("genesis_hash", to_hex(lc->engine->meta().genesis_hash));
-        out("last_time_ms", cs.last_time_ms);
+        out("last_block_time_ms", lc->engine->meta().last_block_time_ms);
+        out("last_change_height", cs.last_change_height);
         out("total_supply", cs.total_supply);
         out("total_minted", cs.total_minted);
         out("total_burned", cs.total_burned);
+        out("closed_periods", cs.closed_periods);
+        out("skipped_periods", cs.skipped_periods);
     });
 }
 

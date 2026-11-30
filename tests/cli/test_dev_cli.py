@@ -104,10 +104,12 @@ def main(yap, corrupt):
         check(b.kv("dev", "init", "--genesis", f("genesis.json"))["created"].startswith("no"), "re-init is a no-op")
         check(not os.path.exists(os.path.join(f("home-b"), "dev", "producer.json")), "no stray producer key")
 
-        # Defaults follow the local chain's parameters (audit M1.5): TTL limit and min_fee.
+        # Defaults follow the local chain's parameters (audit M1.5): the admission window from the chain's own last
+        # block time (never the local clock) capped by max_tx_ttl_ms, and min_fee plus the account-creation fee for
+        # a recipient that does not exist yet (protocol v2 §6.5).
         import json as _json
         gdoc = _json.load(open(f("genesis.json")))
-        gdoc["params"]["max_tx_ttl_blocks"] = "10"
+        gdoc["params"]["max_tx_ttl_ms"] = "60000"
         gdoc["params"]["min_fee"] = "5000"
         open(f("genesis-params.json"), "w").write(_json.dumps(gdoc))
         p = Cli(yap, f("home-params"), pw)
@@ -116,10 +118,11 @@ def main(yap, corrupt):
         open(f("genesis-params.json"), "w").write(_json.dumps(gdoc))
         p.run("dev", "init", "--genesis", f("genesis-params.json"))
         t = p.kv("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("p1.hex"))
-        check(t["expires_at_height"] == "10" and t["fee"] == "0.005000 YAP (5000 yip)", f"local defaults: {t}")
+        check(t["expires_at_ms"] == str(int(gdoc["genesis_time_ms"]) + 60_000) and
+              t["fee"] == "1.005000 YAP (1005000 yip)", f"local defaults: {t}")
         t = p.kv("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--chain-id", gdoc["chain_id"],
                  "--nonce", "0", "--expires", "5", "--out", f("p2.hex"))
-        check(t["fee"] == "0.005000 YAP (5000 yip)", "min_fee of the local chain even with explicit values")
+        check(t["fee"] == "1.005000 YAP (1005000 yip)", "min_fee (+ creation fee) of the local chain even with explicit values")
         p.run("dev", "produce", "--tx", f("p1.hex"), "--require-all")
 
         # Concurrent writers (audit M1.5): two imports of competing height-2 blocks at the same time

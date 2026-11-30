@@ -28,8 +28,10 @@ enum class Table : std::uint8_t {
     Results = 2,  ///< per-height execution results
     Meta = 3,     ///< store metadata: schema version, chain id, last height and root
     Blocks = 4,   ///< dev-chain blocks by height (ADR-0025); empty on non-dev nodes
+    Inclusions = 5,  ///< schema 2 (ADR-0036): tx_id || height || index -> code, every finalized inclusion
+    Executed = 6,    ///< schema 2 (ADR-0036): sender || nonce -> the unique successful execution
 };
-inline constexpr std::size_t kTableCount = 5;
+inline constexpr std::size_t kTableCount = 7;
 [[nodiscard]] std::string_view table_name(Table t) noexcept;
 
 /// Storage failure (I/O, corruption reported by the engine, ...). Never a transaction error.
@@ -40,6 +42,13 @@ public:
 
 private:
     int code_;
+};
+
+/// An existing store lacks tables of the current storage schema: it was written by an older schema. It is never
+/// extended or migrated (ADR-0036); the caller reports it like an incompatible schema.
+class IncompatibleStore : public StorageError {
+public:
+    using StorageError::StorageError;
 };
 
 /// The configured map size is exhausted (LMDB MDB_MAP_FULL). The failed batch was not applied.
@@ -89,6 +98,12 @@ public:
     [[nodiscard]] virtual std::optional<Bytes> get(Table t, ByteView key) const = 0;
     /// Visits every entry of a table in ascending key order, from one consistent snapshot.
     virtual void for_each(Table t, const std::function<void(const Bytes&, const Bytes&)>& fn) const = 0;
+    /// Visits the entries whose key starts with `prefix`, in ascending key order (the default filters for_each;
+    /// stores with ordered cursors override it with a range scan).
+    virtual void for_each_prefix(Table t, ByteView prefix,
+                                 const std::function<void(const Bytes&, const Bytes&)>& fn) const;
+    /// The greatest key of a table; nullopt if the table is empty.
+    [[nodiscard]] virtual std::optional<Bytes> last_key(Table t) const;
     /// Applies the batch atomically (all or nothing) and durably before returning.
     virtual void write(const WriteBatch& batch) = 0;
     /// A read-only view of one consistent point in time: every read through it sees the same
@@ -106,6 +121,11 @@ public:
     void for_each(Table t, const std::function<void(const Bytes&, const Bytes&)>& fn) const override {
         base_->for_each(t, fn);
     }
+    void for_each_prefix(Table t, ByteView prefix,
+                         const std::function<void(const Bytes&, const Bytes&)>& fn) const override {
+        base_->for_each_prefix(t, prefix, fn);
+    }
+    [[nodiscard]] std::optional<Bytes> last_key(Table t) const override { return base_->last_key(t); }
     void write(const WriteBatch&) override { throw StorageError("snapshot is read-only"); }
     [[nodiscard]] std::unique_ptr<KvStore> snapshot() const override { return std::make_unique<ReadOnlyView>(*base_); }
 
@@ -118,6 +138,9 @@ class MemoryStore final : public KvStore {
 public:
     [[nodiscard]] std::optional<Bytes> get(Table t, ByteView key) const override;
     void for_each(Table t, const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
+    void for_each_prefix(Table t, ByteView prefix,
+                         const std::function<void(const Bytes&, const Bytes&)>& fn) const override;
+    [[nodiscard]] std::optional<Bytes> last_key(Table t) const override;
     void write(const WriteBatch& batch) override;
     [[nodiscard]] std::unique_ptr<KvStore> snapshot() const override;
 

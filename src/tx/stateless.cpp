@@ -39,7 +39,7 @@ StatelessResult check_stateless(ByteView tx_bytes, std::string_view chain_id, co
     if (b.chain_id != chain_id) return fail(TxCode::ErrChainId);                 // S4
     if (b.memo.size() > params.max_memo_bytes) return fail(TxCode::ErrMemo);     // S5
     if (b.fee < params.min_fee) return fail(TxCode::ErrFee);                     // S6
-    if (b.expires_at_height < 1) return fail(TxCode::ErrExpired);                // S7
+    if (b.expires_at_ms < 1) return fail(TxCode::ErrExpired);                    // S7
     if (const auto* t = std::get_if<Transfer>(&b.payload)) {                     // S8
         if (t->amount < 1 || t->to == b.sender()) return fail(TxCode::ErrPayload);
     }

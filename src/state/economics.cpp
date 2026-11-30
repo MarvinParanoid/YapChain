@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 #include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
@@ -40,63 +41,67 @@ void validate_last_commit(const State& st, std::uint64_t height, std::span<const
     }
 }
 
-std::uint64_t apply_block_reward(State& st, std::span<const CommitVote> last_commit, std::vector<Event>& events) {
+std::uint64_t completed_periods(const tx::ChainParams& params, std::uint64_t genesis_time_ms, std::uint64_t time_ms) {
+    if (time_ms < genesis_time_ms) throw FailStop("block time before genesis time");
+    if (params.settlement_period_ms == 0) throw FailStop("settlement_period_ms is 0");
+    return (time_ms - genesis_time_ms) / params.settlement_period_ms;
+}
+
+bool settlement_due(const tx::ChainParams& params, const ChainState& cs, std::uint64_t genesis_time_ms,
+                    std::uint64_t time_ms) {
+    return completed_periods(params, genesis_time_ms, time_ms) > cs.closed_periods &&
+           cs.total_minted < params.max_issuance;
+}
+
+std::uint64_t settle_issuance(State& st, std::uint64_t genesis_time_ms, std::uint64_t time_ms,
+                              std::span<const std::pair<ConsensusAddress, ValidatorInfo>> validators,
+                              std::vector<Event>& events) {
     const tx::ChainParams p = st.params();
     ChainState cs = st.chain_state();
+    const std::uint64_t done = completed_periods(p, genesis_time_ms, time_ms);
+    const std::uint64_t n = must(checked_sub(done, cs.closed_periods), "completed < closed");
+    if (n == 0) throw FailStop("settlement without a completed period");
+    const std::uint64_t k = std::min(n, p.max_catchup_periods);
+    const std::uint64_t room = must(checked_sub(p.max_issuance, cs.total_minted), "total_minted > max_issuance");
+    if (room == 0) throw FailStop("settlement after the issuance cap");
+    const std::uint64_t amount = std::min(must(checked_mul(k, p.issuance_per_period), "k * R"), room);
 
-    const std::uint64_t headroom = must(checked_sub(p.max_issuance, cs.total_minted), "total_minted > max_issuance");
-    const std::uint64_t reward = std::min(p.block_reward, headroom);
-    if (reward == 0) return 0;  // §9.5: the state is not modified
+    const std::uint64_t v = must(mul_div_floor(amount, p.reward_validators_bps, tx::kBpsDenominator), "v");
+    const std::uint64_t pool = must(mul_div_floor(amount, p.reward_pool_bps, tx::kBpsDenominator), "p");
+    std::uint64_t t = must(checked_sub(must(checked_sub(amount, v), "amount - v"), pool), "amount - v - p");
 
-    const std::uint64_t v = must(mul_div_floor(reward, p.reward_validators_bps, tx::kBpsDenominator), "v");
-    const std::uint64_t pool = must(mul_div_floor(reward, p.reward_pool_bps, tx::kBpsDenominator), "p");
-    std::uint64_t t = must(checked_sub(must(checked_sub(reward, v), "reward - v"), pool), "reward - v - p");
-
-    // S: signers (flag = Commit) in ascending address order.
-    std::vector<const CommitVote*> signers;
-    for (const auto& vote : last_commit) {
-        if (vote.flag == static_cast<std::uint8_t>(BlockIdFlag::Commit)) signers.push_back(&vote);
+    if (validators.empty()) throw FailStop("settlement: empty validator set");
+    std::uint64_t w = 0;
+    for (const auto& [addr, info] : validators) w = must(checked_add(w, info.power), "W");
+    if (w == 0) throw FailStop("settlement: zero total power");
+    std::uint64_t distributed = 0;
+    for (const auto& [addr, info] : validators) {  // ascending address order (prefix scan)
+        const std::uint64_t share = must(mul_div_floor(v, info.power, w), "share");
+        must_credit(st, info.reward_account, share);
+        distributed = must(checked_add(distributed, share), "sum of shares");
+        events.push_back({"validator_reward",
+                          {{"validator", to_hex(addr)}, {"account", to_hex(info.reward_account)},
+                           {"amount", std::to_string(share)}}});
     }
-    std::sort(signers.begin(), signers.end(),
-              [](const CommitVote* a, const CommitVote* b) { return a->validator_address < b->validator_address; });
-
-    if (signers.empty()) {
-        t = must(checked_add(t, v), "t + v");
-    } else {
-        std::uint64_t w = 0;
-        std::vector<ValidatorInfo> infos;
-        infos.reserve(signers.size());
-        for (const auto* s : signers) {
-            auto info = st.validator(s->validator_address);
-            if (!info) throw FailStop("emission: signer is not a validator");
-            w = must(checked_add(w, info->power), "W");
-            infos.push_back(std::move(*info));
-        }
-        std::uint64_t distributed = 0;
-        for (std::size_t i = 0; i < signers.size(); ++i) {
-            const std::uint64_t share = must(mul_div_floor(v, infos[i].power, w), "share");
-            must_credit(st, infos[i].reward_account, share);
-            distributed = must(checked_add(distributed, share), "sum of shares");
-            events.push_back({"validator_reward",
-                              {{"validator", to_hex(signers[i]->validator_address)},
-                               {"account", to_hex(infos[i].reward_account)},
-                               {"amount", std::to_string(share)}}});
-        }
-        t = must(checked_add(t, must(checked_sub(v, distributed), "v - shares")), "t + remainder");
-    }
-
+    t = must(checked_add(t, must(checked_sub(v, distributed), "v - shares")), "t + remainder");
     must_credit(st, crypto::system_account_id(crypto::kRewardsPoolAccountName), pool);
     must_credit(st, crypto::system_account_id(crypto::kTreasuryAccountName), t);
 
-    cs = st.chain_state();  // reread: credits do not touch ChainState, but stay explicit
-    cs.total_minted = must(checked_add(cs.total_minted, reward), "total_minted");
-    cs.total_supply = must(checked_add(cs.total_supply, reward), "total_supply");
+    cs = st.chain_state();  // credits do not touch ChainState; reread to stay explicit
+    cs.total_minted = must(checked_add(cs.total_minted, amount), "total_minted");
+    cs.total_supply = must(checked_add(cs.total_supply, amount), "total_supply");
+    const std::uint64_t skipped_now = n - k;
+    cs.closed_periods = done;
+    cs.skipped_periods = must(checked_add(cs.skipped_periods, skipped_now), "skipped_periods");
     st.put_chain_state(cs);
-    events.push_back({"block_reward", {{"minted", std::to_string(reward)},
-                                       {"validators", std::to_string(v)},
-                                       {"rewards_pool", std::to_string(pool)},
-                                       {"treasury", std::to_string(t)}}});
-    return reward;
+    events.push_back({"settlement", {{"minted", std::to_string(amount)},
+                                     {"periods_paid", std::to_string(k)},
+                                     {"periods_skipped", std::to_string(skipped_now)},
+                                     {"closed_periods", std::to_string(done)},
+                                     {"validators", std::to_string(v)},
+                                     {"rewards_pool", std::to_string(pool)},
+                                     {"treasury", std::to_string(t)}}});
+    return amount;
 }
 
 std::optional<ChainState> genesis_chain_state(std::span<const std::uint64_t> balances, std::uint64_t genesis_time_ms,
@@ -108,7 +113,7 @@ std::optional<ChainState> genesis_chain_state(std::span<const std::uint64_t> bal
         sum = *s;
     }
     if (sum > max_issuance) return std::nullopt;
-    return ChainState{0, genesis_time_ms, sum, sum, 0};
+    return ChainState{0, genesis_time_ms, sum, sum, 0, 0, 0};
 }
 
 }  // namespace yap::state

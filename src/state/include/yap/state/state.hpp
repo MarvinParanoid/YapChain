@@ -5,6 +5,8 @@
 #pragma once
 
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "yap/common/fail_stop.hpp"
 #include "yap/state/kv.hpp"
@@ -32,6 +34,8 @@ public:
     [[nodiscard]] tx::ChainParams params() const override;
     [[nodiscard]] ChainState chain_state() const;
     [[nodiscard]] std::optional<ValidatorInfo> validator(const ConsensusAddress& address) const;
+    /// Every ValidatorInfo entry in ascending address order (a prefix scan of namespace 0x03).
+    [[nodiscard]] std::vector<std::pair<ConsensusAddress, ValidatorInfo>> validators() const;
 
     void put_account(const crypto::AccountId& id, const AccountState& account);
     void put_chain_state(const ChainState& cs);
@@ -52,8 +56,12 @@ private:
 
 /// docs/protocol.md §7.3. Throws FailStop on any violation.
 void check_invariants(const KvReader& kv);
-/// The O(1) part of §7.3 (invariants 2 and 3): total_supply = minted - burned, minted <= max_issuance. Run
-/// after every block in every build (audit M2.8.1 L1). Throws FailStop.
+/// The O(1) part of §7.3 (invariants 2, 3 and the counter part of 5): total_supply = minted - burned,
+/// minted <= max_issuance, skipped_periods <= closed_periods. Run after every block in every build
+/// (audit M2.8.1 L1). Throws FailStop.
 void check_supply_invariants(const ChainState& cs, const tx::ChainParams& params);
+/// §7.3 invariant 5 (schedule, EI1): total_minted == genesis_supply + min(eligible × R, C − genesis_supply), with a
+/// 128-bit product. genesis_supply is node-local knowledge of the genesis (it is not part of the state). Throws FailStop.
+void check_schedule_invariant(const ChainState& cs, const tx::ChainParams& params, std::uint64_t genesis_supply);
 
 }  // namespace yap::state

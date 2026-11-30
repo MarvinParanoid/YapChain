@@ -309,6 +309,13 @@ void Application::init_chain(const pb::RequestInitChain& req, pb::ResponseInitCh
         if (!cp.has_version() || cp.version().app() != kAppVersion) {
             throw FailStop("InitChain: consensus_params.version.app must be " + std::to_string(kAppVersion));
         }
+        // C2 (protocol.md §11.4 item 3): every admissible transaction fits into every proposal.
+        if (!cp.has_block() || !cp.has_evidence()) throw FailStop("InitChain: block or evidence params are missing");
+        if (const auto err = chain::proposal_capacity_error(cp.block().max_bytes(), cp.evidence().max_bytes(),
+                                                            g.params.max_tx_bytes);
+            !err.empty()) {
+            throw FailStop("InitChain: " + err);
+        }
     } else {
         throw FailStop("InitChain: consensus_params are missing");
     }
@@ -351,23 +358,31 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
         j["height"] = u64s(info.last_height);
         j["state_root"] = to_hex(info.last_state_root);
         j["genesis_hash"] = to_hex(engine_.meta().genesis_hash);
-        j["last_time_ms"] = u64s(cs.last_time_ms);
+        j["last_block_time_ms"] = u64s(engine_.meta().last_block_time_ms);
+        j["last_change_height"] = u64s(cs.last_change_height);
+        j["last_change_time_ms"] = u64s(cs.last_change_time_ms);
         j["total_supply"] = u64s(cs.total_supply);
         j["total_minted"] = u64s(cs.total_minted);
         j["total_burned"] = u64s(cs.total_burned);
+        j["closed_periods"] = u64s(cs.closed_periods);
+        j["skipped_periods"] = u64s(cs.skipped_periods);
+        j["genesis_time_ms"] = u64s(engine_.meta().genesis_time_ms);
     } else if (path == "/params") {
         const auto p = st.params();
         j["min_fee"] = u64s(p.min_fee);
         j["fee_burn_bps"] = p.fee_burn_bps;
-        j["block_reward"] = u64s(p.block_reward);
+        j["account_creation_fee"] = u64s(p.account_creation_fee);
+        j["issuance_per_period"] = u64s(p.issuance_per_period);
+        j["settlement_period_ms"] = u64s(p.settlement_period_ms);
+        j["max_catchup_periods"] = u64s(p.max_catchup_periods);
         j["reward_validators_bps"] = p.reward_validators_bps;
         j["reward_pool_bps"] = p.reward_pool_bps;
         j["reward_treasury_bps"] = p.reward_treasury_bps;
         j["max_issuance"] = u64s(p.max_issuance);
         j["max_tx_bytes"] = p.max_tx_bytes;
         j["max_memo_bytes"] = p.max_memo_bytes;
-        j["max_tx_ttl_blocks"] = u64s(p.max_tx_ttl_blocks);
-        j["epoch_length_blocks"] = u64s(p.epoch_length_blocks);
+        j["max_tx_ttl_ms"] = u64s(p.max_tx_ttl_ms);
+        j["epoch_length_ms"] = u64s(p.epoch_length_ms);
     } else if (path.starts_with(kAccount)) {
         const std::string text = path.substr(kAccount.size());
         const auto id = crypto::decode_address(text, chain::hrp_for_chain(info.chain_id));

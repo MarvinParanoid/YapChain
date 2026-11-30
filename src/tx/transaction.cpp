@@ -76,7 +76,7 @@ void TxBody::encode_to(ycs::Writer& w) const {
     w.fixed(sender_pubkey);
     w.u64(nonce);
     w.u64(fee);
-    w.u64(expires_at_height);
+    w.u64(expires_at_ms);
     if (memo.size() > kMemoCeiling) {
         throw std::length_error("memo exceeds the YCS ceiling");
     }
@@ -104,7 +104,7 @@ TxBody TxBody::decode_from(ycs::Reader& r) {
     b.sender_pubkey = r.fixed<32>();
     b.nonce = r.u64();
     b.fee = r.u64();
-    b.expires_at_height = r.u64();
+    b.expires_at_ms = r.u64();
     b.memo = r.bytes(kMemoCeiling);
     const std::uint8_t tag = r.enum_tag();
     if (!r.ok()) {

@@ -20,7 +20,7 @@ using crypto::AccountId;
 using crypto::PublicKey;
 using crypto::Signature;
 
-inline constexpr std::uint16_t kTxVersion = 1;
+inline constexpr std::uint16_t kTxVersion = 2;  ///< protocol v2 (protocol.md §6.1); v1 is refused (S3)
 inline constexpr std::uint16_t kAttestationVersion = 1;
 /// Decoder ceiling for TxBody.memo (§3.3); the effective limit is ChainParams.max_memo_bytes.
 inline constexpr std::uint32_t kMemoCeiling = 1024;
@@ -89,7 +89,7 @@ struct TxBody {
     PublicKey sender_pubkey{};
     std::uint64_t nonce = 0;
     std::uint64_t fee = 0;
-    std::uint64_t expires_at_height = 0;
+    std::uint64_t expires_at_ms = 0;  ///< end of the admission window in consensus time (§6.4)
     Bytes memo;
     TxPayload payload = Transfer{};
 
@@ -110,7 +110,7 @@ struct SignedTx {
     static SignedTx decode_from(ycs::Reader& r);
 };
 
-/// Signs "YAPCHAIN/TX/V1\0" || YCS(body). The body's sender_pubkey must match the key.
+/// Signs "YAPCHAIN/TX/V2\0" || YCS(body). The body's sender_pubkey must match the key.
 [[nodiscard]] SignedTx sign_tx(TxBody body, const crypto::SecretKey& sender_key);
 
 /// tx_id = H_tag("YAP/txid/v1", tx_bytes).

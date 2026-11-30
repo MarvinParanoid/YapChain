@@ -34,7 +34,7 @@ tx::TxBody body_from(const json& j, const crypto::PublicKey& sender) {
     b.sender_pubkey = sender;
     b.nonce = ju64(j.at("nonce"));
     b.fee = ju64(j.at("fee"));
-    b.expires_at_height = ju64(j.at("expires_at_height"));
+    b.expires_at_ms = ju64(j.at("expires_at_ms"));
     b.memo = jhex(j.at("memo"));
     const auto& p = j.at("payload");
     const auto type = p.at("type").get<std::string>();
