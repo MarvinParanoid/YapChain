@@ -123,6 +123,9 @@ if(YAP_BUILD_TESTS)
     add_test(NAME node:abci_probe
       COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/node/test_abci_probe.py
               $<TARGET_FILE:yap_abci_probe> $<TARGET_FILE:yapd>)
+    # Storage capacity configuration of the real yapd (ADR-0032).
+    add_test(NAME node:yapd_storage
+      COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/node/test_yapd_storage.py $<TARGET_FILE:yapd>)
     # The production yapd has no crash hooks; only yapd-test-hooks does (M2.4f).
     add_test(NAME node:no_test_hooks_in_yapd
       COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/node/test_yapd_hooks.py

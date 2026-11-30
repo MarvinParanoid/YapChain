@@ -33,6 +33,10 @@ struct ApplicationOptions {
     /// Test builds only (yapd-test-hooks): called after a height is durable and before its `Commit:` log
     /// line and the response, to crash in exactly that window (audit M2.8.1 L3). Never set in production.
     std::function<void(std::uint64_t height)> after_durable_commit;
+    /// Diagnostics (non-consensus, production): called after a height is durable and logged, before the
+    /// Commit response. Must not throw (yapd's storage monitor, ADR-0032 §7); an exception here would be
+    /// treated as fatal.
+    std::function<void(std::uint64_t height)> on_committed;
 };
 
 class Application final : public Handler {

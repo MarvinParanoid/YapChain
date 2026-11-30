@@ -7,6 +7,12 @@
 // Exit codes: 0 — stopped by SIGINT/SIGTERM; 1 — command line; 2 — fail-stop while running (the state
 // at the last durable Commit is intact); 3 — cannot start (storage, lock, socket, corrupt store).
 //
+// Storage capacity (ADR-0032): --map-size-mib, else YAPD_MAP_SIZE_MIB, else 16384 (16 GiB of address space,
+// not disk; 16 MiB .. 1 TiB). A database that recorded a larger map keeps it. Thresholds --storage-warn-percent /
+// --storage-critical-percent (or YAPD_STORAGE_WARN_PERCENT / YAPD_STORAGE_CRITICAL_PERCENT; default 80 / 90) only
+// report: yapd logs the storage state at start-up and on every change and replaces <home>/storage-status.json at
+// most once a minute after a durable commit.
+//
 // Test hooks exist only in the separate test executable yapd-test-hooks (compiled with
 // YAPD_TEST_HOOKS, built with the tests, never installed). The yapd binary installs no hook (the
 // application's after_durable_commit callback stays empty) and ignores the variable below.
@@ -19,6 +25,8 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <csignal>
 #include <ctime>
 #include <filesystem>
@@ -33,6 +41,7 @@
 #include "yap/chain/store_layout.hpp"
 #include "yap/common/hex.hpp"
 #include "yap/storage/lmdb_store.hpp"
+#include "yap/storage/storage_monitor.hpp"
 
 namespace {
 
@@ -99,6 +108,13 @@ std::optional<std::pair<std::string, std::int64_t>> crash_point_from_env() {
 }
 #endif  // YAPD_TEST_HOOKS
 
+/// Command-line value, else the environment variable, else the default (ADR-0032 §2).
+std::string setting(const std::string& flag_value, const char* env, const std::string& fallback) {
+    if (!flag_value.empty()) return flag_value;
+    if (const char* v = std::getenv(env); v != nullptr && *v != '\0') return v;
+    return fallback;
+}
+
 std::filesystem::path default_home() {
     if (const char* h = std::getenv("YAPD_HOME"); h != nullptr && *h != '\0') return h;
     if (const char* h = std::getenv("HOME"); h != nullptr && *h != '\0') return std::filesystem::path(h) / ".yapd";
@@ -111,7 +127,7 @@ int main(int argc, char** argv) {
     CLI::App app{"yapd — YapChain ABCI++ application for CometBFT v0.40.0"};
     std::string home, socket;
     std::size_t max_connections = 8;
-    std::size_t map_size_mib = 1024;
+    std::string map_size_text, warn_text, critical_text;
     bool version = false;
     bool trace = false;
     app.add_option("--home", home, "Node directory: <home>/data is the database (default: $YAPD_HOME or ~/.yapd)");
@@ -119,9 +135,13 @@ int main(int argc, char** argv) {
     app.add_option("--max-connections", max_connections, "Maximum concurrent ABCI connections (CometBFT uses 4)")
         ->check(CLI::Range(4, 64))
         ->capture_default_str();
-    app.add_option("--map-size-mib", map_size_mib, "Maximum database size in MiB")
-        ->check(CLI::Range(16, 1 << 22))
-        ->capture_default_str();
+    app.add_option("--map-size-mib", map_size_text,
+                   "LMDB map size in MiB: address space, not disk (16..1048576; default $YAPD_MAP_SIZE_MIB or 16384). "
+                   "A database that recorded a larger map keeps it");
+    app.add_option("--storage-warn-percent", warn_text,
+                   "Storage warning level, % of map or file system used (default $YAPD_STORAGE_WARN_PERCENT or 80)");
+    app.add_option("--storage-critical-percent", critical_text,
+                   "Storage critical level, % (default $YAPD_STORAGE_CRITICAL_PERCENT or 90)");
     app.add_flag("--trace-abci", trace, "Log every ABCI request (method, height, sizes)");
     app.add_flag("--version", version, "Print the version and exit");
     try {
@@ -137,6 +157,21 @@ int main(int argc, char** argv) {
 #endif
                   << "\n";
         return 0;
+    }
+
+    std::uint64_t map_size = 0;
+    yap::storage::Thresholds thresholds;
+    try {
+        map_size = yap::storage::parse_map_size_mib(
+            setting(map_size_text, "YAPD_MAP_SIZE_MIB", std::to_string(yap::storage::kDefaultMapSizeMib)));
+        thresholds.warn_percent =
+            yap::storage::parse_percent(setting(warn_text, "YAPD_STORAGE_WARN_PERCENT", "80"), "storage warning percent");
+        thresholds.critical_percent = yap::storage::parse_percent(
+            setting(critical_text, "YAPD_STORAGE_CRITICAL_PERCENT", "90"), "storage critical percent");
+        yap::storage::check_thresholds(thresholds);
+    } catch (const std::invalid_argument& e) {
+        std::cerr << "yapd: " << e.what() << "\n";
+        return kExitUsage;
     }
 
     const std::filesystem::path home_dir = home.empty() ? default_home() : std::filesystem::path(home);
@@ -166,17 +201,31 @@ int main(int argc, char** argv) {
     std::unique_ptr<CrashHook> hook;
 #endif
     std::unique_ptr<yap::abci::Server> server;
+    std::unique_ptr<yap::storage::StorageMonitor> monitor;
     std::atomic<bool> fatal{false};
     try {
         std::filesystem::create_directories(home_dir);
         yap::storage::LmdbStore::Options o{home_dir / "data"};
-        o.map_size = map_size_mib << 20;
+        o.map_size = map_size;
         store = std::make_unique<yap::storage::LmdbStore>(o);  // takes the exclusive writer lock
+        if (store->kept_larger_recorded_size()) {
+            log_line("map size: configured " + std::to_string(map_size >> 20) + " MiB is smaller than the " +
+                     std::to_string(store->recorded_map_size() >> 20) + " MiB the database recorded; keeping " +
+                     std::to_string(store->map_size() >> 20) + " MiB (a map is never shrunk, ADR-0032)");
+        } else if (store->map_size() > store->recorded_map_size() && store->recorded_map_size() > (std::size_t{1} << 20)) {
+            // (A new database records LMDB's 1 MiB default before its first commit: not worth a line.)
+            log_line("map size: raised from " + std::to_string(store->recorded_map_size() >> 20) + " MiB to " +
+                     std::to_string(store->map_size() >> 20) + " MiB (recorded at the next commit)");
+        }
+        monitor = std::make_unique<yap::storage::StorageMonitor>(
+            *store, yap::storage::StorageMonitor::Options{home_dir / "storage-status.json", thresholds,
+                                                          std::chrono::milliseconds(60'000), log_line});
         engine = std::make_unique<yap::chain::Engine>(*store);  // start-up consistency checks
         yap::abci::ApplicationOptions ao;
         ao.software_version = YAP_VERSION;
         ao.log = log_line;
         ao.trace = trace;
+        ao.on_committed = [m = monitor.get()](std::uint64_t h) { m->on_commit(h); };
 #ifdef YAPD_TEST_HOOKS
         if (crash && crash->first == "after_durable_commit") {
             // Between the durable write of the height and its `Commit:` log line (audit L3).
@@ -214,6 +263,7 @@ int main(int argc, char** argv) {
         } else {
             log_line("empty database: waiting for InitChain");
         }
+        monitor->on_commit(engine->initialized() ? engine->info().last_height : 0, true);  // start-up storage state
         server = std::make_unique<yap::abci::Server>(so, *handler);
         server->start();
     } catch (const std::exception& e) {
@@ -242,6 +292,7 @@ int main(int argc, char** argv) {
     }
     server.reset();
     application.reset();
+    monitor.reset();
     engine.reset();
     store.reset();  // releases the lock
     return rc;

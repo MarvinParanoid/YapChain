@@ -7,14 +7,18 @@
 #include <csignal>
 #include <fstream>
 
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <memory>
 #include <thread>
 #include <unistd.h>
 
+#include <nlohmann/json.hpp>
+
 #include "temp_dir.hpp"
 #include "yap/storage/lmdb_store.hpp"
+#include "yap/storage/storage_monitor.hpp"
 
 using namespace yap;
 using namespace yap::storage;
@@ -504,4 +508,86 @@ TEST_CASE("a reader that maps less than a writer later allocated gets a clear er
     LmdbStore again(reader(dir.path()));
     CHECK(again.map_size() == 64 * kMiB);
     CHECK(again.get(Table::State, Bytes{1}) == Bytes(10, 1));
+}
+
+TEST_CASE("storage monitor: level changes are logged once, the status file is replaced, never throws",
+          "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    LmdbStore s(writer(dir.path() / "data", 1 * kMiB));  // 256 pages of 4 KiB
+    std::vector<std::string> lines;
+    // The level also covers the real file system under the test directory: put the thresholds above its current
+    // use so that only the map moves the level here (the file system part is covered by the pure assess() tests).
+    const auto fs_pct = static_cast<unsigned>(assess(s.stats(), {80, 90}).fs_utilization.value_or(0.0) * 100.0);
+    const unsigned warn = std::max(40U, fs_pct + 3);
+    const unsigned crit = warn + 15;
+    if (crit > 98) SKIP("file system under the test directory is " << fs_pct << " % full");
+    StorageMonitor::Options mo;
+    mo.status_file = dir.path() / "storage-status.json";
+    mo.thresholds = {warn, crit};
+    mo.min_interval = std::chrono::hours(1);
+    mo.log = [&](const std::string& l) { lines.push_back(l); };
+    StorageMonitor m(s, mo);
+    m.on_commit(0, true);
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].rfind("storage ok", 0) == 0);
+    CHECK(m.level() == StorageLevel::Ok);
+    auto read_status = [&] {
+        std::ifstream f(mo.status_file);
+        return nlohmann::json::parse(f);
+    };
+    auto j = read_status();
+    CHECK(j["format"] == "yap-storage-status/1");
+    CHECK(j["level"] == "ok");
+    CHECK(j["capacity_bytes"] == 1 * kMiB);
+    CHECK(j["height"] == 0);
+    CHECK(j["tables"]["state"]["entries"] == 0);
+
+    // Fill the map up to the warning level, one value at a time. A throttled call does nothing; a forced one checks.
+    std::uint32_t filled = 0;
+    while (assess(s.stats(), mo.thresholds).map_utilization * 100.0 < warn) {
+        REQUIRE(filled < 250);
+        WriteBatch b;
+        b.put(Table::State, {7, static_cast<Byte>(filled)}, Bytes(3000, 1));
+        s.write(b);
+        ++filled;
+    }
+    REQUIRE(assess(s.stats(), mo.thresholds).map_utilization * 100.0 < crit);
+    m.on_commit(1);
+    CHECK(m.checks() == 1);
+    m.on_commit(1, true);
+    CHECK(m.checks() == 2);
+    CHECK(m.level() == StorageLevel::Warning);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[1].find("storage level ok -> warning") != std::string::npos);
+    CHECK(lines[1].find("remedy") != std::string::npos);
+    j = read_status();
+    CHECK(j["level"] == "warning");
+    CHECK(j["map_level"] == "warning");
+    CHECK(j["height"] == 1);
+    CHECK(j["tables"]["state"]["entries"] == filled);
+
+    // Same level again: no new line.
+    m.on_commit(2, true);
+    CHECK(lines.size() == 2);
+
+    // Freed pages count as capacity: deleting most data returns to ok once LMDB can reuse them.
+    WriteBatch del;
+    for (std::uint32_t i = 0; i + 5 < filled; ++i) del.erase(Table::State, {7, static_cast<Byte>(i)});
+    s.write(del);
+    put_one(s, 3);
+    m.on_commit(3, true);
+    CHECK(m.level() == StorageLevel::Ok);
+    CHECK(lines.back().find("storage level warning -> ok") != std::string::npos);
+
+    // An unwritable status file is reported once and never throws.
+    mo.status_file = dir.path() / "missing-dir" / "status.json";
+    std::vector<std::string> l2;
+    mo.log = [&](const std::string& l) { l2.push_back(l); };
+    StorageMonitor bad(s, mo);
+    CHECK_NOTHROW(bad.on_commit(4, true));
+    CHECK_NOTHROW(bad.on_commit(5, true));
+    std::size_t errors = 0;
+    for (const auto& l : l2) if (l.find("status file not written") != std::string::npos) ++errors;
+    CHECK(errors == 1);
+    CHECK_THROWS_AS(StorageMonitor(s, StorageMonitor::Options{{}, {90, 80}, {}, {}}), std::invalid_argument);
 }

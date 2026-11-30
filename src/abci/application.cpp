@@ -2,6 +2,7 @@
 #include "yap/abci/application.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <utility>
@@ -13,6 +14,7 @@
 #include "yap/crypto/hash.hpp"
 #include "yap/dev/dev_chain.hpp"
 #include "yap/state/state.hpp"
+#include "yap/storage/store.hpp"
 
 namespace yap::abci {
 
@@ -138,6 +140,21 @@ void Application::handle(const pb::Request& request, pb::Response& response) {
     try {
         dispatch(request, response);
         if (opts_.trace) trace_result(request, response);
+    } catch (const storage::StorageFull& e) {
+        // Nothing of the failed write was applied; the database is intact at the last Commit (ADR-0028).
+        failure_ = std::string(e.what()) + " — the LMDB map is full; the database is intact at the last Commit. "
+                   "Remedy: stop the node, raise the map (yap storage expand, or YAPD_MAP_SIZE_MIB / --map-size-mib) "
+                   "and restart; nothing is deleted (ADR-0032)";
+        log("FATAL: " + *failure_);
+        throw;
+    } catch (const storage::StorageError& e) {
+        failure_ = e.what();
+        if (e.code() == ENOSPC || e.code() == EFBIG || e.code() == EDQUOT) {
+            *failure_ += " — the disk (or a file size limit) is full; the database is intact at the last Commit. "
+                         "Remedy: free or add space and restart; nothing is deleted (ADR-0032)";
+        }
+        log("FATAL: " + *failure_);
+        throw;
     } catch (const std::exception& e) {
         failure_ = e.what();
         log("FATAL: " + *failure_);
@@ -421,6 +438,7 @@ void Application::commit(pb::ResponseCommit& r) {
     if (opts_.after_durable_commit) opts_.after_durable_commit(engine_.info().last_height);
     r.set_retain_height(0);              // never prune
     log("Commit: height " + std::to_string(engine_.info().last_height) + ", app_hash " + to_hex(root));
+    if (opts_.on_committed) opts_.on_committed(engine_.info().last_height);
 }
 
 }  // namespace yap::abci
