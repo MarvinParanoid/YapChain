@@ -14,12 +14,19 @@ mapfull — every yapd runs with the minimum map (YAPD_MAP_SIZE_MIB=16). Transfe
   (the recorded 64 MiB is kept), and the chain continues. An offline copy of a database keeps its recorded
   capacity and verifies.
 diskfull — one validator's yapd runs with a file-size limit (RLIMIT_FSIZE, SIGXFSZ ignored): its data file
-  cannot grow, the write fails with EFBIG and yapd fail-stops (exit 2) with the disk remedy. The other three keep
+  cannot grow, the short write fails (LMDB reports EIO) and yapd fail-stops (exit 2) with the disk remedy. The other three keep
   the chain going. Restarted without the limit ("space restored"), it catches up from its last durable height.
 
 Both: every block is checked by the independent model (livenet.Model: every transaction ours, included at most
 once, exact nonces; reference roots from tools/refgen), identical blocks/results/roots on all nodes, accepted
 transactions executed exactly once, verify-state of every database at the end.
+
+CometBFT keeps its mempool in memory only: a transaction accepted by a node that is stopped before the
+transaction reached a block or another mempool is gone. The load acts as a correct client: after the whole network
+restarted it resends the unchanged bytes of every accepted, unexecuted transaction in nonce order (exactly once
+holds by the nonce). An accepted transaction may stay unexecuted only if (a) a node it was sent to lost its mempool
+after accepting it and (b) another included transaction executed the same sender and nonce (the client resynced
+its nonce: superseded, not lost). Any other accepted, unexpired, unexecuted transaction fails the test.
 
 Environment: YAP_LIVE_DIR, YAP_LIVE_PARENT, YAP_LIVE_KEEP=1 (as the other live tests).
 """
@@ -84,8 +91,11 @@ class Load:
         self.net, self.model, self.senders = net, model, senders
         self.counter = 0
         self.accepted = {}  # hash -> expires_at_height
+        self.meta = {}  # hash -> (sender address, nonce, tx hex, node index, accepted at monotonic time)
+        self.losses = []  # (node index, monotonic time): that node's mempool was lost (CometBFT stopped)
         self.rejected = 0
         self.unreachable = 0
+        self.resent = {}  # CheckTx answer -> count, for resends after a restart
 
     def build(self, s, nonce, expires):
         self.counter += 1
@@ -119,6 +129,7 @@ class Load:
                 return True
             if code == 0:
                 self.accepted[th] = h + 200
+                self.meta[th] = (s.addr, s.next, tx_hex, node.i, time.monotonic())
                 s.next += 1
             else:
                 self.rejected += 1
@@ -127,6 +138,24 @@ class Load:
                 except (OSError, ln.LocalnetError, Fail):
                     pass
         return True
+
+    def mempool_lost(self, node):
+        """Called when node's CometBFT stops: what only its mempool held is gone."""
+        self.losses.append((node.i, time.monotonic()))
+
+    def lost_eligible(self, th):
+        _, _, _, via, t = self.meta[th]
+        return any(i == via and lt >= t for i, lt in self.losses)
+
+    def resend_unexecuted(self, node):
+        """After a whole-network restart: resend each accepted, unexecuted transaction unchanged, in nonce order."""
+        h = node.height()
+        self.model.extend(h, node)
+        todo = sorted((m[0], m[1], th) for th, m in self.meta.items() if th not in self.model.included)
+        for _, _, th in todo:
+            code = broadcast_result(node, self.meta[th][2])
+            self.resent[code] = self.resent.get(code, 0) + 1
+        return len(todo)
 
     def run_until(self, done, timeout, per_block=PER_BLOCK):
         deadline = time.monotonic() + timeout
@@ -191,11 +220,16 @@ def finish(net, model, load, senders):
     wait_until(net.mempools_empty, 120, "empty mempools")
     hi = net.wait_height(net.min_height() + 2)
     model.extend(hi, net.nodes[0])
-    missing = [h for h, exp in load.accepted.items() if h not in model.included and exp >= hi]
+    executed_nonces = {(load.meta[th][0], load.meta[th][1]) for th in model.included if th in load.meta}
+    unexecuted = [h for h, exp in load.accepted.items() if h not in model.included and exp >= hi]
+    superseded = [h for h in unexecuted if load.lost_eligible(h) and load.meta[h][:2] in executed_nonces]
+    missing = [h for h in unexecuted if h not in superseded]
     check(not missing, f"{len(missing)} accepted, unexpired transactions never executed, e.g. {missing[:3]}")
     expired = [h for h, exp in load.accepted.items() if h not in model.included and exp < hi]
     note(f"{len(load.accepted)} accepted; {len(model.included)} included once each (model: no duplicates, exact "
-         f"nonces); {len(expired)} expired unexecuted; {load.rejected} rejected by CheckTx")
+         f"nonces); {len(superseded)} lost with a stopped mempool and superseded by another transaction with the "
+         f"same sender and nonce; {len(expired)} expired unexecuted; {load.rejected} rejected by CheckTx; "
+         f"resent after restart: {load.resent or 'none'}")
     step("F2", f"blocks, results and roots identical on every node at 1..{hi}; state against the model")
     check_same_chain(net, net.nodes, hi)
     for n in net.nodes:
@@ -222,6 +256,7 @@ def scenario_mapfull(net, model, senders):
     tips = {}
     for n in net.nodes:
         codes = stop_node(n)
+        load.mempool_lost(n)
         log = n.log()
         tip_h, tip_root = n.durable().tip
         tips[n.i] = tip_h
@@ -252,11 +287,16 @@ def scenario_mapfull(net, model, senders):
     top = max(tips.values())
     net.wait_height(top + 5, timeout=180)
     note(f"chain resumed past the failed height {top + 1} on every node")
+    k = load.resend_unexecuted(net.nodes[0])
+    wait_until(net.mempools_empty, 120, "the resent transactions to leave every mempool")
+    note(f"every mempool was lost with the stop: {k} accepted, unexecuted transactions resent unchanged "
+         f"({load.resent or 'none'})")
     load.run_until(lambda: net.min_height() >= top + 12, timeout=300, per_block=20)
 
     step(4, "an offline copy of a database keeps its recorded capacity and verifies")
     n0 = net.nodes[0]
     codes = n0.stop()
+    load.mempool_lost(n0)
     check(codes.get("yapd") == 0, f"{n0}: stop {codes}")
     copy = os.path.join(net.d, "copy-of-0", "data")
     os.makedirs(copy)
@@ -298,6 +338,7 @@ def scenario_diskfull(net, model, senders):
     check(("Input/output error" in log or "File too large" in log) and "process file size limit" in log
           and "Remedy: free or add space" in log, f"{victim}: no disk-full fail-stop with the remedy")
     stop_node(victim)
+    load.mempool_lost(victim)
     tip_h, tip_root = victim.durable().tip
     check(f"Commit: height {tip_h + 1}," not in log, f"{victim}: Commit logged for the failed height {tip_h + 1}")
     vs = verify_state(net, victim.meta["yapd_home"])
