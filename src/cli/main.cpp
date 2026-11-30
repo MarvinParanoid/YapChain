@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
     register_genesis(app, ctx);
     register_dev(app, ctx);
     register_query(app, ctx);
+    register_storage(app, ctx);
 #ifdef YAP_WITH_NETWORK
     register_network(app, ctx);
 #endif

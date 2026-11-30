@@ -71,6 +71,7 @@ if(YAP_BUILD_TESTS)
   target_link_libraries(yap_test_corrupt PRIVATE yap_test_support)
   yap_target_warnings(yap_test_corrupt)
   add_test(NAME cli:dev COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_dev_cli.py $<TARGET_FILE:yap> $<TARGET_FILE:yap_test_corrupt>)
+  add_test(NAME cli:storage COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_storage_cli.py $<TARGET_FILE:yap>)
   # GitHub workflow syntax, pinning, permissions, timeouts and the build matrix (tools/ci).
   add_test(NAME ci:workflows COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/ci/check_workflows.py ${PROJECT_SOURCE_DIR})
   set_tests_properties(ci:workflows PROPERTIES SKIP_RETURN_CODE 77)
