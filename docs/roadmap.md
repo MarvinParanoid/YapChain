@@ -302,7 +302,7 @@ replay в пустую БД; перезапуски на случайных вы
 | Этап | Содержание | Статус |
 |---|---|---|
 | M2.8.2 | Исследование ресурсов и хранилища, только измерения — план [plans/m2.8.2-resource-research.md](plans/m2.8.2-resource-research.md), отчёт [research/m2.8.2-resource-report.md](research/m2.8.2-resource-report.md), инструменты `bench/` | **принято** 2026-11-30 (CI `ci` 15/15 на `fc92b86`); рекомендации реализуются в M2.8.3/M2.8.4 по отдельному одобрению |
-| M2.8.3 | Хранилище и устойчивая эксплуатация — план [plans/m2.8.3-storage-operations.md](plans/m2.8.3-storage-operations.md), [ADR-0032](adr/0032-lmdb-capacity.md), отчёт [research/m2.8.3-storage-report.md](research/m2.8.3-storage-report.md) | **реализовано локально**, ожидает приёмки владельцем (не запушено; CI не запускался); H2 — эксплуатационная часть решена, не закрыт |
+| M2.8.3 | Хранилище и устойчивая эксплуатация — план [plans/m2.8.3-storage-operations.md](plans/m2.8.3-storage-operations.md), [ADR-0032](adr/0032-lmdb-capacity.md), отчёт [research/m2.8.3-storage-report.md](research/m2.8.3-storage-report.md) | **принято** 2026-11-30 (CI `ci` 15/15 на `0685ba1`, `containers` x86_64/aarch64, `extended` 9/9 — отчёт §9); H2 — смягчено (эксплуатационная часть), не закрыт |
 | M2.8.4 | Экономика и восстановление (пустые блоки, эмиссия, награды, H3/M9) | не начато |
-| M2.8.5 | Итоговая приёмка ядра, повторный аудит, контракт интеграции | не начато |
+| M2.8.5 | Итоговая приёмка ядра, повторный аудит, контракт интеграции; требования к SDK и YapWallet по отправке и восстановлению транзакций — [plans/m2.8.5-sdk-requirements.md](plans/m2.8.5-sdk-requirements.md) | не начато |
 | M2.9 / M2.10 / M2.11 | YapScan / YapWallet / YapLab и YapFaucet | не начато; стек и репозитории — на подтверждение |
