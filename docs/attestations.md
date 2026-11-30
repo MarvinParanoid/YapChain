@@ -100,7 +100,15 @@ struct SubjectUsage    { epoch: u64, count: u16 }
 struct NullifierRecord { height: u64 }
 ```
 
-`epoch(H) = floor((H − 1) / epoch_length_blocks)`. Счётчики сбрасываются лениво: если сохранённая эпоха меньше
+**Протокол v2 (ADR-0034):** эпоха определяется консенсусным временем блока `T` (protocol.md §9.1), а не высотой:
+`epoch(T) = floor((T − genesis_time_ms) / epoch_length_ms)`, `epoch_length_ms = 86 400 000` (24 часа) в testnet.
+`T ≥ genesis_time_ms` (protocol.md §9.2), поэтому вычитание корректно; `epoch(T)` не убывает от блока к блоку, поэтому
+сохранённый счётчик никогда не относится к будущей эпохе. Неиспользованные бюджеты и лимиты прошедших эпох (в том
+числе эпох, прошедших во время простоя или остановки сети) **не переносятся** и не доначисляются. Первый блок после
+остановки несёт время до остановки (BFT-время), и его claim'ы учитываются в эпохе этого времени; счётчики назад не
+сдвигаются. Правило v1 по высоте (`floor((H − 1) / epoch_length_blocks)`) заморожено в protocol-v1.md и в v2 не
+действует: число блоков можно накрутить транзакциями, и каждая «эпоха по высоте» обнуляла бы бюджеты эмитентов.
+Счётчики сбрасываются лениво: если сохранённая эпоха меньше
 текущей, счётчик эпохи считается равным 0.
 
 Реестр и каталог задаются в genesis; изменение — операциями governance multisig 3-of-5 после M1 (protocol.md §6.6, ADR-0013).
@@ -112,7 +120,7 @@ struct NullifierRecord { height: u64 }
 2. `attestation.subject == sender` — награду может забрать только сам владелец адреса.
 3. `issued_at_s < expires_at_s` и `expires_at_s − issued_at_s ≤ max_attestation_validity_s`.
 
-### 4.2 Stateful (protocol.md §6.3, T7), `t = floor(time_ms / 1000)` текущего блока, `e = epoch(H)`
+### 4.2 Stateful (protocol.md §6.3, T7), `t = floor(time_ms / 1000)` текущего блока, `e = epoch(time_ms)`
 
 Выполняется после общих проверок T1–T4 (срок tx, nonce), строго в порядке номеров; результат — код первой
 нарушенной проверки. Все сравнения записаны так, чтобы не было переполнения.
@@ -135,11 +143,16 @@ struct NullifierRecord { height: u64 }
 rewards_pool.balance −= reward
 sender.balance       += reward
 sender.balance       −= fee       // распределение fee — protocol.md §9.3
-nullifier            → NullifierRecord{height = H}
+nullifier            → NullifierRecord{height = H}   // высота — порядковый номер события, не время
 ClaimCounter, SubjectUsage, IssuerUsage обновляются для эпохи e
 sender.nonce         += 1
 ```
 Событие `achievement_claimed {issuer_id, achievement_id, subject, reward}`.
+
+**Создание аккаунта (v2).** Если аккаунта отправителя до транзакции нет, claim создаёт его, и действует T8
+(protocol.md §6.3): `fee ≥ min_fee + account_creation_fee`, иначе `ERR_CREATION_FEE`. Исключения для claim'ов нет.
+Поэтому достижение, рассчитанное на новых пользователей, должно иметь `reward > min_fee + account_creation_fee`
+(комиссия платится из награды, A10). Учёт комиссии — protocol.md §6.5.
 
 ## 5. Защита от повторных начислений
 

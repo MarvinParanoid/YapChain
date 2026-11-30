@@ -1,25 +1,31 @@
-# Спецификация протокола YapChain v1
+# Спецификация протокола YapChain v2
 
 Статусы: **DECIDED** — утверждено, **PROPOSED** — предлагается, **OPEN** — требует решения.
-Если раздел не помечен отдельно, его статус — **PROPOSED**.
+Если раздел не помечен отдельно, его статус — **DECIDED** (решения владельца M2.8.4a/b, 2026-11-30).
 
 Документ нормативный: реализация на любом языке, которая следует ему, должна получать те же байты,
 хеши, коды результатов и state root. Слова «ДОЛЖЕН», «НЕ ДОЛЖЕН», «МОЖЕТ» используются в смысле RFC 2119.
 
+**Протокол v2 — новая сеть.** Он действует только в сети `yapchain-testnet-2` (app version 2). Протокол v1
+(сеть `yapchain-testnet-1`, app version 1) заморожен в [protocol-v1.md](protocol-v1.md). Ни одна реализация не
+исполняет оба набора правил. Несовместимости перечислены в §16. Обоснования: [ADR-0033](adr/0033-hybrid-block-production-and-height-semantics.md)
+(производство блоков, семантика высоты), [ADR-0034](adr/0034-consensus-time-rules.md) (правила по консенсусному
+времени), [ADR-0035](adr/0035-economics-v2.md) (экономика v2), [ADR-0036](adr/0036-protocol-v2-network-and-storage-schema-2.md)
+(новая сеть, схема хранилища 2, история транзакций). Дизайн: [plans/m2.8.4a-protocol-design.md](plans/m2.8.4a-protocol-design.md),
+[plans/m2.8.4b-economic-design.md](plans/m2.8.4b-economic-design.md).
+
 История ревизий:
-- r1 (M0) — первая редакция.
-- r2 (M0 finalization) — точный алгоритм проверки Ed25519 ([ADR-0014](adr/0014-ed25519-verification-rules.md)),
-  классы арифметических ошибок и атомарность tx ([ADR-0017](adr/0017-checked-arithmetic-and-atomicity.md)),
-  семантика `last_commit` ([ADR-0015](adr/0015-validator-rewards-last-commit.md)), genesis через `app_state`
-  ([ADR-0016](adr/0016-genesis-single-source.md)), нормативный порядок проверок
-  ([ADR-0019](adr/0019-normative-check-order.md)), уточнения `ProcessProposal`/`FinalizeBlock`.
-- r3 — строгая проверка публичных ключей валидаторов (§5.7, §11.2 п. 4,
-  [ADR-0020](adr/0020-validator-public-key-validation.md)). Правила проверки подписей (§5.2) не изменены.
-- r4 — зачисление 0 yip не меняет state (§9.3); схема genesis JSON и выбор HRP (§11.3); недопустимый `flag` в
-  `last_commit` — fail-stop (§9.1) ([ADR-0021](adr/0021-zero-credit-and-genesis-json.md)).
-- r5 (аудит M1.5) — без изменений консенсусных форматов: закрыты OPEN-пункты §9.4 и §11.4 по CometBFT v0.40.0
-  ([ADR-0026](adr/0026-cometbft-version.md)); уточнён бюджет `PrepareProposal` (§10); для dev-блоков — верхняя
-  граница времени и лимиты размера при импорте (§14).
+- r1–r5 — протокол v1, см. [protocol-v1.md](protocol-v1.md).
+- **v2 (M2.8.4c)** — новая сеть `yapchain-testnet-2`:
+  - производство блоков гибридное; пустой блок без наступившей границы времени не меняет state (§9.2);
+  - `ChainState` v2 (§7.2);
+  - срок действия tx — окно допуска по консенсусному времени `expires_at_ms` (§6);
+  - `TxBody` версии 2 и префикс подписи `YAPCHAIN/TX/V2\0` (§4.4);
+  - надбавка за создание аккаунта (§6.5);
+  - эмиссия по периодам консенсусного времени с ограниченным доначислением (§9.5);
+  - награды валидаторов пропорционально power всего набора (§9.5);
+  - эпохи аттестаций по времени (attestations.md);
+  - параметры v2 (§12), новый код `ERR_CREATION_FEE` (§13), genesis v2 (§11).
 
 ## 1. Обозначения и арифметика
 
@@ -40,7 +46,7 @@
 | Где произошла ошибка | Реакция |
 |---|---|
 | Внутри исполнения транзакции (валидация или эффекты) | tx получает `ERR_OVERFLOW`, все её изменения отбрасываются (§7.5) |
-| Вне транзакций: эмиссия, обновление `ChainState`, genesis при `InitChain` | **fail-stop**: нода останавливается, блок не коммитится |
+| Вне транзакций: эмиссия (§9.5), обновление `ChainState`, genesis при `InitChain` | **fail-stop**: нода останавливается, блок не коммитится |
 | Валидация genesis-файла до запуска | genesis невалиден, нода не стартует |
 
 При соблюдении инвариантов §7.3 ошибки второго класса невозможны; их появление означает баг или порчу state,
@@ -50,7 +56,8 @@
 
 | Поле | Значение |
 |---|---|
-| `chain_id` testnet | `yapchain-testnet-1` |
+| `chain_id` testnet (протокол v2) | `yapchain-testnet-2` |
+| `chain_id` testnet (протокол v1, заморожен) | `yapchain-testnet-1` |
 | `chain_id` mainnet | зарезервирован, OPEN |
 | Формат | ASCII, символы `[a-z0-9-]`, длина 1..32, не начинается и не заканчивается на `-` |
 | HRP адресов testnet | `tyap` |
@@ -58,7 +65,7 @@
 
 `chain_id` входит в каждую подписываемую структуру (транзакции, аттестации, dev-блоки),
 поэтому подпись, сделанная для одной сети, невалидна в другой.
-При несовместимом перезапуске testnet номер увеличивается (`yapchain-testnet-2`).
+При несовместимом перезапуске testnet номер увеличивается.
 
 ## 3. Каноническая сериализация (YCS)
 
@@ -135,7 +142,7 @@ H_tag(tag, msg) = SHA-256( u8(len(tag)) || tag || msg )
 | `YAP/state-value/v1` | хеш значения в SMT |
 | `YAP/smt/leaf/v1` | лист SMT |
 | `YAP/smt/node/v1` | внутренний узел SMT |
-| `YAP/genesis/v1` | хеш genesis |
+| `YAP/genesis/v2` | хеш genesis (v2; в v1 — `YAP/genesis/v1`) |
 | `YAP/nullifier/v1` | nullifier аттестации |
 | `YAP/devblock/v1` | хеш dev-блока (M1) |
 
@@ -147,7 +154,7 @@ prefix-free, и подпись одного типа нельзя выдать �
 
 | Префикс | Что подписывается | Кто подписывает |
 |---|---|---|
-| `YAPCHAIN/TX/V1\0` | `TxBody` | владелец аккаунта-отправителя |
+| `YAPCHAIN/TX/V2\0` | `TxBody` v2 (в v1 — `YAPCHAIN/TX/V1\0`) | владелец аккаунта-отправителя |
 | `YAPCHAIN/ATTESTATION/V1\0` | `Attestation` | ключ приложения-эмитента |
 | `YAPCHAIN/DEVBLOCK/V1\0` | `DevBlockHeader` | dev-производитель блоков (только M1) |
 
@@ -264,14 +271,14 @@ account_id = H_tag("YAP/sys-account/v1", name)
 
 ```
 struct TxBody {
-    version:           u16        // = 1
-    chain_id:          string     // §2
-    sender_pubkey:     [u8; 32]   // sender = account_id(sender_pubkey)
-    nonce:             u64
-    fee:               u64        // в yip
-    expires_at_height: u64        // последняя высота, на которой tx может быть включена
-    memo:              bytes      // §3.3; произвольные байты, не интерпретируются
-    payload:           TxPayload
+    version:       u16        // = 2
+    chain_id:      string     // §2
+    sender_pubkey: [u8; 32]   // sender = account_id(sender_pubkey)
+    nonce:         u64
+    fee:           u64        // в yip; полная подписанная комиссия, включая надбавку за создание аккаунта (§6.5)
+    expires_at_ms: u64        // конец окна допуска по консенсусному времени (§6.4), мс Unix
+    memo:          bytes      // §3.3; произвольные байты, не интерпретируются
+    payload:       TxPayload
 }
 
 enum TxPayload {
@@ -284,7 +291,7 @@ enum TxPayload {
 
 struct SignedTx {
     body:      TxBody
-    signature: [u8; 64]     // Ed25519(sender key, "YAPCHAIN/TX/V1\0" || YCS(body))
+    signature: [u8; 64]     // Ed25519(sender key, "YAPCHAIN/TX/V2\0" || YCS(body))
 }
 ```
 
@@ -292,6 +299,10 @@ struct SignedTx {
 tx_bytes = YCS(SignedTx)                  // то, что передаётся в сети и попадает в блок
 tx_id    = H_tag("YAP/txid/v1", tx_bytes)
 ```
+
+Раскладка полей `TxBody` v2 совпадает с v1 по типам: на месте `expires_at_height` стоит `expires_at_ms`. Транзакция
+v1 отвергается в v2 на S3 (версия), на S4 (chain id) и на S11 (другой префикс подписи). Ни одна из этих проверок
+не опирается на другую.
 
 Отправитель не указывается отдельным полем — он однозначно выводится из `sender_pubkey`,
 поэтому несоответствие «адрес ≠ ключ» невозможно по построению.
@@ -306,51 +317,107 @@ tx_id    = H_tag("YAP/txid/v1", tx_bytes)
 |---|---|---|
 | S1 | `len(tx_bytes) ≤ max_tx_bytes` | `ERR_TOO_LARGE` |
 | S2 | строгое YCS-декодирование успешно, включая ограничения содержимого полей (§3) | `ERR_DECODE` |
-| S3 | `version == 1` | `ERR_VERSION` |
+| S3 | `version == 2` | `ERR_VERSION` |
 | S4 | `chain_id` совпадает с chain_id сети | `ERR_CHAIN_ID` |
 | S5 | `len(memo) ≤ max_memo_bytes` | `ERR_MEMO` |
 | S6 | `fee ≥ min_fee` | `ERR_FEE` |
-| S7 | `expires_at_height ≥ 1` | `ERR_EXPIRED` |
+| S7 | `expires_at_ms ≥ 1` | `ERR_EXPIRED` |
 | S8 | Transfer: `amount ≥ 1`, `to ≠ sender` | `ERR_PAYLOAD` |
 | S9 | Burn: `amount ≥ 1` | `ERR_PAYLOAD` |
 | S10 | ClaimAchievement: stateless-правила аттестации (attestations.md §4.1) | `ERR_ATTESTATION` |
-| S11 | подпись валидна по §5.2 | `ERR_SIGNATURE` |
+| S11 | подпись валидна по §5.2 с префиксом `YAPCHAIN/TX/V2\0` | `ERR_SIGNATURE` |
 
 Неизвестный тег payload — это ошибка декодирования (S2). `min_fee`, `max_tx_bytes`, `max_memo_bytes` берутся из
-`ChainParams` в state (§12); они фиксированы genesis до появления административных операций.
+`ChainParams` в state (§12).
 
 ### 6.3 Stateful-валидация
-Выполняется после stateless против текущего state на высоте исполнения `H` (`H` — высота блока, в который
-включается tx), также строго по порядку номеров.
+Выполняется после stateless против state перед транзакцией, на высоте `H` и консенсусном времени `T` блока, в
+который включается tx (`T = time_ms` блока, §9.1). Проверки идут строго по порядку номеров. «State перед
+транзакцией» — это state блока вместе с эффектами предыдущих успешных tx этого блока (§7.5).
 
 | # | Правило | Код |
 |---|---|---|
-| T1 | `H ≤ expires_at_height` | `ERR_EXPIRED` |
-| T2 | `expires_at_height − H ≤ max_tx_ttl_blocks` (разность корректна благодаря T1) | `ERR_TTL_TOO_LONG` |
+| T1 | `T ≤ expires_at_ms` | `ERR_EXPIRED` |
+| T2 | `expires_at_ms − T ≤ max_tx_ttl_ms` (окно ещё не открыто; разность корректна благодаря T1) | `ERR_TTL_TOO_LONG` |
 | T3 | `nonce == account(sender).nonce` (у несуществующего аккаунта nonce = 0) | `ERR_NONCE` |
 | T4 | `nonce < U64_MAX` | `ERR_OVERFLOW` |
 | T5 | Transfer, Burn: `amount + fee` не переполняет `u64` | `ERR_OVERFLOW` |
 | T6 | Transfer, Burn: `balance(sender) ≥ amount + fee` | `ERR_INSUFFICIENT_FUNDS` |
-| T7 | ClaimAchievement: правила attestations.md §4.2 (A1–A10, по порядку) | `ERR_CLAIM_*`, `ERR_INSUFFICIENT_FUNDS` |
+| T7 | ClaimAchievement: правила attestations.md §4.2 (A1–A10, по порядку); до M3 — `ERR_UNSUPPORTED` (§15) | `ERR_CLAIM_*`, `ERR_INSUFFICIENT_FUNDS` |
+| T8 | если `creates(tx)` (§6.5): `min_fee + account_creation_fee` не переполняет `u64` и `fee ≥ min_fee + account_creation_fee` | `ERR_OVERFLOW`, `ERR_CREATION_FEE` |
 
-### 6.4 Nonce и защита от повторов
-- Nonce — последовательный счётчик аккаунта, начинается с 0, увеличивается на 1 после **каждой успешно исполненной**
-  транзакции отправителя. Пропуски невозможны: tx с `nonce > account.nonce` невалидна.
-- Повтор той же tx невозможен: после исполнения nonce уже другой.
-- Повтор в другой сети невозможен: `chain_id` подписан.
-- Аккаунт с `nonce > 0` **никогда не удаляется** из state, даже при нулевом балансе, иначе nonce
-  сбросится в 0 и старые транзакции снова станут валидными.
-- `expires_at_height` ограничивает «висящие» транзакции; верхняя граница `max_tx_ttl_blocks` не даёт обойти это
-  ограничение огромным значением.
+Любая ошибка T1–T8 означает, что tx не меняет state: ничего не списано, nonce не увеличен, аккаунт не создан
+(§7.5).
 
-### 6.5 Комиссии
-Комиссия `fee` списывается с отправителя при успешном исполнении и распределяется по §9.3.
+### 6.4 Окно допуска, nonce и защита от повторов
+
+**Окно допуска (O1).** Транзакция допустима ровно тогда, когда консенсусное время блока `T` лежит в окне
+`[expires_at_ms − max_tx_ttl_ms, expires_at_ms]` (T1, T2). Свойства:
+- **Окно не доказывает возраст подписи.** Подписанные метки времени не доказывают момент подписи: подписант
+  может поставить любое `expires_at_ms`, в том числе окно в будущем. Такая tx отвергается до открытия окна и
+  становится допустимой, когда окно откроется. Вред ограничен nonce: tx исполнится, только если nonce аккаунта
+  в этот момент равен её nonce.
+- **Консенсусное время** — время заголовка блока (BFT-время CometBFT, §9.1). Оно не убывает (§9.2), поэтому окно,
+  закрывшееся в блоке H\*, закрыто во всех последующих блоках.
+- **Закрытие окна не означает, что tx не была исполнена раньше.** Финальный блок с `T > expires_at_ms` доказывает
+  только, что tx не может быть **успешно исполнена** в будущем. Tx с истёкшим сроком может физически попасть в
+  решённый блок (если > 1/3 power подписали некорректное предложение); тогда она детерминированно получает
+  `ERR_EXPIRED` и ничего не меняет (§10).
+- Окно никогда не открывается обратно и не переоткрывается: T2 при росте `T` из ложного становится истинным один
+  раз, T1 из истинного становится ложным один раз.
+
+**Nonce.** `AccountState.nonce` — **следующий ожидаемый** nonce, он же число успешно исполненных транзакций
+отправителя:
+- начинается с 0 и увеличивается на 1 после **каждой успешно исполненной** транзакции отправителя;
+- неуспешная транзакция nonce не меняет, поэтому те же байты могут позже исполниться успешно, пока окно открыто;
+- пропуски невозможны: tx с `nonce ≠ account.nonce` невалидна (T3);
+- повтор успешно исполненной tx невозможен: после исполнения nonce уже другой; повтор в другой сети невозможен:
+  `chain_id` подписан;
+- аккаунт **никогда не удаляется** из state (§7.4), поэтому nonce аккаунта никогда не уменьшается.
+
+**Доказательство неисполнения по nonce (информативно, для SDK).** Пусть у tx отправитель `s`, nonce `n`, конец
+окна `w1 = expires_at_ms`. Пусть доверенное, согласованное состояние прочитано на высоте `H'` не ниже финального
+блока `H*` с `T(H*) > w1`, и `N = nonce(s)` в этом состоянии. Если `N ≤ n`, ни одна транзакция `s` с nonce `n` (в
+том числе эта) не исполнилась успешно до `H'` включительно, и эта tx не исполнится никогда. Если `N > n`, ровно одна
+транзакция `s` с nonce `n` исполнилась успешно — эта или другая (superseded); различить их позволяет история
+(storage, ADR-0036). Пустой ответ индексатора или RPC не доказывает неисполнение.
+
+### 6.5 Комиссии и создание аккаунтов
+
+**Создание аккаунта.**
+```
+creates(tx) = Transfer:          account(to) отсутствует в state перед транзакцией
+            ∨ ClaimAchievement:  account(sender) отсутствует в state перед транзакцией
+            (Burn никогда не создаёт аккаунт)
+```
+«State перед транзакцией» включает эффекты предыдущих успешных tx этого блока и все зачисления протокола из
+предыдущих блоков. Эмиссия блока (§9.5) выполняется после всех его транзакций и на `creates` транзакций этого
+блока не влияет. Аккаунты не удаляются (§7.4), поэтому «существует» никогда не меняется на «отсутствует».
+
+**Учёт комиссии успешной транзакции** (все операции checked):
+```
+creation_part   = creates(tx) ? account_creation_fee : 0
+ordinary_part   = fee − creation_part                          // ≥ min_fee по S6 и T8
+ordinary_burn   = floor(ordinary_part × fee_burn_bps / 10000)
+fee_burn        = creation_part + ordinary_burn
+treasury_credit = ordinary_part − ordinary_burn
+```
+- С отправителя списывается **ровно** подписанное: Transfer — `amount + fee`; Burn — `amount + fee`;
+  ClaimAchievement — `fee` (после зачисления награды, attestations.md §4.3). Больше подписанного не списывается
+  никогда. Возвратов нет: если получатель уже существует к моменту исполнения, весь `fee` — обычная комиссия.
+- `fee_burn` сжигается: `total_burned += fee_burn`, `total_supply −= fee_burn`.
+- `treasury_credit` зачисляется Treasury (зачисление 0 — no-op, §9.3).
+- Явное сжигание Burn (`amount`) учитывается отдельно от сжигания комиссии (§9.3).
+- Неуспешная транзакция ничего не платит.
+
 Приоритизации по комиссии нет: порядок в блоке определяет proposer.
 
 ### 6.6 Административные операции — DECIDED: multisig 3-of-5, реализация после M1
 Изменение реестра эмитентов, набора валидаторов, параметров и расходы Treasury выполняются транзакциями с тегами
 `0x10..0x1F`, подписанными 3 из 5 ключей governance-группы ([ADR-0013](adr/0013-governance-multisig.md)).
-Формат будет специфицирован отдельной ревизией протокола. До этого перечисленное задаётся только genesis.
+Формат будет специфицирован отдельной ревизией протокола. Правило активации v2: операция вступает в силу при
+исполнении или в первом блоке с `T ≥ activation_ms` (никогда «на будущей высоте»); изменения набора валидаторов
+вступают в силу в CometBFT на высоте H+2 (ADR-0034). До этого перечисленное задаётся только genesis.
 
 ## 7. Состояние
 
@@ -373,15 +440,17 @@ tx_id    = H_tag("YAP/txid/v1", tx_bytes)
 ### 7.2 Структуры значений
 
 ```
-struct ChainState {
-    height:        u64    // последняя исполненная высота
-    last_time_ms:  u64
-    total_supply:  u64    // = total_minted − total_burned
-    total_minted:  u64    // genesis + вся эмиссия
-    total_burned:  u64
+struct ChainState {                 // v2
+    last_change_height:  u64        // L: высота последнего блока, изменившего state (0 = genesis)
+    last_change_time_ms: u64        // время блока L; genesis_time_ms при L = 0
+    total_supply:        u64        // = total_minted − total_burned
+    total_minted:        u64        // genesis + вся эмиссия
+    total_burned:        u64        // явные Burn + сожжённые части комиссий
+    closed_periods:      u64        // число закрытых периодов эмиссии (оплаченных, частично оплаченных и пропущенных), §9.5
+    skipped_periods:     u64        // число закрытых периодов, пропущенных из-за ограничения доначисления, §9.5
 }
 
-struct AccountState { balance: u64, nonce: u64 }
+struct AccountState { balance: u64, nonce: u64 }   // nonce — следующий ожидаемый (§6.4)
 
 struct ValidatorInfo {
     name:             string    // ASCII 0x20..0x7E, 1..32
@@ -391,20 +460,34 @@ struct ValidatorInfo {
 }
 ```
 
+`ChainState` v2 не содержит текущей высоты и времени: текущая высота — это высота блока (заголовок CometBFT),
+и state её не хранит. Поля `last_change_*` обновляются только блоками, которые меняют state (§9.2).
+
 Структуры эмитентов, достижений и счётчиков — в [attestations.md §3](attestations.md#3-форматы).
 
-### 7.3 Инварианты (проверяются тестами; в debug-сборке — после каждого блока)
+### 7.3 Инварианты (проверяются в каждой сборке после каждого блока, кроме п. 1 — его O(state)-проверка выполняется в debug-сборке и в verify-state)
 1. `Σ AccountState.balance (по всем аккаунтам, включая системные) == total_supply`.
 2. `total_supply == total_minted − total_burned`.
 3. `total_minted ≤ max_issuance`.
 4. Существует ровно по одному ключу `0x00` и `0x02`.
+5. **График эмиссии** (G = Σ балансов genesis, R = `issuance_per_period`, C = `max_issuance`):
+   `skipped_periods ≤ closed_periods` и
+   `total_minted == G + min((closed_periods − skipped_periods) × R, C − G)` (произведение — 128-битное).
+6. `last_change_height` — высота последнего блока, изменившего state; `closed_periods ≤ completed(last_change_time_ms)`
+   (§9.5).
 
 Из 1–3 следует, что любой баланс и любая их сумма ≤ `max_issuance` ≤ `U64_MAX`.
 
-### 7.4 Создание аккаунтов
-Аккаунт создаётся неявно при первом зачислении (Transfer, награда, эмиссия). Отправка с несуществующего аккаунта
-невозможна (баланс 0 < fee), за исключением ClaimAchievement, где комиссия может быть оплачена из награды
-(attestations.md §4.3). Удаление аккаунтов не предусмотрено.
+### 7.4 Создание и неизменность аккаунтов
+Аккаунт создаётся неявно при первом зачислении `≥ 1` yip (Transfer, награда за достижение, эмиссия). Отправка с
+несуществующего аккаунта невозможна (баланс 0 < fee), за исключением ClaimAchievement, где комиссия может быть
+оплачена из награды (attestations.md §4.3).
+
+**Аккаунты никогда не удаляются (нормативно).** Ни одна операция протокола не стирает ключ `0x01`: списание до
+нулевого баланса оставляет запись `{balance: 0, nonce}`. Состояние `{balance: 0, nonce: 0}` у существующего
+аккаунта недостижимо (создание требует зачисления ≥ 1 yip, а уменьшить баланс может только успешная транзакция
+владельца, которая увеличивает nonce). Поэтому аккаунт, существовавший в момент подписи транзакции, существует и
+при её исполнении: получатель не может «исчезнуть».
 
 ### 7.5 Атомарность исполнения транзакции (ADR-0017)
 Каждая транзакция исполняется в отдельном буфере изменений (overlay) поверх state блока:
@@ -464,103 +547,143 @@ BlockContext {
 }
 ```
 
-**Время.** `Timestamp {seconds: i64, nanos: i32}` CometBFT конвертируется так: требуется
+**Время (консенсусное время `T`).** `Timestamp {seconds: i64, nanos: i32}` CometBFT конвертируется так: требуется
 `0 ≤ seconds ≤ 9 223 372 036 854 775` и `0 ≤ nanos ≤ 999 999 999`, иначе fail-stop;
-`time_ms = seconds × 1000 + floor(nanos / 1 000 000)`.
+`T = time_ms = seconds × 1000 + floor(nanos / 1 000 000)`. CometBFT гарантирует: время блока `initial_height` равно
+времени genesis; для остальных блоков время строго больше предыдущего (в наносекундах) и равно взвешенной медиане
+времён голосов `last_commit`. После усечения до миллисекунд время **не убывает**.
 
-**`last_commit` (ADR-0015).** Это голоса за блок `H−1`, включённые в блок `H`:
-- на высоте `initial_height = 1` список **пуст** (блока 0 не существует);
-- на высоте `H ≥ 2` содержит по одной записи на каждого валидатора набора высоты `H−1`; подписавшими считаются
-  только записи с `flag = Commit`; `Nil` (голосовал против) и `Absent` наград не получают;
+**`last_commit` (ADR-0015, ADR-0035).** Голоса за блок `H−1`, включённые в блок `H`:
+- на высоте `initial_height = 1` список **пуст**;
+- на высоте `H ≥ 2` содержит по одной записи на каждого валидатора набора высоты `H−1`;
 - адаптер ДОЛЖЕН проверить: на высоте 1 список пуст; `flag ∈ {1, 2, 3}`; каждый `validator_address` присутствует
-  в `ValidatorInfo`, адреса не повторяются, `power` совпадает с `ValidatorInfo.power`. Нарушение — fail-stop (консенсус уже проверил подписи; несовпадение
-  означает рассинхронизацию набора валидаторов между CometBFT и state).
-- Состав `last_commit` выбирает proposer блока `H` (любые > 2/3 power плюс опоздавшие голоса, которые он успел
-  получить), поэтому он детерминирован для всех нод, но не обязательно включает всех подписавших (threat-model.md, №15).
+  в `ValidatorInfo`, адреса не повторяются, `power` совпадает с `ValidatorInfo.power`. Нарушение — fail-stop.
+- В v2 `last_commit` **не влияет** на награды (§9.5); он проверяется только на целостность.
 
 ### 9.2 Порядок применения (нормативно)
 
-1. **Проверка контекста**: `height == ChainState.height + 1`, `chain_id` совпадает,
-   `time_ms ≥ ChainState.last_time_ms`, `last_commit` по §9.1. Нарушение — fail-stop.
-2. **Evidence**: каждая запись `misbehavior` порождает событие `validator_misbehavior`; state не меняется
-   (consensus.md §8).
-3. **Транзакции** — строго в порядке блока, для каждой:
+Обозначения: `cs` — `ChainState` перед блоком; `ok(H)` — число транзакций блока с кодом `OK`; `due(H)` — §9.5.
+
+1. **Проверка контекста** (нарушение — fail-stop):
+   - `chain_id` совпадает; `height > cs.last_change_height`;
+   - если `height == 1`: `time_ms == cs.last_change_time_ms` (это `genesis_time_ms`); иначе
+     `time_ms ≥ cs.last_change_time_ms`;
+   - `last_commit` по §9.1.
+   Последовательность высот (`height == last_height + 1`) и неубывание времени относительно предыдущего блока
+   проверяет хранилище ноды по своим метаданным (ADR-0036); это не данные state.
+2. **Снимок набора валидаторов** `V` — все записи `ValidatorInfo` в state перед блоком, по возрастанию адреса
+   (используется в шаге 5).
+3. **Evidence**: каждая запись `misbehavior` порождает событие `validator_misbehavior`; state не меняется.
+4. **Транзакции** — строго в порядке блока, для каждой:
    1. stateless-валидация (§6.2), затем stateful-валидация (§6.3) — в overlay транзакции (§7.5);
    2. при ошибке — результат с кодом ошибки, overlay отбрасывается (ни комиссии, ни nonce);
-   3. при успехе — эффекты payload (§9.3), распределение комиссии, `nonce += 1`; overlay сливается; код `OK`.
-4. **Эмиссия** — §9.5.
-5. **ChainState**: `height = H`, `last_time_ms = time_ms`; supply-поля уже обновлены шагами 3–4.
-6. **state_root** — вычисляется по §8.1.
+   3. при успехе — эффекты payload (§9.3), учёт комиссии (§6.5), `nonce += 1`; overlay сливается; код `OK`.
+5. **Эмиссия** — если `due(H)`, расчёт по §9.5 с набором `V`.
+6. **Метка версии** — если `changed(H) = (ok(H) ≥ 1 ∨ due(H))`: `last_change_height = H`,
+   `last_change_time_ms = time_ms`.
+7. **Блок без изменений (P1)** — если `changed(H)` ложно, блок **не делает ни одной записи** в state. Множество
+   записей блока ДОЛЖНО быть пустым; непустое множество — ошибка реализации и fail-stop (в каждой сборке).
+   Тогда `state_root(H) = state_root(H−1)` побитово.
+8. **Инварианты** §7.3 (п. 2, 3, 5 — в каждой сборке).
+9. **state_root** — вычисляется по §8.1.
+
+Свойства: `changed(H) ⇔ state_root(H) ≠ state_root(H−1)` (шаг 6 записывает новую высоту, шаг 7 запрещает записи).
+Блок, в котором все транзакции завершились ошибкой, и пустой блок без наступившей границы не меняют state.
+После блока, изменившего state, CometBFT производит proof-блок без ожидания транзакций; если он не содержит
+успешных транзакций и граница не наступила, он ничего не меняет, и цепочка блоков заканчивается.
 
 ### 9.3 Эффекты операций
 Все операции checked; ошибка → `ERR_OVERFLOW` и откат tx (§1.1).
 
 **Нулевые суммы (r4, ADR-0021).** Зачисление `0` yip на аккаунт — no-op: несуществующий аккаунт **не создаётся**,
-существующая запись не перезаписывается. Правило действует везде, где аккаунт пополняется: эффекты транзакций, доля
-Treasury в комиссии (`fee − burn_part` может быть 0 при `fee_burn_bps = 10000`) и эмиссия §9.5 (`share_i`, `p`, `t`
-могут быть 0). Аккаунт появляется в state только при зачислении `≥ 1` yip (или из genesis, где `balance ≥ 1`).
+существующая запись не перезаписывается. Правило действует везде, где аккаунт пополняется.
 
-**Transfer** `{to, amount}`: `sender.balance −= amount + fee; to.balance += amount`.
+Обозначения для успешной транзакции: `transfer_amount` (Transfer), `explicit_burn` (Burn), `fee` (подписанная
+комиссия), `fee_burn`, `treasury_credit` (§6.5), `sender_debit`.
 
-**Burn** `{amount}`: `sender.balance −= amount + fee; total_burned += amount; total_supply −= amount`.
+| Операция | `sender_debit` | Получатель | `total_burned` / `total_supply` | Treasury |
+|---|---|---|---|---|
+| Transfer `{to, amount}` | `amount + fee` | `to += amount` | `+= fee_burn` / `−= fee_burn` | `+= treasury_credit` |
+| Burn `{amount}` | `amount + fee` | — | `+= amount + fee_burn` / `−= amount + fee_burn` | `+= treasury_credit` |
+| ClaimAchievement | `fee` (после зачисления `reward`) | — | `+= fee_burn` / `−= fee_burn` | `+= treasury_credit` |
+
+Сумма всех изменений балансов транзакции равна `−(explicit_burn + fee_burn)` и совпадает с изменением
+`total_supply`, поэтому инварианты §7.3 сохраняются.
 
 **ClaimAchievement** — attestations.md §4.3.
 
-**Комиссия** (для всех типов, после эффектов payload):
-```
-burn_part = floor(fee × fee_burn_bps / 10000)
-treasury.balance += fee − burn_part
-total_burned     += burn_part
-total_supply     −= burn_part
-```
-
 ### 9.4 Результаты транзакций
 Для каждой tx в блоке ровно один результат, в порядке блока: `{code: u32, data: пусто, gas_wanted: 0, gas_used: 0,
-log, events}`. В CometBFT консенсусный хеш результатов (`last_results_hash`) включает детерминированные поля
-`code`, `data`, `gas_wanted`, `gas_used` — поэтому коды результатов являются частью консенсуса, а `log`, `codespace` и
-события — нет (подтверждено для CometBFT v0.40.0, `abci/types/types.go` `DeterministicExecTxResult`; r5). `log` не должен
-содержать недетерминированных данных в любом случае.
+log, events}`. В CometBFT консенсусный хеш результатов (`last_results_hash`) — Merkle-корень (RFC 6962, §8.2) по
+protobuf-кодированию детерминированных полей `ExecTxResult{code, data, gas_wanted, gas_used}`
+(`abci/types/types.go` `DeterministicExecTxResult`, `types/results.go`); `log`, `info`, `codespace` и события в
+него не входят. Поэтому коды результатов являются частью консенсуса; `data`, `gas_wanted`, `gas_used` в v2 всегда
+пусты и нулевы.
 
-### 9.5 Эмиссия (нормативно)
+### 9.5 Эмиссия по консенсусному времени (нормативно)
+
+Параметры: `R = issuance_per_period`, `P = settlement_period_ms`, `K = max_catchup_periods`, `C = max_issuance`;
+`g = genesis_time_ms`; `G` = Σ балансов genesis.
 
 ```
-reward = min(block_reward, max_issuance − total_minted)
-v = floor(reward × reward_validators_bps / 10000)
-p = floor(reward × reward_pool_bps / 10000)
-t = reward − v − p
+completed(T) = floor((T − g) / P)                      // T ≥ g (§9.2 шаг 1)
+due(H)       = completed(time_ms) > closed_periods  ∧  total_minted < C
 
-S = записи last_commit с flag = Commit, по возрастанию validator_address (побайтно)
-W = Σ ValidatorInfo.power по S              // checked; W ≤ 2^60 по §11
-если S пуст:  t = t + v
-иначе:
-    для каждого i из S (в этом порядке):
-        share_i = floor(v × power_i / W)
-        reward_account_i.balance += share_i
+settle (шаг 5, после транзакций блока):
+    n      = completed(time_ms) − closed_periods        // ≥ 1
+    k      = min(n, K)                                   // периоды, допущенные к оплате
+    room   = C − total_minted                            // ≥ 1, так как due
+    amount = min(k × R, room)                            // k × R ≤ K × R; checked
+    closed_periods  = completed(time_ms)                 // закрываются все завершённые периоды
+    skipped_periods = skipped_periods + (n − k)          // пропущены навсегда: не выпущены и не сожжены
+    v = floor(amount × reward_validators_bps / 10000)
+    p = floor(amount × reward_pool_bps       / 10000)
+    t = amount − v − p
+    W = Σ power по V (снимок шага 2);  для каждого i из V по возрастанию адреса:
+        share_i = floor(v × power_i / W);  reward_account_i.balance += share_i
     t = t + (v − Σ share_i)
-
-rewards_pool.balance += p
-treasury.balance     += t
-total_minted += reward;  total_supply += reward
+    rewards_pool.balance += p;  treasury.balance += t
+    total_minted += amount;  total_supply += amount
 ```
-Все операции checked; ошибка — fail-stop (§1.1). Если `reward = 0`, шаг не меняет state.
+
+Смысл счётчиков:
+- `closed_periods` — номер последнего закрытого периода; закрытый период больше никогда не рассматривается.
+- `skipped_periods` — закрытые периоды, которые **не допускались** к оплате (за пределами `K`). Их эмиссия не
+  выпущена; это не сожжённый supply, и место под лимитом `C` остаётся; пропуски сдвигают достижение `C` на `P`
+  консенсусного времени каждый.
+- `closed_periods − skipped_periods` — периоды, допущенные к оплате. Каждый оплачивается по `R`, **кроме**
+  последней группы при достижении `C`: её сумма урезается до `room` (частичная оплата), после чего `due` ложно
+  навсегда. Частично оплаченный период не считается оплаченным полностью; точное соотношение — инвариант §7.3 п. 5.
+
+Свойства:
+- Сразу после расчёта `due` ложно до завершения следующего периода (≥ `P` консенсусного времени), поэтому один
+  период закрывается ровно одним блоком, и цепочки расчётных блоков нет.
+- Эмиссия не зависит от числа блоков и транзакций; её уменьшить может только интервал без единого блока дольше
+  `K` периодов (остановка сети или потеря кворума).
+- Награды валидаторов не зависят от `last_commit`: выбор подписей proposer-ом не меняет ничьей доли. Валидатор,
+  добавленный транзакцией в этом же блоке, в снимок `V` не попадает.
+- Зачисление 0 — no-op (§9.3). Все умножения-деления — `mul_div_floor` (§1). Ошибка арифметики — fail-stop (§1.1).
 
 ## 10. Обработка некорректных блоков
 
 | Уровень | Что проверяется | Реакция |
 |---|---|---|
-| Консенсус (CometBFT) | подписи предложений и голосов, структура блока, `app_hash`, `last_commit`, `block.max_bytes` | блок/голос отклоняется движком |
-| `PrepareProposal` | proposer исполняет кандидатов последовательно (§9.2 шаг 3) над копией state и оставляет только tx с кодом `OK`, сохраняя их порядок; суммарный размер ≤ `max_tx_bytes` запроса ABCI, где каждая tx стоит `1 + len(varint(len)) + len` байт — так её считает CometBFT (`Txs.Validate`; r5) | в предложение попадают только валидные tx |
+| Консенсус (CometBFT) | подписи предложений и голосов, структура блока, время (медиана, не в будущем больше `block_time_tolerance`), `app_hash`, `last_commit`, `block.max_bytes` | блок/голос отклоняется движком |
+| `PrepareProposal` | proposer исполняет кандидатов последовательно (§9.2 шаг 4) над копией state на времени предлагаемого блока и оставляет только tx с кодом `OK`, сохраняя их порядок; суммарный размер ≤ `max_tx_bytes` запроса ABCI, где каждая tx стоит `1 + len(varint(len)) + len` байт; tx, не помещающаяся в остаток бюджета, пропускается, а следующие рассматриваются | в предложение попадают только валидные tx |
 | `ProcessProposal` | последовательное исполнение всех tx блока над копией state; хотя бы одна tx с кодом ≠ `OK` | **REJECT** всего предложения |
-| `FinalizeBlock` | блок уже решён > 2/3 power, отклонить нельзя | полное исполнение §9.2; невалидные tx пропускаются с кодом ошибки детерминированно |
-| Внутренние ошибки | §1.1 (fail-stop), отказ хранилища, нарушение инвариантов §7.3 | остановка ноды, блок не коммитится |
+| `FinalizeBlock` | блок уже решён > 2/3 power, отклонить нельзя | полное исполнение §9.2; невалидные tx (в том числе с истёкшим окном) детерминированно получают код ошибки и ничего не меняют |
+| Внутренние ошибки | §1.1 (fail-stop), отказ хранилища, нарушение инвариантов §7.3, запись в state блоком без изменений (§9.2 шаг 7) | остановка ноды, блок не коммитится |
 | Dev-режим (M1) | §14 | блок отклоняется целиком, state не меняется |
 
 Требования:
 - `ProcessProposal` — детерминированная функция (state `H−1`, предложение). Он использует **тот же код исполнения**,
-  что и `FinalizeBlock`, и не изменяет state: может вызываться несколько раз на одной высоте (разные раунды).
-- `FinalizeBlock` ДОЛЖЕН исполнять блок заново (или использовать кеш по хешу блока): решён может быть блок, который
-  нода не проверяла в `ProcessProposal`, а full nodes `ProcessProposal` не вызывают вовсе.
+  что и `FinalizeBlock`, и не изменяет state.
+- `FinalizeBlock` ДОЛЖЕН исполнять блок заново: решён может быть блок, который нода не проверяла.
 - Если `ProcessProposal` вернул ACCEPT для блока, `FinalizeBlock` того же блока даёт все коды `OK`.
+- **Мемпул (P8).** `CheckTx` и recheck проверяют каждое правило, зависящее от блока, по последнему решённому
+  блоку ноды: высота `last_height + 1`, время `T(last_height)` (из метаданных ноды). Они НЕ ДОЛЖНЫ использовать
+  `ChainState.last_change_*` (замирает в простое) и локальные часы. Для `CheckTx` используется тот же код
+  исполнения транзакции, что и в блоке. Свойство прогресса и правила конфигурации C1–C3 — ADR-0033.
 
 ## 11. Genesis (ADR-0016)
 
@@ -578,7 +701,7 @@ struct Genesis {
 struct GenesisAccount   { account_id: [u8;32], balance: u64 }
 struct GenesisValidator { consensus_pubkey: [u8;32], power: u64, reward_account: [u8;32], name: string }
 
-genesis_hash = H_tag("YAP/genesis/v1", YCS(Genesis))
+genesis_hash = H_tag("YAP/genesis/v2", YCS(Genesis))
 ```
 
 ### 11.1 Единый источник
@@ -616,10 +739,11 @@ Genesis YapChain хранится в поле `app_state` файла `genesis.js
   "genesis_time_ms": "u64",
   "initial_height":  "u64",
   "params": {
-    "min_fee": "u64", "fee_burn_bps": u16, "block_reward": "u64",
+    "min_fee": "u64", "fee_burn_bps": u16, "account_creation_fee": "u64",
+    "issuance_per_period": "u64", "settlement_period_ms": "u64", "max_catchup_periods": "u64",
     "reward_validators_bps": u16, "reward_pool_bps": u16, "reward_treasury_bps": u16,
     "max_issuance": "u64", "max_tx_bytes": u32, "max_memo_bytes": u32,
-    "max_tx_ttl_blocks": "u64", "epoch_length_blocks": "u64",
+    "max_tx_ttl_ms": "u64", "epoch_length_ms": "u64",
     "max_attestation_validity_s": "u64", "attestation_clock_skew_s": "u64",
     "max_claims_per_subject_per_epoch": u16
   },
@@ -639,28 +763,49 @@ Genesis YapChain хранится в поле `app_state` файла `genesis.js
    `genesis_time_ms` (конвертация §9.1).
 2. Набор валидаторов запроса (pubkey, power) совпадает с `Genesis.validators` как множество; `yapd` возвращает
    пустой список `validators` (принимает набор CometBFT).
-3. Начальный state: аккаунты, `ValidatorInfo`, `ChainParams`, эмитенты, достижения;
-   `ChainState = {height: 0, last_time_ms: genesis_time_ms, total_minted = total_supply = Σ balance, total_burned: 0}`.
-4. Ответ содержит `app_hash = state_root` начального state. Поле `app_hash` в genesis CometBFT оставляется пустым:
-   в CometBFT v0.40.0 непустой `app_hash` ответа заменяет значение из genesis и становится `AppHash` первого блока
+3. Консенсусные параметры запроса: `version.app == 2`; **правило размеров C2** —
+   `B − E − 2 097 152 ≥ 1 + len(varint(max_tx_bytes)) + max_tx_bytes`, где `B = block.max_bytes` (значение `−1`
+   означает предел CometBFT 104 857 600), `E = evidence.max_bytes`. Резерв 2 MiB с запасом покрывает служебные
+   байты блока, заголовок и commit до 32 валидаторов (§11.2) при любом поддерживаемом типе ключа. Так любая
+   допустимая транзакция помещается в любое предложение (свойство прогресса, ADR-0033).
+4. Начальный state: аккаунты, `ValidatorInfo`, `ChainParams`, эмитенты, достижения;
+   `ChainState = {last_change_height: 0, last_change_time_ms: genesis_time_ms, total_minted = total_supply = Σ balance,
+   total_burned: 0, closed_periods: 0, skipped_periods: 0}`.
+5. Ответ содержит `app_hash = state_root` начального state. Поле `app_hash` в genesis CometBFT оставляется пустым
    (`consensus/replay.go`; r5).
 Любое несовпадение — fail-stop.
+
+### 11.5 Распределение на операторов в genesis testnet (инструменты, не правило валидации)
+Genesis `yapchain-testnet-2` создаётся инструментами (`yap genesis`, localnet, `yapnode.py`) с распределением
+economics.md §3. Доля операторов `O` (10 000 000 YAP) делится между начальными валидаторами пропорционально power
+методом наибольших остатков:
+```
+W = Σ power_i;  base_i = floor(O × power_i / W);  r = O − Σ base_i
+остатки rem_i = (O × power_i) mod W; r получателей с наибольшим rem_i получают +1 yip;
+при равенстве rem_i — по возрастанию consensus_address (побайтно)
+```
+Сумма ровно `O`. Четыре валидатора равного power получают по 2 500 000 YAP; один валидатор — всю долю. Начисление
+выполняется только в genesis на `reward_account` валидатора и не повторяется. Валидация genesis (§11.2) этого
+правила не проверяет: genesis — это явный список аккаунтов.
 
 ## 12. Параметры
 
 ```
-struct ChainParams {
-    min_fee:                     u64   // yip
+struct ChainParams {                     // v2; порядок полей нормативен (YCS)
+    min_fee:                     u64    // yip
     fee_burn_bps:                u16
-    block_reward:                u64   // yip
+    account_creation_fee:        u64    // yip, §6.5
+    issuance_per_period:         u64    // yip за период, §9.5
+    settlement_period_ms:        u64
+    max_catchup_periods:         u64
     reward_validators_bps:       u16
     reward_pool_bps:             u16
     reward_treasury_bps:         u16
-    max_issuance:                u64   // yip, включая genesis
+    max_issuance:                u64    // yip, включая genesis
     max_tx_bytes:                u32
     max_memo_bytes:              u32
-    max_tx_ttl_blocks:           u64
-    epoch_length_blocks:         u64
+    max_tx_ttl_ms:               u64    // длина окна допуска, §6.4
+    epoch_length_ms:             u64    // attestations.md
     max_attestation_validity_s:  u64
     attestation_clock_skew_s:    u64
     max_claims_per_subject_per_epoch: u16
@@ -668,12 +813,13 @@ struct ChainParams {
 ```
 
 Правила валидности:
-- `min_fee ≥ 1`;
-- `fee_burn_bps ≤ 10000`;
+- `min_fee ≥ 1`; `fee_burn_bps ≤ 10000`; `min_fee + account_creation_fee ≤ U64_MAX`;
+- `issuance_per_period ≥ 1`; `settlement_period_ms ≥ 60 000`; `max_catchup_periods ≥ 1`;
+  `max_catchup_periods × issuance_per_period ≤ U64_MAX`;
 - `reward_validators_bps + reward_pool_bps + reward_treasury_bps == 10000`;
 - `max_issuance ≥ 1`;
 - `256 ≤ max_tx_bytes ≤ 65536`; `max_memo_bytes ≤ 1024`;
-- `max_tx_ttl_blocks ≥ 1`; `epoch_length_blocks ≥ 1`; `max_attestation_validity_s ≥ 1`;
+- `1 ≤ max_tx_ttl_ms ≤ 86 400 000`; `epoch_length_ms ≥ 60 000`; `max_attestation_validity_s ≥ 1`;
 - `max_claims_per_subject_per_epoch ≥ 1`.
 
 Значения testnet — в [economics.md §8](economics.md#8-сводка-параметров-testnet).
@@ -705,6 +851,7 @@ struct ChainParams {
 | 25 | `ERR_CLAIM_BUDGET` |
 | 26 | `ERR_CLAIM_POOL_EMPTY` |
 | 27 | `ERR_CLAIM_TIME` |
+| 28 | `ERR_CREATION_FEE` — подписанный `fee` меньше `min_fee + account_creation_fee` у транзакции, создающей аккаунт (v2, §6.3 T8) |
 
 Коды стабильны: новый код получает новый номер, старые не переиспользуются.
 
@@ -739,8 +886,32 @@ block_hash = H_tag("YAP/devblock/v1", YCS(header))
 
 `last_commit` в dev-режиме повторяет семантику CometBFT: на высоте 1 пуст, на высоте `H ≥ 2` — все валидаторы
 genesis с `flag = Commit`. `proposer_address` — адрес первого валидатора по порядку.
-Dev-блоки не являются протоколом сети и не используются в testnet.
+Dev-блоки не являются протоколом сети и не используются в testnet. В v2 dev-цепочка исполняет блоки по правилам §9
+(время `T` — `time_ms` заголовка); блок без успешных транзакций и без наступившей границы не меняет `state_root`.
 
 ## 15. Поэтапное включение операций
 До реализации M3 нода декодирует `ClaimAchievement` (формат нормативен), но возвращает `ERR_UNSUPPORTED` на шаге T7.
 Testnet запускается только с полным набором операций, поэтому в живой сети этот код не встречается.
+
+## 16. Несовместимости v1 → v2 (нормативно)
+
+Протокол v2 — новая сеть. Ни одно из перечисленного не мигрирует автоматически, и ни одна реализация не принимает
+данные другой версии молча.
+
+| Область | v1 (`yapchain-testnet-1`) | v2 (`yapchain-testnet-2`) | Что делает v2 с данными v1 |
+|---|---|---|---|
+| App version | 1 | 2 | `InitChain` с `version.app ≠ 2` — fail-stop |
+| `TxBody.version` | 1 | 2 | `ERR_VERSION` (S3) |
+| Срок действия | `expires_at_height` (блоки) | `expires_at_ms` (окно консенсусного времени) | — (через S3) |
+| Префикс подписи tx | `YAPCHAIN/TX/V1\0` | `YAPCHAIN/TX/V2\0` | `ERR_SIGNATURE` (S11) |
+| Тег genesis | `YAP/genesis/v1` | `YAP/genesis/v2` | другой `genesis_hash` |
+| `ChainParams` | `block_reward`, `max_tx_ttl_blocks`, `epoch_length_blocks` | §12 | genesis JSON v1 не разбирается (неизвестные/отсутствующие поля) |
+| `ChainState` | `height`, `last_time_ms` | §7.2 | — |
+| Эмиссия | `block_reward` за каждый блок, валидаторам — подписавшим `last_commit` | по периодам консенсусного времени, по power всего набора | — |
+| Пустой блок | меняет state (высота, время, эмиссия) | не меняет state, если граница не наступила | — |
+| Эпохи аттестаций | `epoch_length_blocks` | `epoch_length_ms` от `genesis_time_ms` | — |
+| Комиссии | `fee` | `fee` + надбавка за создание аккаунта внутри подписанного `fee`; код 28 | — |
+| Хранилище ноды | схема 1 | схема 2 (ADR-0036) | `IncompatibleSchema`, нода не стартует; данные не удаляются и не мигрируются |
+
+Неизменны: YCS (§3), хеш-функция и тег `YAP/txid/v1`, Ed25519 и проверка подписей (§5.2), адреса и HRP (§5.3),
+системные аккаунты, SMT (§8.1), формат аттестации и её префикс подписи, коды результатов 0–27.
