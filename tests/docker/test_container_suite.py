@@ -239,6 +239,35 @@ def run_single(base, keep):
         note(f"height {h}, power {st['validator']['voting_power']}/{st['validator']['total_power']}, progress {st['progress']}")
         REPORT["scenarios"]["1"] = "ok"
 
+        step("21", "storage (ADR-0032): map from compose, status, verified offline expansion, never shrunk")
+        sf = os.path.join(v.dir, "yapd", "storage-status.json")
+        wait_until(lambda: os.path.exists(sf), 60, "yapd's storage-status.json")
+        sj = json.load(open(sf))
+        check(sj["capacity_bytes"] == 16 << 30 and sj["map_level"] == "ok", f"default capacity from compose: {sj}")
+        stg = yapnode.node_status(v.dir, v.meta["rpc"])["storage"]
+        check(stg["map"]["level"] == "ok" and not stg["map"]["stale"] and stg["fs"]["available_bytes"] > 0
+              and stg["components"]["yapd.data.mdb"]["allocated"] > 0, f"status storage section: {stg}")
+        net.compose("stop", "--timeout", "60", "validator0", "validator0-yapd")
+        r = yapnode.storage_expand(v.dir, 32768)
+        check(r["status"] == "expanded" and r["verify_before"] == "ok" and r["verify_after"] == "ok", f"expand {r}")
+        try:
+            yapnode.storage_expand(v.dir, 16384)
+            raise Fail("storage-expand shrank the map")
+        except yapnode.OpsError as e:
+            note(f"shrink refused: {str(e)[:100]}")
+        yapnode.update_compose_env(net.d, {"YAPD_MAP_SIZE_MIB": 16384})  # an explicitly smaller configuration
+        net.up()
+        net.wait_height(h + 2, timeout=120)
+        check("keeping 32768 MiB" in v.current_log("yapd"), "the recorded 32 GiB was not kept")
+        wait_until(lambda: json.load(open(sf))["capacity_bytes"] == 32 << 30, 60, "status with the recorded 32 GiB")
+        yapnode.update_compose_env(net.d, {"YAPD_MAP_SIZE_MIB": 65536})  # raised through compose: no expand needed
+        net.up()
+        wait_until(lambda: json.load(open(sf))["capacity_bytes"] == 64 << 30, 120, "status with the configured 64 GiB")
+        check("raised from 32768 MiB to 65536 MiB" in v.current_log("yapd"), "raise through compose not logged")
+        h = net.wait_height(net.min_height() + 2, timeout=120)
+        observe("storage_status_line", yapnode._storage_line(yapnode.node_status(v.dir, v.meta["rpc"])).strip()[:200])
+        REPORT["scenarios"]["21"] = "ok"
+
         step("18", "stale ABCI socket: (a) crash, automatic restart held off by the writer lock, (b) killed containers")
         h_a = scenario_18a(net, v, h)
         scenario_18b(net, v, h_a)
