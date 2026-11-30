@@ -3,8 +3,11 @@
 // LMDB capacity: configured bounds, statistics and their assessment (ADR-0032).
 //
 // - The map size is address space, not disk: the data file holds only written pages.
-// - Free pages (LMDB freelist) are capacity, not usage: LMDB reuses them once no reader holds a snapshot
-//   older than the transaction that freed them.
+// - Free pages (LMDB freelist) are not all capacity: the next writer reuses only freelist records older than
+//   both the last committed transaction (whose freed pages the previous meta page still references) and every
+//   live reader. Only those "reusable" pages count as headroom; the rest are reported but not relied on. With
+//   random-key SMT updates a block rewrites most of the tree, so pinned free pages can be ~half the file at
+//   MAP_FULL (M2.8.2 H2: 1 922 free of 4 089 pages).
 // - Thresholds only report a state; they never stop the node. MAP_FULL stays a fail-stop.
 #pragma once
 
@@ -44,7 +47,8 @@ struct StorageStats {
     std::uint64_t recorded_capacity_bytes = 0;    ///< what the database recorded when it was opened
     std::uint64_t requested_capacity_bytes = 0;   ///< what this process asked for (0: read-only, recorded)
     std::uint64_t high_water_pages = 0;           ///< last_pgno + 1: pages ever allocated (file length)
-    std::uint64_t free_pages = 0;                 ///< freelist pages (reusable; see the header comment)
+    std::uint64_t free_pages = 0;                 ///< all freelist pages
+    std::uint64_t reusable_free_pages = 0;        ///< freelist pages the next writer may reuse (header comment)
     std::uint64_t file_logical_bytes = 0;         ///< data.mdb st_size
     std::uint64_t file_physical_bytes = 0;        ///< data.mdb st_blocks * 512
     std::optional<std::uint64_t> fs_total_bytes;  ///< file system holding data.mdb (statvfs)
@@ -63,8 +67,8 @@ struct Thresholds {
 /// Derived figures and states (ADR-0032 §6–7).
 struct CapacityAssessment {
     std::uint64_t capacity_pages = 0;
-    std::uint64_t used_pages = 0;        ///< high water - free
-    std::uint64_t headroom_bytes = 0;    ///< (capacity - high water + free) pages, in bytes
+    std::uint64_t used_pages = 0;        ///< high water - reusable free (pinned free pages count as used)
+    std::uint64_t headroom_bytes = 0;    ///< (capacity - high water + reusable free) pages, in bytes
     double map_utilization = 0.0;        ///< used / capacity, 0..1
     std::optional<double> fs_utilization;  ///< 1 - available / total
     bool disk_limited = false;           ///< the file system has less room than the unallocated map

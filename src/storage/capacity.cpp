@@ -65,7 +65,7 @@ CapacityAssessment assess(const StorageStats& s, const Thresholds& t) {
     CapacityAssessment a;
     if (s.page_size == 0) throw std::invalid_argument("storage stats without a page size");
     a.capacity_pages = s.capacity_bytes / s.page_size;
-    const std::uint64_t free = s.free_pages <= s.high_water_pages ? s.free_pages : s.high_water_pages;
+    const std::uint64_t free = s.reusable_free_pages <= s.high_water_pages ? s.reusable_free_pages : s.high_water_pages;
     a.used_pages = s.high_water_pages - free;
     const std::uint64_t unallocated_pages = a.capacity_pages > s.high_water_pages ? a.capacity_pages - s.high_water_pages : 0;
     a.headroom_bytes = (unallocated_pages + free) * s.page_size;

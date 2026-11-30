@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 
 #include <array>
@@ -363,8 +364,25 @@ StorageStats LmdbStore::stats() const {
         MDB_envinfo snap{};
         check(mdb_env_info(impl_->env, &snap), "mdb_env_info");
         s.high_water_pages = static_cast<std::uint64_t>(snap.me_last_pgno) + 1;
+        // Records the next writer may reuse: key (txnid of the freeing transaction) below the oldest of this
+        // snapshot's txnid (the last commit, whose freed pages the previous meta page still references) and every
+        // live reader's txnid -- LMDB's mdb_find_oldest()/mdb_page_alloc() rule.
+        std::uint64_t oldest = mdb_txn_id(txn.get());
+        mdb_reader_list(
+            impl_->env,
+            [](const char* msg, void* ctx) -> int {
+                // "<pid> <thread hex> <txnid>|-" per live reader; header and "(no ...)" lines do not parse.
+                unsigned long long pid = 0, txnid = 0;
+                char tid[32];
+                if (std::sscanf(msg, "%llu %31s %llu", &pid, tid, &txnid) == 3) {
+                    auto* o = static_cast<std::uint64_t*>(ctx);
+                    if (txnid < *o) *o = txnid;
+                }
+                return 0;
+            },
+            &oldest);
         // The freelist is database 0 (FREE_DBI): each record is a page list whose first word is its length
-        // (as mdb_stat -f counts it).
+        // (as mdb_stat -f counts it); its key is the freeing transaction's id.
         Cursor cur(txn.get(), 0);
         MDB_val k{};
         MDB_val v{};
@@ -374,6 +392,9 @@ StorageStats LmdbStore::stats() const {
             std::size_t n = 0;
             std::memcpy(&n, v.mv_data, sizeof n);
             s.free_pages += n;
+            std::size_t freed_by = 0;
+            if (k.mv_size == sizeof freed_by) std::memcpy(&freed_by, k.mv_data, sizeof freed_by);
+            if (k.mv_size == sizeof freed_by && freed_by < oldest) s.reusable_free_pages += n;
             rc = mdb_cursor_get(cur.get(), &k, &v, MDB_NEXT);
         }
         if (rc != MDB_NOTFOUND) throw_lmdb(rc, "mdb_cursor_get(freelist)");

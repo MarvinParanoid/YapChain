@@ -41,12 +41,13 @@ StorageStats stats(std::uint64_t capacity_pages, std::uint64_t high_water, std::
     s.page_size = 4096;
     s.capacity_bytes = capacity_pages * 4096;
     s.high_water_pages = high_water;
-    s.free_pages = free_pages;
+    s.free_pages = free_pages + 7;  // some free pages are pinned: only the reusable ones count
+    s.reusable_free_pages = free_pages;
     return s;
 }
 }  // namespace
 
-TEST_CASE("assessment counts free pages as capacity, not usage", "[storage][capacity]") {
+TEST_CASE("assessment counts reusable free pages as capacity, pinned ones as used", "[storage][capacity]") {
     // 1000-page map, 900 pages ever allocated, 400 of them free: 50 % used, not 90 %.
     auto a = assess(stats(1000, 900, 400), {80, 90});
     CHECK(a.capacity_pages == 1000);

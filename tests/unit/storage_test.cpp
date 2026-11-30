@@ -457,10 +457,15 @@ TEST_CASE("stats: pages, freelist reuse, tables, file system", "[storage][lmdb][
     WriteBatch del;
     for (std::uint32_t i = 0; i < 2000; ++i) del.erase(Table::Smt, {1, static_cast<Byte>(i >> 8), static_cast<Byte>(i)});
     s.write(del);
+    // Pages freed by the last commit are still referenced by the previous meta page: free, not reusable.
+    const auto just_deleted = s.stats();
+    CHECK(just_deleted.free_pages > 50);
+    CHECK(just_deleted.reusable_free_pages + 50 < just_deleted.free_pages);
     put_one(s, 9);  // a later transaction makes the freed pages reusable
     const auto after = s.stats();
     CHECK(after.tables[static_cast<std::size_t>(Table::Smt)].entries == 0);
     CHECK(after.free_pages > 50);
+    CHECK(after.reusable_free_pages > 50);
     const auto a = assess(after, {80, 90});
     CHECK(a.used_pages < after.high_water_pages);  // free pages are not counted as used
     CHECK(a.headroom_bytes > (a.capacity_pages - after.high_water_pages) * after.page_size);
@@ -590,4 +595,27 @@ TEST_CASE("storage monitor: level changes are logged once, the status file is re
     for (const auto& l : l2) if (l.find("status file not written") != std::string::npos) ++errors;
     CHECK(errors == 1);
     CHECK_THROWS_AS(StorageMonitor(s, StorageMonitor::Options{{}, {90, 80}, {}, {}}), std::invalid_argument);
+}
+
+TEST_CASE("a live reader snapshot pins freed pages: they are not counted as headroom until it ends",
+          "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    LmdbStore s(writer(dir.path(), 64 * kMiB));
+    WriteBatch fill;
+    for (std::uint32_t i = 0; i < 2000; ++i) fill.put(Table::Smt, {static_cast<Byte>(i >> 8), static_cast<Byte>(i)}, Bytes(200, 3));
+    s.write(fill);
+    auto snap = s.snapshot();  // a long-lived reader (in yapd: a query or check-state snapshot)
+    WriteBatch del;
+    for (std::uint32_t i = 0; i < 2000; ++i) del.erase(Table::Smt, {static_cast<Byte>(i >> 8), static_cast<Byte>(i)});
+    s.write(del);
+    put_one(s, 1);
+    put_one(s, 2);
+    const auto pinned = s.stats();
+    CHECK(pinned.free_pages > 50);
+    CHECK(pinned.reusable_free_pages + 50 < pinned.free_pages);  // the snapshot still references them
+    CHECK(snap->get(Table::Smt, Bytes{0, 5}) == Bytes(200, 3));    // and still reads the old version
+    snap.reset();
+    const auto released = s.stats();
+    CHECK(released.reusable_free_pages + 10 >= released.free_pages);  // only the last commit's pages stay pinned
+    CHECK(assess(released, {80, 90}).used_pages < assess(pinned, {80, 90}).used_pages);
 }

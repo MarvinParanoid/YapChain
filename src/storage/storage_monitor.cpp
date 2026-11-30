@@ -81,6 +81,7 @@ std::string status_json(const StorageStats& s, const CapacityAssessment& a, cons
     j += ",\"requested_capacity_bytes\":" + std::to_string(s.requested_capacity_bytes);
     j += ",\"high_water_pages\":" + std::to_string(s.high_water_pages);
     j += ",\"free_pages\":" + std::to_string(s.free_pages);
+    j += ",\"reusable_free_pages\":" + std::to_string(s.reusable_free_pages);
     j += ",\"used_pages\":" + std::to_string(a.used_pages);
     j += ",\"capacity_pages\":" + std::to_string(a.capacity_pages);
     j += ",\"headroom_bytes\":" + std::to_string(a.headroom_bytes);
@@ -97,7 +98,8 @@ std::string status_json(const StorageStats& s, const CapacityAssessment& a, cons
 std::string status_summary(const StorageStats& s, const CapacityAssessment& a) {
     std::string out = "storage " + std::string(level_name(a.level)) + ": map " + fixed(a.map_utilization * 100.0, 1) +
                       " % used of " + mib(s.capacity_bytes) + " (headroom " + mib(a.headroom_bytes) + ", free pages " +
-                      std::to_string(s.free_pages) + ", file " + mib(s.file_logical_bytes) + ")";
+                      std::to_string(s.free_pages) + " of which reusable " + std::to_string(s.reusable_free_pages) +
+                      ", file " + mib(s.file_logical_bytes) + ")";
     if (a.fs_utilization) {
         out += ", file system " + fixed(*a.fs_utilization * 100.0, 1) + " % used (" +
                mib(s.fs_available_bytes.value_or(0)) + " available)";

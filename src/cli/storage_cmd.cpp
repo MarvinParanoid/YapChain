@@ -99,6 +99,7 @@ void register_storage(CLI::App& app, Context& ctx) {
         out("page_size", s.page_size);
         out("high_water_pages", s.high_water_pages);
         out("free_pages", s.free_pages);
+        out("reusable_free_pages", s.reusable_free_pages);
         out("used_pages", a.used_pages);
         out("map_used_percent", std::to_string(a.map_utilization * 100.0).substr(0, 6));
         out("headroom_mib", mib_of(a.headroom_bytes));
