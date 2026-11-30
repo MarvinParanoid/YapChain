@@ -17,11 +17,15 @@
 //   a killed reader must not pin freed pages until the map is full.
 // - An existing data.mdb that is empty or shorter than LMDB's two meta pages is refused, never re-created
 //   (audit L9).
+// - Capacity (ADR-0032): a writer maps max(requested, recorded in the database, used) bytes, so a database is
+//   never shrunk below the size it recorded; a larger request is recorded by LMDB at the next commit. A
+//   read-only open maps the recorded size. The map is address space only: data.mdb holds written pages.
 #pragma once
 
 #include <filesystem>
 #include <memory>
 
+#include "yap/storage/capacity.hpp"
 #include "yap/storage/store.hpp"
 
 namespace yap::storage {
@@ -30,7 +34,9 @@ class LmdbStore final : public KvStore {
 public:
     struct Options {
         std::filesystem::path dir;
-        std::size_t map_size = std::size_t{1} << 30;  ///< maximum database size in bytes
+        /// Requested map size in bytes for a writer; never shrinks an existing database (ADR-0032 §1).
+        /// Ignored by a read-only open, which uses the recorded size.
+        std::size_t map_size = std::size_t{kDefaultMapSizeMib} << 20;
         bool read_only = false;
         bool create = true;  ///< create the directory and tables if missing
     };
@@ -50,7 +56,15 @@ public:
     /// may keep a snapshot open while doing other reads). Long-lived snapshots pin old pages.
     [[nodiscard]] std::unique_ptr<KvStore> snapshot() const override;
 
+    /// Effective map size of this process in bytes.
     [[nodiscard]] std::size_t map_size() const;
+    /// Map size the database recorded when it was opened (before this process enlarged it).
+    [[nodiscard]] std::size_t recorded_map_size() const;
+    /// True when the request was smaller than the recorded size and the recorded size was kept.
+    [[nodiscard]] bool kept_larger_recorded_size() const;
+    /// Page, freelist, table and file statistics from one read snapshot plus statvfs (ADR-0032 §6).
+    /// Walks the freelist: cost proportional to its size, so do not call it per block.
+    [[nodiscard]] StorageStats stats() const;
     /// Reader-table slots of dead processes cleared since open (diagnostics and tests).
     [[nodiscard]] std::size_t stale_readers_cleared() const;
 

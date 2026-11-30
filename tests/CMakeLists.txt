@@ -22,6 +22,7 @@ if(YAP_BUILD_TESTS)
     unit/genesis_test.cpp
     unit/engine_test.cpp
     unit/storage_test.cpp
+    unit/capacity_test.cpp
     unit/persistent_smt_test.cpp
     unit/recovery_test.cpp
     unit/wallet_test.cpp

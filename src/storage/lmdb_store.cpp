@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <lmdb.h>
 #include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -19,6 +21,10 @@ namespace {
 [[noreturn]] void throw_lmdb(int rc, const std::string& what) {
     const std::string msg = what + ": " + mdb_strerror(rc);
     if (rc == MDB_MAP_FULL) throw StorageFull(msg, rc);
+    if (rc == MDB_MAP_RESIZED) {
+        // A writer enlarged the map after this process opened the database (ADR-0032): reopen to map more.
+        throw StorageError(msg + " (the database grew beyond this process's map after it was opened; reopen it)", rc);
+    }
     throw StorageError(msg, rc);
 }
 
@@ -100,6 +106,10 @@ struct LmdbStore::Impl {
     bool read_only = false;
     int lock_fd = -1;  ///< flock on <dir>/yap.lock: exclusive for the writer, shared for a read-only open
     std::size_t stale_readers = 0;
+    std::filesystem::path dir;
+    std::size_t requested_map_size = 0;  ///< 0 for a read-only open
+    std::size_t recorded_map_size = 0;   ///< what the database recorded (at least its used size) at open
+    bool kept_larger = false;
 
     ~Impl() {
         if (env != nullptr) mdb_env_close(env);  // closes all DBI handles
@@ -109,6 +119,8 @@ struct LmdbStore::Impl {
 
 LmdbStore::LmdbStore(const Options& options) : impl_(std::make_unique<Impl>()) {
     impl_->read_only = options.read_only;
+    impl_->dir = options.dir;
+    if (!options.read_only && options.map_size == 0) throw StorageError("map size must be positive");
     if (options.create && !options.read_only) {
         std::error_code ec;
         std::filesystem::create_directories(options.dir, ec);
@@ -158,7 +170,9 @@ LmdbStore::LmdbStore(const Options& options) : impl_(std::make_unique<Impl>()) {
     }
     check(mdb_env_create(&impl_->env), "mdb_env_create");
     check(mdb_env_set_maxdbs(impl_->env, kTableCount), "mdb_env_set_maxdbs");
-    check(mdb_env_set_mapsize(impl_->env, options.map_size), "mdb_env_set_mapsize");
+    // No map size before mdb_env_open: LMDB then maps the size recorded in the database (at least its used
+    // size), and a writer enlarges it below if asked for more. Setting it first would map exactly the
+    // request and silently shrink a database that recorded more (ADR-0032 §1).
     // MDB_NOTLS: read transactions are not bound to a thread slot, so snapshots can coexist with
     // other reads in the same thread. It does not affect durability.
     const unsigned env_flags = (options.read_only ? MDB_RDONLY : 0U) | MDB_NOTLS;
@@ -178,6 +192,20 @@ LmdbStore::LmdbStore(const Options& options) : impl_(std::make_unique<Impl>()) {
             throw StorageError("data file " + (options.dir / "data.mdb").string() + " is truncated or unreadable (" +
                                std::to_string(ec ? 0 : file_size) + " bytes, at least " + std::to_string(needed) +
                                " needed)");
+        }
+    }
+    {
+        MDB_envinfo info{};
+        check(mdb_env_info(impl_->env, &info), "mdb_env_info");
+        impl_->recorded_map_size = info.me_mapsize;
+        if (!options.read_only) {
+            impl_->requested_map_size = options.map_size;
+            if (options.map_size > info.me_mapsize) {
+                // No transaction is active yet. LMDB records the larger size at the next commit.
+                check(mdb_env_set_mapsize(impl_->env, options.map_size), "mdb_env_set_mapsize");
+            } else if (options.map_size < info.me_mapsize) {
+                impl_->kept_larger = true;
+            }
         }
     }
     if (!options.read_only) {
@@ -313,6 +341,60 @@ std::size_t LmdbStore::map_size() const {
     MDB_envinfo info{};
     check(mdb_env_info(impl_->env, &info), "mdb_env_info");
     return info.me_mapsize;
+}
+
+std::size_t LmdbStore::recorded_map_size() const { return impl_->recorded_map_size; }
+
+bool LmdbStore::kept_larger_recorded_size() const { return impl_->kept_larger; }
+
+StorageStats LmdbStore::stats() const {
+    StorageStats s;
+    MDB_envinfo info{};
+    MDB_stat env_st{};
+    check(mdb_env_info(impl_->env, &info), "mdb_env_info");
+    check(mdb_env_stat(impl_->env, &env_st), "mdb_env_stat");
+    s.page_size = env_st.ms_psize;
+    s.capacity_bytes = info.me_mapsize;
+    s.recorded_capacity_bytes = impl_->recorded_map_size;
+    s.requested_capacity_bytes = impl_->requested_map_size;
+    {
+        // One snapshot for the freelist, the high-water mark and the tables.
+        Txn txn(impl_->env, MDB_RDONLY);
+        MDB_envinfo snap{};
+        check(mdb_env_info(impl_->env, &snap), "mdb_env_info");
+        s.high_water_pages = static_cast<std::uint64_t>(snap.me_last_pgno) + 1;
+        // The freelist is database 0 (FREE_DBI): each record is a page list whose first word is its length
+        // (as mdb_stat -f counts it).
+        Cursor cur(txn.get(), 0);
+        MDB_val k{};
+        MDB_val v{};
+        int rc = mdb_cursor_get(cur.get(), &k, &v, MDB_FIRST);
+        while (rc == MDB_SUCCESS) {
+            if (v.mv_size < sizeof(std::size_t)) throw StorageError("malformed LMDB freelist record");
+            std::size_t n = 0;
+            std::memcpy(&n, v.mv_data, sizeof n);
+            s.free_pages += n;
+            rc = mdb_cursor_get(cur.get(), &k, &v, MDB_NEXT);
+        }
+        if (rc != MDB_NOTFOUND) throw_lmdb(rc, "mdb_cursor_get(freelist)");
+        for (std::size_t i = 0; i < kTableCount; ++i) {
+            MDB_stat st{};
+            check(mdb_stat(txn.get(), impl_->dbi[i], &st), "mdb_stat");
+            s.tables[i] = {st.ms_entries, st.ms_branch_pages + st.ms_leaf_pages + st.ms_overflow_pages};
+        }
+    }
+    struct stat fst{};
+    const auto data = impl_->dir / "data.mdb";
+    if (::stat(data.c_str(), &fst) == 0) {
+        s.file_logical_bytes = static_cast<std::uint64_t>(fst.st_size);
+        s.file_physical_bytes = static_cast<std::uint64_t>(fst.st_blocks) * 512U;
+    }
+    struct statvfs vfs{};
+    if (::statvfs(impl_->dir.c_str(), &vfs) == 0) {
+        s.fs_total_bytes = static_cast<std::uint64_t>(vfs.f_blocks) * vfs.f_frsize;
+        s.fs_available_bytes = static_cast<std::uint64_t>(vfs.f_bavail) * vfs.f_frsize;
+    }
+    return s;
 }
 
 }  // namespace yap::storage

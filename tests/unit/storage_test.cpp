@@ -345,3 +345,163 @@ TEST_CASE("a lockless read-only open of a live database is refused (audit L8)", 
         CHECK_NOTHROW(LmdbStore(ro));  // a reader that can use lock.mdb joins the live writer (LMDB's concurrency)
     }
 }
+
+// ---------------------------------------------------------------- capacity (ADR-0032)
+
+namespace {
+constexpr std::size_t kMiB = std::size_t{1} << 20;
+
+LmdbStore::Options writer(const std::filesystem::path& dir, std::size_t map) {
+    LmdbStore::Options o{dir};
+    o.map_size = map;
+    return o;
+}
+
+LmdbStore::Options reader(const std::filesystem::path& dir) {
+    LmdbStore::Options o{dir};
+    o.read_only = true;
+    o.create = false;
+    o.map_size = 0;  // ignored by a read-only open
+    return o;
+}
+
+void put_one(LmdbStore& s, Byte k) {
+    WriteBatch b;
+    b.put(Table::State, {k}, Bytes(10, k));
+    s.write(b);
+}
+}  // namespace
+
+TEST_CASE("a larger requested map is recorded at the next commit and kept by later opens", "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    {
+        LmdbStore s(writer(dir.path(), 32 * kMiB));
+        CHECK(s.map_size() == 32 * kMiB);
+        put_one(s, 1);
+    }
+    {
+        LmdbStore s(writer(dir.path(), 64 * kMiB));
+        CHECK(s.recorded_map_size() == 32 * kMiB);
+        CHECK(s.map_size() == 64 * kMiB);  // effective at once in this process
+        CHECK(!s.kept_larger_recorded_size());
+        put_one(s, 2);  // LMDB records the increase with this commit
+    }
+    {
+        LmdbStore ro(reader(dir.path()));
+        CHECK(ro.map_size() == 64 * kMiB);
+        CHECK(ro.recorded_map_size() == 64 * kMiB);
+    }
+    {
+        // A larger request without any commit is not recorded (LMDB writes no meta page for an empty txn).
+        LmdbStore s(writer(dir.path(), 128 * kMiB));
+        CHECK(s.map_size() == 128 * kMiB);
+    }
+    LmdbStore ro(reader(dir.path()));
+    CHECK(ro.map_size() == 64 * kMiB);
+}
+
+TEST_CASE("a smaller request never shrinks a database (no silent capacity loss)", "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    {
+        LmdbStore s(writer(dir.path(), 64 * kMiB));
+        put_one(s, 1);
+    }
+    {
+        // Before ADR-0032 this open mapped exactly 16 MiB: a database expanded to 64 MiB lost capacity.
+        LmdbStore s(writer(dir.path(), 16 * kMiB));
+        CHECK(s.map_size() == 64 * kMiB);
+        CHECK(s.recorded_map_size() == 64 * kMiB);
+        CHECK(s.kept_larger_recorded_size());
+        put_one(s, 2);
+    }
+    LmdbStore ro(reader(dir.path()));
+    CHECK(ro.map_size() == 64 * kMiB);
+    CHECK(dump(ro, Table::State).size() == 2);
+}
+
+TEST_CASE("the map is address space: the data file holds only written pages", "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    LmdbStore s(writer(dir.path(), std::size_t{16} << 30));  // the 16 GiB default
+    put_one(s, 1);
+    const auto st = s.stats();
+    CHECK(st.capacity_bytes == std::uint64_t{16} << 30);
+    CHECK(st.file_logical_bytes < 1 * kMiB);
+    CHECK(st.file_physical_bytes < 1 * kMiB);
+    CHECK(st.file_logical_bytes == st.high_water_pages * st.page_size);
+}
+
+TEST_CASE("stats: pages, freelist reuse, tables, file system", "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    LmdbStore s(writer(dir.path(), 64 * kMiB));
+    auto filled = [&](Byte tag) {
+        WriteBatch b;
+        for (std::uint32_t i = 0; i < 2000; ++i) {
+            b.put(Table::Smt, {tag, static_cast<Byte>(i >> 8), static_cast<Byte>(i)}, Bytes(200, tag));
+        }
+        s.write(b);
+    };
+    filled(1);
+    const auto before = s.stats();
+    CHECK(before.page_size >= 4096);
+    CHECK(before.tables[static_cast<std::size_t>(Table::Smt)].entries == 2000);
+    CHECK(before.tables[static_cast<std::size_t>(Table::Smt)].pages > 50);
+    CHECK(before.tables[static_cast<std::size_t>(Table::State)].entries == 0);
+    REQUIRE(before.fs_total_bytes);
+    REQUIRE(before.fs_available_bytes);
+    CHECK(*before.fs_available_bytes <= *before.fs_total_bytes);
+
+    WriteBatch del;
+    for (std::uint32_t i = 0; i < 2000; ++i) del.erase(Table::Smt, {1, static_cast<Byte>(i >> 8), static_cast<Byte>(i)});
+    s.write(del);
+    put_one(s, 9);  // a later transaction makes the freed pages reusable
+    const auto after = s.stats();
+    CHECK(after.tables[static_cast<std::size_t>(Table::Smt)].entries == 0);
+    CHECK(after.free_pages > 50);
+    const auto a = assess(after, {80, 90});
+    CHECK(a.used_pages < after.high_water_pages);  // free pages are not counted as used
+    CHECK(a.headroom_bytes > (a.capacity_pages - after.high_water_pages) * after.page_size);
+
+    // Refilling reuses the freed pages: the file does not grow by the size of the data again.
+    filled(2);
+    const auto refill = s.stats();
+    CHECK(refill.high_water_pages < before.high_water_pages + before.tables[static_cast<std::size_t>(Table::Smt)].pages / 2);
+}
+
+TEST_CASE("a reader that maps less than a writer later allocated gets a clear error", "[storage][lmdb][capacity]") {
+    test::TempDir dir;
+    {
+        LmdbStore s(writer(dir.path(), 16 * kMiB));
+        put_one(s, 1);
+    }
+    LmdbStore ro(reader(dir.path()));  // maps the recorded 16 MiB
+    CHECK(ro.map_size() == 16 * kMiB);
+    {
+        // A writer (another process in practice) enlarges the map and allocates past the reader's map.
+        const pid_t pid = ::fork();
+        REQUIRE(pid >= 0);
+        if (pid == 0) {
+            try {
+                LmdbStore s(writer(dir.path(), 64 * kMiB));
+                WriteBatch b;
+                for (std::uint32_t i = 0; i < 6000; ++i) b.put(Table::State, {2, static_cast<Byte>(i >> 8), static_cast<Byte>(i)}, Bytes(4000, 2));
+                s.write(b);
+                ::_exit(0);
+            } catch (...) {
+                ::_exit(1);
+            }
+        }
+        int status = 0;
+        REQUIRE(::waitpid(pid, &status, 0) == pid);
+        REQUIRE(WIFEXITED(status));
+        REQUIRE(WEXITSTATUS(status) == 0);
+    }
+    try {
+        (void)ro.get(Table::State, Bytes{1});
+        FAIL("expected MDB_MAP_RESIZED");
+    } catch (const StorageError& e) {
+        CHECK(std::string(e.what()).find("reopen") != std::string::npos);
+    }
+    LmdbStore again(reader(dir.path()));
+    CHECK(again.map_size() == 64 * kMiB);
+    CHECK(again.get(Table::State, Bytes{1}) == Bytes(10, 1));
+}
