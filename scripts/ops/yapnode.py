@@ -15,6 +15,7 @@ state or a populated database; conflicting input is an error.
   yapnode.py configure  --dir D --genesis G [--genesis-sha256 H] [--peer ID@HOST:PORT...] [network options]
   yapnode.py localnet   --dir D [--validators N] [--full-nodes K] [--chain-id ID] [--timeout-commit 1s]
   yapnode.py status     --dir D [--json]            (a node directory or a localnet directory)
+  yapnode.py storage-expand --dir D --map-size-mib N   (offline, verified; ADR-0032)
   yapnode.py backup     --dir D --out FILE.tar [--include-keys]
   yapnode.py verify-backup FILE.tar
   yapnode.py restore    --archive FILE.tar --dir NEWDIR --as full|validator [validator recovery options]
@@ -65,6 +66,9 @@ SOCKET = f"{ABCI_DIR}/yapd.sock"
 ROLES = ("validator", "full")
 MAX_ROUND = 2147483647         # int32 max: a signing floor at height H blocks every round of H
 DEFAULT_POWER = 10
+MAP_MIN_MIB, MAP_MAX_MIB, MAP_DEFAULT_MIB = 16, 1 << 20, 16384   # yapd LMDB map (ADR-0032 §2-3)
+STORAGE_STATUS_STALE_S = 180   # yapd rewrites storage-status.json at most once a minute after a commit
+SPACE_MARGIN = 64 << 20        # free space kept beyond a backup or restore's own size
 
 
 class OpsError(RuntimeError):
@@ -250,6 +254,53 @@ def require_stopped(d):
     if live:
         names = ", ".join(c["Name"].lstrip("/") for c in live)
         raise OpsError(f"node {d} is running ({names}); stop it first (docker compose ... stop)")
+
+
+def check_map_mib(v):
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        raise OpsError(f"map size {v!r} is not a number of MiB") from None
+    if not MAP_MIN_MIB <= v <= MAP_MAX_MIB:
+        raise OpsError(f"map size {v} MiB is outside {MAP_MIN_MIB}..{MAP_MAX_MIB} MiB (16 MiB .. 1 TiB)")
+    return v
+
+
+def check_thresholds(warn, crit):
+    warn, crit = int(warn), int(crit)
+    if not 1 <= warn < crit <= 100:
+        raise OpsError(f"storage thresholds must satisfy 1 <= warning < critical <= 100 (got {warn}, {crit})")
+    return warn, crit
+
+
+def read_compose_env(d):
+    p = os.path.join(d, "compose.env")
+    if not os.path.exists(p):
+        return {}
+    return dict(line.split("=", 1) for line in open(p).read().splitlines() if "=" in line)
+
+
+def update_compose_env(d, updates):
+    env = read_compose_env(d)
+    env.update({k: str(v) for k, v in updates.items()})
+    write_atomic(os.path.join(d, "compose.env"), "".join(f"{k}={v}\n" for k, v in env.items()), 0o600)
+
+
+def free_space(path):
+    """Bytes available to an unprivileged writer on the file system holding path (or its nearest existing parent)."""
+    p = os.path.abspath(path)
+    while not os.path.exists(p):
+        p = os.path.dirname(p)
+    st = os.statvfs(p)
+    return st.f_bavail * st.f_frsize, st.f_blocks * st.f_frsize
+
+
+def require_space(path, need, what):
+    avail, _ = free_space(path)
+    if avail < need + SPACE_MARGIN:
+        raise OpsError(f"{what} needs about {need} bytes plus a {SPACE_MARGIN >> 20} MiB margin at {path}, but only "
+                       f"{avail} bytes are available; nothing was written (free or add space first)")
+    return avail
 
 
 class LmdbLock:
@@ -478,9 +529,14 @@ def validate_genesis(path, uid=None, gid=None):
 def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="", p2p_port=26656, rpc_port=26657,
               rpc_bind="127.0.0.1", p2p_bind="0.0.0.0", publish_p2p=True, timeout_commit="1s", metrics=False,
               metrics_port=26660, private_network=False, peer_dial_period=None, mem_limit_yapd="2g",
-              mem_limit_cometbft="2g", project=None):
+              mem_limit_cometbft="2g", project=None, map_size_mib=None, storage_warn=80, storage_critical=90):
     d = os.path.abspath(d)
     node = load_node(d)
+    # Map size: an explicit value, else the one already configured (never lowered by re-running configure),
+    # else the default. yapd itself never shrinks a database that recorded more (ADR-0032 §1).
+    previous_map = read_compose_env(d).get("YAPD_MAP_SIZE_MIB")
+    map_size_mib = check_map_mib(map_size_mib if map_size_mib is not None else previous_map or MAP_DEFAULT_MIB)
+    storage_warn, storage_critical = check_thresholds(storage_warn, storage_critical)
     data, g, genesis_hash = validate_genesis(genesis_path, node["uid"], node["gid"])
     digest = sha256_bytes(data)
     if genesis_sha256 and digest != genesis_sha256.lower():
@@ -555,6 +611,8 @@ def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="
         "RPC_BIND": rpc_bind, "RPC_PORT": rpc_port, "P2P_BIND": p2p_bind if publish_p2p else "127.0.0.1",
         "P2P_PORT": p2p_port, "METRICS_BIND": "127.0.0.1", "METRICS_PORT": metrics_port,
         "YAPD_MEM_LIMIT": mem_limit_yapd, "COMETBFT_MEM_LIMIT": mem_limit_cometbft,
+        "YAPD_MAP_SIZE_MIB": map_size_mib, "YAPD_STORAGE_WARN_PERCENT": storage_warn,
+        "YAPD_STORAGE_CRITICAL_PERCENT": storage_critical,
         "COMPOSE_PROJECT_NAME": project or re.sub(r"[^a-z0-9_-]", "-", f"yap-{node['moniker'].lower()}"),
     }
     write_atomic(os.path.join(d, "compose.env"), "".join(f"{k}={v}\n" for k, v in env.items()), 0o600)
@@ -693,7 +751,79 @@ def node_status(d, rpc=None, stall_s=30):
     except (OSError, OpsError, ValueError, KeyError, urllib.error.URLError) as e:
         row["rpc_ready"] = False
         row["error"] = str(e)
+    yapd_c = row["containers"].get("yapd")
+    row["storage"] = storage_section(d, None if yapd_c is None else yapd_c["state"] == "running")
     return row
+
+
+STORAGE_COMPONENTS = {
+    "yapd.data.mdb": "yapd/data/data.mdb", "yapd.lock.mdb": "yapd/data/lock.mdb",
+    "cometbft.blockstore.db": "cometbft/data/blockstore.db", "cometbft.state.db": "cometbft/data/state.db",
+    "cometbft.tx_index.db": "cometbft/data/tx_index.db", "cometbft.evidence.db": "cometbft/data/evidence.db",
+    "cometbft.cs.wal": "cometbft/data/cs.wal",
+}
+LEVELS = ("ok", "warning", "critical")
+
+
+def _usage(path):
+    """{logical, allocated} bytes of a file or a directory tree (missing: zeros); never follows links."""
+    logical = allocated = 0
+    if os.path.isfile(path) and not os.path.islink(path):
+        st = os.lstat(path)
+        return {"logical": st.st_size, "allocated": st.st_blocks * 512}
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                st = os.lstat(os.path.join(root, f))
+            except FileNotFoundError:
+                continue
+            logical += st.st_size
+            allocated += st.st_blocks * 512
+    return {"logical": logical, "allocated": allocated}
+
+
+def storage_section(d, yapd_running=None):
+    """Storage health of a node directory, separate from process health and consensus progress: per-component
+    disk use, the file system, and yapd's own map assessment from <yapd>/storage-status.json (never opening the
+    live LMDB from another container). A missing or stale status file makes the map state 'unknown'."""
+    env = read_compose_env(d)
+    warn = int(env.get("YAPD_STORAGE_WARN_PERCENT", 80))
+    crit = int(env.get("YAPD_STORAGE_CRITICAL_PERCENT", 90))
+    comps = {k: _usage(os.path.join(d, rel)) for k, rel in STORAGE_COMPONENTS.items()}
+    comps["cometbft.data.total"] = _usage(os.path.join(d, "cometbft", "data"))
+    comps["node.total"] = _usage(d)
+    avail, total = free_space(d)
+    fs_used = 1 - avail / total if total else None
+    fs_level = None if fs_used is None else ("critical" if fs_used * 100 >= crit else
+                                             "warning" if fs_used * 100 >= warn else "ok")
+    out = {"warn_percent": warn, "critical_percent": crit, "components": comps,
+           "fs": {"available_bytes": avail, "total_bytes": total, "used_fraction": round(fs_used, 6) if fs_used is not None else None,
+                  "level": fs_level},
+           "configured_map_size_mib": int(env.get("YAPD_MAP_SIZE_MIB", MAP_DEFAULT_MIB))}
+    mp = {"level": "unknown", "source": None}
+    try:
+        with open(os.path.join(d, "yapd", "storage-status.json")) as f:
+            st = json.load(f)
+        if st.get("format") != "yap-storage-status/1":
+            raise ValueError("unknown status format")
+        age = time.time() - st["unix_ms"] / 1000
+        stale = age > STORAGE_STATUS_STALE_S or yapd_running is False
+        mp = {"source": "yapd storage-status.json", "age_s": round(age, 1), "stale": stale, "height": st.get("height"),
+              "capacity_bytes": st["capacity_bytes"], "map_utilization": st["map_utilization"],
+              "projected_utilization": st.get("projected_utilization", st["map_utilization"]),
+              "headroom_bytes": st["headroom_bytes"], "free_pages": st["free_pages"],
+              "reusable_free_pages": st.get("reusable_free_pages"), "disk_limited": st.get("disk_limited"),
+              "level": "unknown" if stale else st["map_level"]}
+    except FileNotFoundError:
+        mp["error"] = "no storage-status.json (yapd not started yet, or older than ADR-0032)"
+    except (OSError, ValueError, KeyError) as e:
+        mp["error"] = f"unreadable storage-status.json: {e}"
+    out["map"] = mp
+    known = [x for x in (mp["level"], fs_level) if x in LEVELS]
+    out["level"] = max(known, key=LEVELS.index) if known else "unknown"
+    if mp["level"] == "unknown" and out["level"] == "ok":
+        out["level"] = "unknown"
+    return out
 
 
 def status(d):
@@ -704,17 +834,58 @@ def status(d):
     return [node_status(d)]
 
 
+def _storage_line(r):
+    st = r.get("storage")
+    if not st:
+        return ""
+    mp, fs, c = st["map"], st["fs"], st["components"]
+    gib = lambda b: f"{b / (1 << 30):.2f} GiB"  # noqa: E731
+    m = (f"map {mp['map_utilization'] * 100:.1f} % of {gib(mp['capacity_bytes'])}, "
+         f"{mp['projected_utilization'] * 100:.1f} % after a commit like the last ({mp['level']}"
+         f"{', stale' if mp.get('stale') else ''})" if "map_utilization" in mp else f"map unknown ({mp.get('error', '')})")
+    f = f"fs {fs['used_fraction'] * 100:.1f} % used, {gib(fs['available_bytes'])} free ({fs['level']})" \
+        if fs["used_fraction"] is not None else "fs unknown"
+    return (f"{'':<12} storage={st['level']}: {m}; {f}; yapd {gib(c['yapd.data.mdb']['allocated'])}, cometbft "
+            f"{gib(c['cometbft.data.total']['allocated'])} (blockstore {gib(c['cometbft.blockstore.db']['allocated'])}, "
+            f"wal {gib(c['cometbft.cs.wal']['allocated'])})")
+
+
 def print_status(rows):
     for r in rows:
         cs = ", ".join(f"{k}={v['state']}/{v['health']}/restarts={v['restarts']}" for k, v in r["containers"].items())
         if not r.get("rpc_ready"):
             print(f"{r['node']:<12} {r['role']:<9} RPC not ready ({r.get('error', '')[:80]}) [{cs or 'no containers'}]")
+            print(_storage_line(r))
             continue
         v = r["validator"]
         print(f"{r['node']:<12} {r['role']:<9} chain={r['chain_id']} height={r['height']} {r['progress']}"
               f" (last block {r['last_block_age_s']}s ago) peers={r['peers']} catching_up={r['catching_up']}"
               f" app_hash={r['app_hash'][:16]} state_root={str(r.get('state_root'))[:16]}"
               f" power={v['voting_power']}/{v['total_power']} [{cs}]")
+        print(_storage_line(r))
+
+
+def storage_expand(d, map_size_mib):
+    """Offline, verified map expansion (ADR-0032 §5): the containers must be stopped; `yap storage expand` takes
+    yapd's exclusive writer lock, runs verify-state before and after and compares the content digest. Then
+    compose.env is raised to the new size (never lowered)."""
+    d = os.path.abspath(d)
+    node = load_node(d)
+    map_size_mib = check_map_mib(map_size_mib)
+    require_stopped(d)
+    if not os.path.exists(os.path.join(d, "yapd", "data", "data.mdb")):
+        raise OpsError(f"{d}: no yapd database to expand")
+    r = yap(["--home", YAPD, "storage", "expand", "--map-size-mib", str(map_size_mib)],
+            [(os.path.join(d, "yapd"), YAPD, "rw")], node["uid"], node["gid"], check=False)
+    if r.returncode != 0:
+        raise OpsError(f"storage expand failed (exit {r.returncode}): {(r.stdout + r.stderr).strip()}")
+    res = localnet.kv(r.stdout)
+    env = read_compose_env(d)
+    if env and int(env.get("YAPD_MAP_SIZE_MIB", 0)) < map_size_mib:
+        update_compose_env(d, {"YAPD_MAP_SIZE_MIB": map_size_mib})
+        res["compose_env"] = f"YAPD_MAP_SIZE_MIB={map_size_mib}"
+    log(f"storage expand {d}: {res.get('status')} to {map_size_mib} MiB at height {res.get('height')}")
+    return res
 
 
 # ------------------------------------------------------------------ backup / restore
@@ -755,6 +926,8 @@ def backup(d, out, include_keys=False):
                         files.append(rel)
         if not include_keys:
             files = [f for f in files if f not in KEY_FILES]
+        need = sum(os.path.getsize(os.path.join(d, f)) for f in files)
+        require_space(os.path.dirname(os.path.abspath(out)), need, "the backup")
         manifest = {"format": "yapnode-backup/1", "node": node, "created_utc":
                     datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "includes_private_keys": include_keys, "verify_state": vs,
@@ -925,6 +1098,9 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
     node = dict(manifest["node"])
     uid, gid = runtime_ids(uid if uid is not None else node.get("uid"), gid if gid is not None else node.get("gid"))
     parent = os.path.dirname(d)
+    with tarfile.open(archive) as t:
+        need = sum(m.size for m in t.getmembers() if m.isfile())
+    require_space(parent, need, "the restore")
     os.makedirs(parent, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix=f".{os.path.basename(d)}.restore-", dir=parent)
     try:
@@ -1082,6 +1258,10 @@ def main(argv):
     c.add_argument("--private-network", action="store_true", help="peers on private addresses (addr_book_strict = false)")
     c.add_argument("--yapd-mem-limit", default="2g")
     c.add_argument("--cometbft-mem-limit", default="2g")
+    c.add_argument("--map-size-mib", type=int, help="yapd LMDB map in MiB: address space, not disk (default: the "
+                   "current compose.env value, else 16384; ADR-0032)")
+    c.add_argument("--storage-warn-percent", type=int, default=80)
+    c.add_argument("--storage-critical-percent", type=int, default=90)
     ln = sub.add_parser("localnet")
     ln.add_argument("--dir", required=True)
     ln.add_argument("--validators", type=int, default=4)
@@ -1094,6 +1274,9 @@ def main(argv):
     s = sub.add_parser("status")
     s.add_argument("--dir", required=True)
     s.add_argument("--json", action="store_true")
+    se = sub.add_parser("storage-expand")
+    se.add_argument("--dir", required=True)
+    se.add_argument("--map-size-mib", type=int, required=True)
     bk = sub.add_parser("backup")
     bk.add_argument("--dir", required=True)
     bk.add_argument("--out", required=True)
@@ -1131,7 +1314,8 @@ def main(argv):
         elif a.cmd == "configure":
             configure(a.dir, a.genesis, a.genesis_sha256, a.peer, a.external_address, a.p2p_port, a.rpc_port,
                       a.rpc_bind, a.p2p_bind, True, a.timeout_commit, a.metrics, 26660, a.private_network, None,
-                      a.yapd_mem_limit, a.cometbft_mem_limit)
+                      a.yapd_mem_limit, a.cometbft_mem_limit, None, a.map_size_mib, a.storage_warn_percent,
+                      a.storage_critical_percent)
             print(json.dumps(load_node(a.dir), indent=2))
         elif a.cmd == "localnet":
             net = localnet_init(a.dir, a.validators, a.full_nodes, a.chain_id, a.timeout_commit,
@@ -1143,6 +1327,8 @@ def main(argv):
                 print(json.dumps(rows, indent=2))
             else:
                 print_status(rows)
+        elif a.cmd == "storage-expand":
+            print(json.dumps(storage_expand(a.dir, a.map_size_mib), indent=2))
         elif a.cmd == "backup":
             m = backup(a.dir, a.out, a.include_keys)
             print(json.dumps({"archive": a.out, "verify_state": m["verify_state"],

@@ -29,6 +29,10 @@ x-yapd: &yapd
   <<: *hardening
   image: ${YAPCHAIN_IMAGE:-yapchain:local}
   network_mode: none
+  environment:  # ADR-0032: LMDB map (address space, not disk) and storage thresholds (defaults = yapd defaults)
+    YAPD_MAP_SIZE_MIB: ${YAPD_MAP_SIZE_MIB:-16384}
+    YAPD_STORAGE_WARN_PERCENT: ${YAPD_STORAGE_WARN_PERCENT:-80}
+    YAPD_STORAGE_CRITICAL_PERCENT: ${YAPD_STORAGE_CRITICAL_PERCENT:-90}
 
 x-cometbft: &cometbft
   <<: *hardening

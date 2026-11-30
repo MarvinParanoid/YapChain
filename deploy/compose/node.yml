@@ -36,6 +36,10 @@ services:
     <<: *hardening
     image: ${YAPCHAIN_IMAGE:-yapchain:local}
     network_mode: none
+    environment:  # ADR-0032: LMDB map (address space, not disk) and storage thresholds (defaults = yapd defaults)
+      YAPD_MAP_SIZE_MIB: ${YAPD_MAP_SIZE_MIB:-16384}
+      YAPD_STORAGE_WARN_PERCENT: ${YAPD_STORAGE_WARN_PERCENT:-80}
+      YAPD_STORAGE_CRITICAL_PERCENT: ${YAPD_STORAGE_CRITICAL_PERCENT:-90}
     volumes:
       - {type: bind, source: "${NODE_DIR:?NODE_DIR must point to an initialised node directory}/yapd", target: /var/lib/yapd, bind: {create_host_path: false}}
       - {type: bind, source: "${NODE_DIR}/abci", target: /run/yap/abci, bind: {create_host_path: false}}
