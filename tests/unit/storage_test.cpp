@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <catch2/catch_test_macros.hpp>
 
+#include <sched.h>
+#include <sys/mount.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <csignal>
+#include <cstdio>
+#include <cstring>
 #include <fstream>
 
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 #include <thread>
@@ -461,6 +467,7 @@ TEST_CASE("stats: pages, freelist reuse, tables, file system", "[storage][lmdb][
     const auto just_deleted = s.stats();
     CHECK(just_deleted.free_pages > 50);
     CHECK(just_deleted.reusable_free_pages + 50 < just_deleted.free_pages);
+    CHECK(just_deleted.last_commit_freed_pages > 50);  // the delete's own freed pages: the next commit's estimate
     put_one(s, 9);  // a later transaction makes the freed pages reusable
     const auto after = s.stats();
     CHECK(after.tables[static_cast<std::size_t>(Table::Smt)].entries == 0);
@@ -618,4 +625,88 @@ TEST_CASE("a live reader snapshot pins freed pages: they are not counted as head
     const auto released = s.stats();
     CHECK(released.reusable_free_pages + 10 >= released.free_pages);  // only the last commit's pages stay pinned
     CHECK(assess(released, {80, 90}).used_pages < assess(pinned, {80, 90}).used_pages);
+}
+
+// ---------------------------------------------------------------- disk full (ENOSPC), isolated
+
+namespace {
+
+/// Runs `body` in a child that has its own user and mount namespace with a `size_kib` tmpfs at `dir`. Returns the
+/// child's exit status, or 77 when unprivileged user namespaces are unavailable (e.g. restricted by AppArmor).
+int in_tmpfs_namespace(const std::filesystem::path& dir, unsigned size_kib, const std::function<int()>& body) {
+    const pid_t pid = ::fork();
+    if (pid < 0) return 99;
+    if (pid == 0) {
+        const uid_t uid = ::getuid();
+        const gid_t gid = ::getgid();
+        if (::unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0) ::_exit(77);
+        auto write_file = [](const char* path, const std::string& text) {
+            std::ofstream f(path);
+            f << text;
+            return static_cast<bool>(f.flush());
+        };
+        if (!write_file("/proc/self/setgroups", "deny") || !write_file("/proc/self/uid_map", "0 " + std::to_string(uid) + " 1") ||
+            !write_file("/proc/self/gid_map", "0 " + std::to_string(gid) + " 1")) {
+            ::_exit(77);
+        }
+        if (::mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) != 0) ::_exit(77);
+        const std::string opts = "size=" + std::to_string(size_kib) + "k";
+        if (::mount("tmpfs", dir.c_str(), "tmpfs", 0, opts.c_str()) != 0) ::_exit(77);
+        int rc = 98;
+        try {
+            rc = body();
+        } catch (...) {
+            rc = 97;
+        }
+        ::_exit(rc);
+    }
+    int status = 0;
+    if (::waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) return 96;
+    return WEXITSTATUS(status);
+}
+
+}  // namespace
+
+TEST_CASE("disk full (ENOSPC): the batch is rolled back, data intact, writes resume once space returns",
+          "[storage][lmdb][capacity][diskfull]") {
+    test::TempDir dir;
+    const auto mnt = dir.path() / "small";
+    std::filesystem::create_directories(mnt);
+    const int rc = in_tmpfs_namespace(mnt, 512, [&]() -> int {
+        const auto db = mnt / "data";
+        LmdbStore s(writer(db, 64 * kMiB));  // the map is far larger than the 512 KiB file system
+        std::uint32_t committed = 0;
+        int code = 0;
+        for (; committed < 1000; ++committed) {
+            WriteBatch b;
+            for (std::uint32_t i = 0; i < 8; ++i) b.put(Table::State, {static_cast<Byte>(committed >> 8), static_cast<Byte>(committed), static_cast<Byte>(i)}, Bytes(1000, 5));
+            try {
+                s.write(b);
+            } catch (const StorageFull&) {
+                return 10;  // must not be reported as a full map
+            } catch (const StorageError& e) {
+                code = e.code();
+                if (std::string(e.what()).find("bytes available") == std::string::npos) return 16;
+                break;
+            }
+        }
+        // ENOSPC when the write is refused outright, EIO when LMDB's write is short (its mapping); both name the
+        // remaining space.
+        std::fprintf(stderr, "disk full reported as errno %d (%s)\n", code, std::strerror(code));
+        if (code != ENOSPC && code != EIO) return 11;
+        if (committed == 0) return 12;
+        // Nothing of the failed batch is visible; everything committed before it is.
+        if (dump(s, Table::State).size() != committed * 8U) return 13;
+        const std::size_t entries = dump(s, Table::State).size();
+        // Space restored: grow the file system; the same batch now commits.
+        if (::mount(nullptr, mnt.c_str(), nullptr, MS_REMOUNT, "size=8m") != 0) return 14;
+        WriteBatch b;
+        for (std::uint32_t i = 0; i < 8; ++i) b.put(Table::State, {static_cast<Byte>(committed >> 8), static_cast<Byte>(committed), static_cast<Byte>(i)}, Bytes(1000, 5));
+        s.write(b);
+        if (dump(s, Table::State).size() != entries + 8) return 15;
+        return 0;
+    });
+    if (rc == 77) SKIP("unprivileged user namespaces are not available here (ENOSPC is covered by the live EFBIG test)");
+    INFO("child status " << rc);
+    CHECK(rc == 0);
 }

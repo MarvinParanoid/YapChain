@@ -149,9 +149,12 @@ void Application::handle(const pb::Request& request, pb::Response& response) {
         throw;
     } catch (const storage::StorageError& e) {
         failure_ = e.what();
-        if (e.code() == ENOSPC || e.code() == EFBIG || e.code() == EDQUOT) {
-            *failure_ += " — the disk (or a file size limit) is full; the database is intact at the last Commit. "
-                         "Remedy: free or add space and restart; nothing is deleted (ADR-0032)";
+        if (e.code() == ENOSPC || e.code() == EFBIG || e.code() == EDQUOT || e.code() == EIO) {
+            // LMDB reports a short write as EIO: usually a full disk or a file size limit, possibly a failing disk.
+            *failure_ += " — writing the database failed (disk or file size limit full; LMDB reports a short write "
+                         "as an I/O error, which can also mean a failing disk); the database is intact at the last "
+                         "Commit. Remedy: free or add space (or check the disk) and restart; nothing is deleted "
+                         "(ADR-0032)";
         }
         log("FATAL: " + *failure_);
         throw;

@@ -70,7 +70,13 @@ CapacityAssessment assess(const StorageStats& s, const Thresholds& t) {
     const std::uint64_t unallocated_pages = a.capacity_pages > s.high_water_pages ? a.capacity_pages - s.high_water_pages : 0;
     a.headroom_bytes = (unallocated_pages + free) * s.page_size;
     a.map_utilization = a.capacity_pages == 0 ? 1.0 : static_cast<double>(a.used_pages) / static_cast<double>(a.capacity_pages);
-    a.map_level = level_of(a.map_utilization, t);
+    const std::uint64_t projected = a.used_pages + s.last_commit_freed_pages;
+    a.projected_utilization =
+        a.capacity_pages == 0 || projected >= a.capacity_pages ? 1.0
+                                                               : static_cast<double>(projected) / static_cast<double>(a.capacity_pages);
+    const std::uint64_t next = s.last_commit_freed_pages * s.page_size;
+    a.next_commit_headroom_bytes = a.headroom_bytes > next ? a.headroom_bytes - next : 0;
+    a.map_level = level_of(a.projected_utilization, t);
     if (s.fs_total_bytes && s.fs_available_bytes && *s.fs_total_bytes > 0) {
         const double avail = static_cast<double>(*s.fs_available_bytes) / static_cast<double>(*s.fs_total_bytes);
         a.fs_utilization = avail >= 1.0 ? 0.0 : 1.0 - avail;

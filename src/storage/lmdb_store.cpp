@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <lmdb.h>
 #include <sys/file.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -292,7 +293,32 @@ void LmdbStore::write(const WriteBatch& batch) {
         }
     }
     fault_point("before_commit");
-    txn.commit();  // synced to disk before returning (no MDB_NOSYNC)
+    try {
+        txn.commit();  // synced to disk before returning (no MDB_NOSYNC)
+    } catch (const StorageFull&) {
+        throw;
+    } catch (const StorageError& e) {
+        // LMDB reports a short write (disk full mid-write, or a file size limit) as EIO; a write refused outright
+        // is ENOSPC/EFBIG/EDQUOT. Name the space actually left so the operator can tell a full disk from a
+        // failing one (ADR-0032 §8). The transaction was aborted: nothing of it is applied.
+        const int c = e.code();
+        if (c == EIO || c == ENOSPC || c == EFBIG || c == EDQUOT) {
+            std::string why = std::string(e.what()) + " [writing " + (impl_->dir / "data.mdb").string();
+            struct statvfs vfs{};
+            if (::statvfs(impl_->dir.c_str(), &vfs) == 0) {
+                why += "; file system: " + std::to_string(static_cast<std::uint64_t>(vfs.f_bavail) * vfs.f_frsize) +
+                       " bytes available";
+            }
+            struct rlimit fs_limit{};
+            if (::getrlimit(RLIMIT_FSIZE, &fs_limit) == 0 && fs_limit.rlim_cur != RLIM_INFINITY) {
+                why += "; process file size limit: " + std::to_string(static_cast<std::uint64_t>(fs_limit.rlim_cur)) +
+                       " bytes";
+            }
+            why += "]";
+            throw StorageError(why, c);
+        }
+        throw;
+    }
     fault_point("after_commit");
 }
 
@@ -367,7 +393,8 @@ StorageStats LmdbStore::stats() const {
         // Records the next writer may reuse: key (txnid of the freeing transaction) below the oldest of this
         // snapshot's txnid (the last commit, whose freed pages the previous meta page still references) and every
         // live reader's txnid -- LMDB's mdb_find_oldest()/mdb_page_alloc() rule.
-        std::uint64_t oldest = mdb_txn_id(txn.get());
+        const std::uint64_t last_commit = mdb_txn_id(txn.get());
+        std::uint64_t oldest = last_commit;
         mdb_reader_list(
             impl_->env,
             [](const char* msg, void* ctx) -> int {
@@ -395,6 +422,7 @@ StorageStats LmdbStore::stats() const {
             std::size_t freed_by = 0;
             if (k.mv_size == sizeof freed_by) std::memcpy(&freed_by, k.mv_data, sizeof freed_by);
             if (k.mv_size == sizeof freed_by && freed_by < oldest) s.reusable_free_pages += n;
+            if (k.mv_size == sizeof freed_by && freed_by == last_commit) s.last_commit_freed_pages += n;
             rc = mdb_cursor_get(cur.get(), &k, &v, MDB_NEXT);
         }
         if (rc != MDB_NOTFOUND) throw_lmdb(rc, "mdb_cursor_get(freelist)");

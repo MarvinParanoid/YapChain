@@ -82,10 +82,13 @@ std::string status_json(const StorageStats& s, const CapacityAssessment& a, cons
     j += ",\"high_water_pages\":" + std::to_string(s.high_water_pages);
     j += ",\"free_pages\":" + std::to_string(s.free_pages);
     j += ",\"reusable_free_pages\":" + std::to_string(s.reusable_free_pages);
+    j += ",\"last_commit_freed_pages\":" + std::to_string(s.last_commit_freed_pages);
     j += ",\"used_pages\":" + std::to_string(a.used_pages);
     j += ",\"capacity_pages\":" + std::to_string(a.capacity_pages);
     j += ",\"headroom_bytes\":" + std::to_string(a.headroom_bytes);
     j += ",\"map_utilization\":" + fixed(a.map_utilization, 6);
+    j += ",\"projected_utilization\":" + fixed(a.projected_utilization, 6);
+    j += ",\"next_commit_headroom_bytes\":" + std::to_string(a.next_commit_headroom_bytes);
     j += ",\"fs_utilization\":" + (a.fs_utilization ? fixed(*a.fs_utilization, 6) : std::string("null"));
     j += ",\"file_logical_bytes\":" + std::to_string(s.file_logical_bytes);
     j += ",\"file_physical_bytes\":" + std::to_string(s.file_physical_bytes);
@@ -97,7 +100,8 @@ std::string status_json(const StorageStats& s, const CapacityAssessment& a, cons
 
 std::string status_summary(const StorageStats& s, const CapacityAssessment& a) {
     std::string out = "storage " + std::string(level_name(a.level)) + ": map " + fixed(a.map_utilization * 100.0, 1) +
-                      " % used of " + mib(s.capacity_bytes) + " (headroom " + mib(a.headroom_bytes) + ", free pages " +
+                      " % used of " + mib(s.capacity_bytes) + ", " + fixed(a.projected_utilization * 100.0, 1) +
+                      " % after a commit like the last (headroom " + mib(a.headroom_bytes) + ", free pages " +
                       std::to_string(s.free_pages) + " of which reusable " + std::to_string(s.reusable_free_pages) +
                       ", file " + mib(s.file_logical_bytes) + ")";
     if (a.fs_utilization) {

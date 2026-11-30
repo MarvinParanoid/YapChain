@@ -100,8 +100,11 @@ void register_storage(CLI::App& app, Context& ctx) {
         out("high_water_pages", s.high_water_pages);
         out("free_pages", s.free_pages);
         out("reusable_free_pages", s.reusable_free_pages);
+        out("last_commit_freed_pages", s.last_commit_freed_pages);
         out("used_pages", a.used_pages);
         out("map_used_percent", std::to_string(a.map_utilization * 100.0).substr(0, 6));
+        out("map_projected_percent", std::to_string(a.projected_utilization * 100.0).substr(0, 6));
+        out("next_commit_headroom_mib", mib_of(a.next_commit_headroom_bytes));
         out("headroom_mib", mib_of(a.headroom_bytes));
         out("file_logical_bytes", s.file_logical_bytes);
         out("file_physical_bytes", s.file_physical_bytes);

@@ -66,6 +66,25 @@ TEST_CASE("assessment counts reusable free pages as capacity, pinned ones as use
     CHECK_THROWS_AS(assess(stats(1000, 1, 0), {90, 80}), std::invalid_argument);
 }
 
+TEST_CASE("the level follows the projection after a commit as large as the last one", "[storage][capacity]") {
+    // 50 % used now, but the last commit rewrote 400 pages: the next one needs about as many.
+    auto s = stats(1000, 900, 400);
+    s.last_commit_freed_pages = 400;
+    const auto a = assess(s, {80, 90});
+    CHECK(a.map_utilization == 0.5);
+    CHECK(a.projected_utilization == 0.9);
+    CHECK(a.map_level == StorageLevel::Critical);
+    CHECK(a.next_commit_headroom_bytes == (500 - 400) * 4096);
+    // The M2.8.3 live MAP_FULL case: 2 826 of 4 096 pages used, the last commit freed 1 283 -> beyond the map.
+    auto f = stats(4096, 4096, 1270);
+    f.last_commit_freed_pages = 1283;
+    const auto b = assess(f, {80, 90});
+    CHECK(b.map_utilization < 0.7);
+    CHECK(b.projected_utilization == 1.0);
+    CHECK(b.next_commit_headroom_bytes == 0);
+    CHECK(b.map_level == StorageLevel::Critical);
+}
+
 TEST_CASE("file system level and disk-limited capacity", "[storage][capacity]") {
     auto s = stats(1000, 100, 0);
     s.fs_total_bytes = 100 * 4096;

@@ -8,6 +8,10 @@
 //   live reader. Only those "reusable" pages count as headroom; the rest are reported but not relied on. With
 //   random-key SMT updates a block rewrites most of the tree, so pinned free pages can be ~half the file at
 //   MAP_FULL (M2.8.2 H2: 1 922 free of 4 089 pages).
+// - The next commit needs about as many new pages as the last commit freed (copy-on-write: every page a commit
+//   writes replaces one it frees). The level is therefore taken from the projected utilisation after a commit of
+//   the same size, not from the current one (M2.8.3 live MAP_FULL run: 68 % used just before the failure, the
+//   projection 100 %).
 // - Thresholds only report a state; they never stop the node. MAP_FULL stays a fail-stop.
 #pragma once
 
@@ -49,6 +53,7 @@ struct StorageStats {
     std::uint64_t high_water_pages = 0;           ///< last_pgno + 1: pages ever allocated (file length)
     std::uint64_t free_pages = 0;                 ///< all freelist pages
     std::uint64_t reusable_free_pages = 0;        ///< freelist pages the next writer may reuse (header comment)
+    std::uint64_t last_commit_freed_pages = 0;    ///< pages the last commit freed: ~ what the next one allocates
     std::uint64_t file_logical_bytes = 0;         ///< data.mdb st_size
     std::uint64_t file_physical_bytes = 0;        ///< data.mdb st_blocks * 512
     std::optional<std::uint64_t> fs_total_bytes;  ///< file system holding data.mdb (statvfs)
@@ -70,6 +75,8 @@ struct CapacityAssessment {
     std::uint64_t used_pages = 0;        ///< high water - reusable free (pinned free pages count as used)
     std::uint64_t headroom_bytes = 0;    ///< (capacity - high water + reusable free) pages, in bytes
     double map_utilization = 0.0;        ///< used / capacity, 0..1
+    double projected_utilization = 0.0;  ///< (used + last commit's pages) / capacity, capped at 1: drives map_level
+    std::uint64_t next_commit_headroom_bytes = 0;  ///< headroom minus the last commit's pages (0 if negative)
     std::optional<double> fs_utilization;  ///< 1 - available / total
     bool disk_limited = false;           ///< the file system has less room than the unallocated map
     StorageLevel map_level = StorageLevel::Ok;
