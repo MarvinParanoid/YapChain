@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent reference for state encodings (protocol.md §7) and genesis (§11, ADR-0016, ADR-0021)."""
+"""Independent reference for state encodings (protocol.md §7) and genesis (§11, ADR-0016, ADR-0021), protocol v2."""
 import hashlib
 import json
 import re
@@ -43,8 +43,12 @@ def key_achievement(i, a):
     return b"\x06" + u(4, i) + u(4, a)
 
 
+CHAIN_STATE_FIELDS = ("last_change_height", "last_change_time_ms", "total_supply", "total_minted", "total_burned",
+                      "closed_periods", "skipped_periods")
+
+
 def enc_chain_state(cs):
-    return b"".join(u(8, cs[k]) for k in ("height", "last_time_ms", "total_supply", "total_minted", "total_burned"))
+    return b"".join(u(8, cs[k]) for k in CHAIN_STATE_FIELDS)
 
 
 def enc_account(balance, nonce):
@@ -82,7 +86,7 @@ def encode_genesis(g):
 
 
 def genesis_hash(g):
-    return tx_ref.tagged_hash("YAP/genesis/v1", encode_genesis(g))
+    return tx_ref.tagged_hash("YAP/genesis/v2", encode_genesis(g))
 
 
 def _name_ok(s):
@@ -96,8 +100,14 @@ def params_error(p):
         return "params"
     if p["max_issuance"] < 1 or not 256 <= p["max_tx_bytes"] <= 65536 or p["max_memo_bytes"] > 1024:
         return "params"
-    if min(p["max_tx_ttl_blocks"], p["epoch_length_blocks"], p["max_attestation_validity_s"],
-           p["max_claims_per_subject_per_epoch"]) < 1:
+    if p["min_fee"] + p["account_creation_fee"] > U64_MAX:
+        return "params"
+    if (p["issuance_per_period"] < 1 or p["settlement_period_ms"] < 60_000 or p["max_catchup_periods"] < 1
+            or p["max_catchup_periods"] * p["issuance_per_period"] > U64_MAX):
+        return "params"
+    if not 1 <= p["max_tx_ttl_ms"] <= 86_400_000 or p["epoch_length_ms"] < 60_000:
+        return "params"
+    if min(p["max_attestation_validity_s"], p["max_claims_per_subject_per_epoch"]) < 1:
         return "params"
     return None
 
@@ -141,8 +151,14 @@ def validate_genesis(g):
     return None
 
 
+def genesis_chain_state(g):
+    supply = sum(a["balance"] for a in g["accounts"])
+    return {"last_change_height": 0, "last_change_time_ms": g["genesis_time_ms"], "total_supply": supply,
+            "total_minted": supply, "total_burned": 0, "closed_periods": 0, "skipped_periods": 0}
+
+
 def initial_state(g):
-    """§11.4 item 3: dict raw_key -> value bytes."""
+    """§11.4 item 4: dict raw_key -> value bytes."""
     st = {key_params(): tx_ref.encode_params(g["params"])}
     for a in g["accounts"]:
         st[key_account(a["account_id"])] = enc_account(a["balance"], 0)
@@ -152,9 +168,7 @@ def initial_state(g):
         st[key_issuer(i["issuer_id"])] = enc_issuer(i)
     for a in g["achievements"]:
         st[key_achievement(a["issuer_id"], a["achievement_id"])] = enc_achievement(a)
-    supply = sum(a["balance"] for a in g["accounts"])
-    st[key_chain_state()] = enc_chain_state({"height": 0, "last_time_ms": g["genesis_time_ms"],
-                                             "total_supply": supply, "total_minted": supply, "total_burned": 0})
+    st[key_chain_state()] = enc_chain_state(genesis_chain_state(g))
     return st
 
 

@@ -20,7 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
 from mock_rpc import MockRpc, chain_answer, query_result, status_result  # noqa: E402
 import ed25519_ref  # noqa: E402
 import tx_ref  # noqa: E402

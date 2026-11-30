@@ -41,7 +41,7 @@ if(YAP_BUILD_TESTS)
     vectors/blocks_vectors_test.cpp
     vectors/devblock_vectors_test.cpp)
   target_link_libraries(yap_vector_tests PRIVATE yap_test_support nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
-  target_compile_definitions(yap_vector_tests PRIVATE YAP_TEST_VECTORS_DIR="${PROJECT_SOURCE_DIR}/test-vectors")
+  target_compile_definitions(yap_vector_tests PRIVATE YAP_TEST_VECTORS_DIR="${PROJECT_SOURCE_DIR}/test-vectors/v1")  # TEMP-V1-PIN (M2.8.4c C1)
   yap_target_warnings(yap_vector_tests)
   catch_discover_tests(yap_vector_tests TEST_PREFIX "vectors:")
 

@@ -1,5 +1,6 @@
 {
  "generator": "tools/refgen/refgen.py",
+ "protocol": 2,
  "vectors": {
   "rfc6962": [
    {
@@ -474,5 +475,5 @@
    "root": "20a6aa06cd8c56dbef19d79d05bd757e19db82d94d19a6d826c632bd59665b62"
   }
  },
- "version": 1
+ "version": 2
 }

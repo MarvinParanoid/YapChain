@@ -15,7 +15,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REFGEN = os.path.normpath(os.path.join(HERE, "..", "..", "tools", "refgen"))
+REFGEN = os.path.normpath(os.path.join(HERE, "..", "..", "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
 if REFGEN not in sys.path:
     sys.path.insert(0, REFGEN)
 import bech32m_ref  # noqa: E402

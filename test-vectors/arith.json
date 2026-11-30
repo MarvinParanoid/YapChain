@@ -1,5 +1,6 @@
 {
  "generator": "tools/refgen/refgen.py",
+ "protocol": 2,
  "vectors": {
   "checked_add": [
    {
@@ -382,5 +383,5 @@
    }
   ]
  },
- "version": 1
+ "version": 2
 }

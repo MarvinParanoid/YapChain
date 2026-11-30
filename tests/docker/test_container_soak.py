@@ -39,7 +39,7 @@ from dockernet import Fail, check, wait_until, step, sh, DOCKER  # noqa: E402
 import livenet  # noqa: E402
 from livenet import note, FEE, YIP  # noqa: E402
 
-sys.path.insert(0, os.path.join(dn.ROOT, "tools", "refgen"))
+sys.path.insert(0, os.path.join(dn.ROOT, "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
 import tx_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
 import bech32m_ref  # noqa: E402

@@ -1,5 +1,6 @@
 {
  "generator": "tools/refgen/refgen.py",
+ "protocol": 2,
  "vectors": {
   "invalid": [
    {
@@ -252,5 +253,5 @@
    }
   ]
  },
- "version": 1
+ "version": 2
 }

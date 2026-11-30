@@ -1,481 +1,627 @@
 {
  "generator": "tools/refgen/refgen.py",
+ "protocol": 2,
  "vectors": {
-  "cases": [
+  "operator_allocation": [
    {
-    "credits": [
-     {
-      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "600000"
-     },
-     {
-      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "200000"
-     },
-     {
-      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
-      "amount": "300000"
-     },
-     {
-      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
-      "amount": "300000"
-     },
-     {
-      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
-      "amount": "300000"
-     },
-     {
-      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
-      "amount": "300000"
-     }
-    ],
-    "last_commit": [
+    "allocation": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "10"
+      "amount": "2500000000000"
      },
      {
       "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
-      "power": "10"
+      "amount": "2500000000000"
      },
      {
       "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 2,
-      "power": "10"
+      "amount": "2500000000000"
      },
      {
       "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 2,
-      "power": "10"
+      "amount": "2500000000000"
      }
     ],
-    "minted": "2000000",
-    "name": "all_four_signed",
-    "params": {
-     "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
-     "fee_burn_bps": "5000",
-     "max_attestation_validity_s": "604800",
-     "max_claims_per_subject_per_epoch": "20",
-     "max_issuance": "1000000000000000",
-     "max_memo_bytes": "128",
-     "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
-     "min_fee": "1000",
-     "reward_pool_bps": "3000",
-     "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
-    },
-    "total_minted_before": "0",
+    "name": "four_equal",
+    "total": "10000000000000",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
-      "power": "10",
-      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+      "power": "10"
      },
      {
       "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
-      "power": "10",
-      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+      "power": "10"
      },
      {
       "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
-      "power": "10",
-      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+      "power": "10"
      },
      {
       "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
-      "power": "10",
-      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+      "power": "10"
      }
     ]
    },
    {
-    "credits": [
-     {
-      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "600000"
-     },
-     {
-      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "200000"
-     },
-     {
-      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
-      "amount": "400000"
-     },
-     {
-      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
-      "amount": "400000"
-     },
-     {
-      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
-      "amount": "400000"
-     }
-    ],
-    "last_commit": [
+    "allocation": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 1,
-      "power": "10"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 2,
-      "power": "10"
+      "amount": "10000000000000"
      }
     ],
-    "minted": "2000000",
-    "name": "three_of_four_signed_one_absent",
-    "params": {
-     "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
-     "fee_burn_bps": "5000",
-     "max_attestation_validity_s": "604800",
-     "max_claims_per_subject_per_epoch": "20",
-     "max_issuance": "1000000000000000",
-     "max_memo_bytes": "128",
-     "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
-     "min_fee": "1000",
-     "reward_pool_bps": "3000",
-     "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
-    },
-    "total_minted_before": "0",
+    "name": "single",
+    "total": "10000000000000",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
-      "power": "10",
-      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
-      "power": "10",
-      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
-      "power": "10",
-      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
-      "power": "10",
-      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+      "power": "10"
      }
     ]
    },
    {
-    "credits": [
-     {
-      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "600000"
-     },
-     {
-      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "200000"
-     },
-     {
-      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
-      "amount": "400000"
-     },
-     {
-      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
-      "amount": "400000"
-     },
-     {
-      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
-      "amount": "400000"
-     }
-    ],
-    "last_commit": [
+    "allocation": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "10"
+      "amount": "2307692307692"
      },
      {
       "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 3,
-      "power": "10"
+      "amount": "5384615384615"
      },
      {
       "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 2,
-      "power": "10"
+      "amount": "769230769231"
      },
      {
       "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 2,
-      "power": "10"
+      "amount": "1538461538462"
      }
     ],
-    "minted": "2000000",
-    "name": "nil_vote_gets_nothing",
-    "params": {
-     "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
-     "fee_burn_bps": "5000",
-     "max_attestation_validity_s": "604800",
-     "max_claims_per_subject_per_epoch": "20",
-     "max_issuance": "1000000000000000",
-     "max_memo_bytes": "128",
-     "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
-     "min_fee": "1000",
-     "reward_pool_bps": "3000",
-     "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
-    },
-    "total_minted_before": "0",
+    "name": "unequal",
+    "total": "10000000000000",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
-      "power": "10",
-      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
-      "power": "10",
-      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
-      "power": "10",
-      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
-      "power": "10",
-      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
-     }
-    ]
-   },
-   {
-    "credits": [
-     {
-      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "600000"
-     },
-     {
-      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "1400000"
-     }
-    ],
-    "last_commit": [],
-    "minted": "2000000",
-    "name": "height_1_empty_commit",
-    "params": {
-     "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
-     "fee_burn_bps": "5000",
-     "max_attestation_validity_s": "604800",
-     "max_claims_per_subject_per_epoch": "20",
-     "max_issuance": "1000000000000000",
-     "max_memo_bytes": "128",
-     "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
-     "min_fee": "1000",
-     "reward_pool_bps": "3000",
-     "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
-    },
-    "total_minted_before": "0",
-    "validators": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
-      "power": "10",
-      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
-      "power": "10",
-      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
-      "power": "10",
-      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
-      "power": "10",
-      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
-     }
-    ]
-   },
-   {
-    "credits": [
-     {
-      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "600000"
-     },
-     {
-      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "1400000"
-     }
-    ],
-    "last_commit": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 1,
-      "power": "10"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 3,
-      "power": "10"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 1,
-      "power": "10"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 1,
-      "power": "10"
-     }
-    ],
-    "minted": "2000000",
-    "name": "nobody_signed",
-    "params": {
-     "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
-     "fee_burn_bps": "5000",
-     "max_attestation_validity_s": "604800",
-     "max_claims_per_subject_per_epoch": "20",
-     "max_issuance": "1000000000000000",
-     "max_memo_bytes": "128",
-     "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
-     "min_fee": "1000",
-     "reward_pool_bps": "3000",
-     "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
-    },
-    "total_minted_before": "0",
-    "validators": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
-      "power": "10",
-      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
-      "power": "10",
-      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
-      "power": "10",
-      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
-      "power": "10",
-      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
-     }
-    ]
-   },
-   {
-    "credits": [
-     {
-      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "300000"
-     },
-     {
-      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "100003"
-     },
-     {
-      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
-      "amount": "180000"
-     },
-     {
-      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
-      "amount": "420000"
-     }
-    ],
-    "last_commit": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
       "power": "3"
      },
      {
       "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
       "power": "7"
      },
      {
       "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 1,
       "power": "1"
      },
      {
       "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 1,
       "power": "2"
      }
+    ]
+   },
+   {
+    "allocation": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "amount": "4"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "amount": "3"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "amount": "3"
+     }
     ],
-    "minted": "1000003",
-    "name": "unequal_power_remainder",
+    "name": "ties_by_address",
+    "total": "10",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "power": "1"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "power": "1"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "power": "1"
+     }
+    ]
+   },
+   {
+    "allocation": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "amount": "1428571428572"
+     },
+     {
+      "address": "18aa79592306b165982187bccdd14a485d468f4c",
+      "amount": "1428571428572"
+     },
+     {
+      "address": "1a88f9bfb7d249d3b7f144c3dc5b4c00c6495f81",
+      "amount": "1428571428572"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "amount": "1428571428571"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "amount": "1428571428571"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "amount": "1428571428571"
+     },
+     {
+      "address": "87fe5341554e1dc4739c30cb7c1806aba5969c8f",
+      "amount": "1428571428571"
+     }
+    ],
+    "name": "seven_equal",
+    "total": "10000000000000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "power": "10"
+     },
+     {
+      "address": "18aa79592306b165982187bccdd14a485d468f4c",
+      "power": "10"
+     },
+     {
+      "address": "1a88f9bfb7d249d3b7f144c3dc5b4c00c6495f81",
+      "power": "10"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "power": "10"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "power": "10"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "power": "10"
+     },
+     {
+      "address": "87fe5341554e1dc4739c30cb7c1806aba5969c8f",
+      "power": "10"
+     }
+    ]
+   }
+  ],
+  "settlement": [
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "due": false,
+    "genesis_time_ms": "1767225600000",
+    "name": "before_first_boundary",
     "params": {
+     "account_creation_fee": "1000000",
      "attestation_clock_skew_s": "300",
-     "block_reward": "1000003",
-     "epoch_length_blocks": "43200",
+     "epoch_length_ms": "86400000",
      "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
      "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
      "max_claims_per_subject_per_epoch": "20",
      "max_issuance": "1000000000000000",
      "max_memo_bytes": "128",
      "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
+     "max_tx_ttl_ms": "3600000",
      "min_fee": "1000",
      "reward_pool_bps": "3000",
      "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
     },
-    "total_minted_before": "0",
+    "time_ms": "1767229199999",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "300000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "100000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "150000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "150000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "150000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "150000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "1000000000",
+    "name": "first_boundary_exact",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767229200000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "1",
+     "skipped_periods": "0",
+     "total_minted": "200001000000000"
+    },
+    "due": false,
+    "genesis_time_ms": "1767225600000",
+    "name": "same_period_already_closed",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "time_ms": "1767229500000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "300000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "100000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "600000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "1000000000",
+    "name": "one_validator",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767229200001",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "300000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "100000005"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "85714285"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "85714285"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "85714285"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "85714285"
+     },
+     {
+      "account_id": "7b8f79726f4928f5896bf54df7bca61b281245060899d8eb753700910caa09ae",
+      "amount": "85714285"
+     },
+     {
+      "account_id": "87941f8dbc78b0aa7257a94fe85bbfb2619d4512e5071b14385f9a705089cf43",
+      "amount": "85714285"
+     },
+     {
+      "account_id": "d0f3ad37272b63e806fed2504df4b570eae46ae58cb15897fa68ebe36c7d6dc0",
+      "amount": "85714285"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "1000000000",
+    "name": "seven_equal_remainder",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767229200001",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "18aa79592306b165982187bccdd14a485d468f4c",
+      "consensus_pubkey": "fd49a6c8392ca30ce1ae6ec757abd000c772ffb054352530779d67ec85103da0",
+      "power": "10",
+      "reward_account": "d0f3ad37272b63e806fed2504df4b570eae46ae58cb15897fa68ebe36c7d6dc0"
+     },
+     {
+      "address": "1a88f9bfb7d249d3b7f144c3dc5b4c00c6495f81",
+      "consensus_pubkey": "01f9b1b4ed88e4514581cf6dd3715ee5819ee3531bbb8a42262e4b6d9b6b553d",
+      "power": "10",
+      "reward_account": "7b8f79726f4928f5896bf54df7bca61b281245060899d8eb753700910caa09ae"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     },
+     {
+      "address": "87fe5341554e1dc4739c30cb7c1806aba5969c8f",
+      "consensus_pubkey": "ae2d608ee2667debd5d72d4624e0f7783cb682de2aac89bb7d091911bbfc3b30",
+      "power": "10",
+      "reward_account": "87941f8dbc78b0aa7257a94fe85bbfb2619d4512e5071b14385f9a705089cf43"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "300000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "100000001"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "138461538"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "323076923"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "92307692"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "46153846"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "1000000000",
+    "name": "unequal_power",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767229200001",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
@@ -504,6 +650,85 @@
     ]
    },
    {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "300000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "100000001"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "599999999"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "1000000000",
+    "name": "power_near_2_60",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767229200001",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "1152921504606846973",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "1",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "1",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "1",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
     "credits": [
      {
       "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
@@ -511,62 +736,50 @@
      },
      {
       "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "333403"
+      "amount": "333404"
      },
      {
       "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
-      "amount": "111099"
+      "amount": "83324"
      },
      {
       "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
-      "amount": "111099"
+      "amount": "83324"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "83324"
      },
      {
       "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
-      "amount": "111099"
+      "amount": "83324"
      }
     ],
-    "last_commit": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "5"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
-      "power": "5"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 2,
-      "power": "5"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 1,
-      "power": "5"
-     }
-    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
     "minted": "999999",
     "name": "odd_split_bps",
     "params": {
+     "account_creation_fee": "1000000",
      "attestation_clock_skew_s": "300",
-     "block_reward": "999999",
-     "epoch_length_blocks": "43200",
+     "epoch_length_ms": "86400000",
      "fee_burn_bps": "5000",
+     "issuance_per_period": "999999",
      "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
      "max_claims_per_subject_per_epoch": "20",
      "max_issuance": "1000000000000000",
      "max_memo_bytes": "128",
      "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
+     "max_tx_ttl_ms": "3600000",
      "min_fee": "1000",
      "reward_pool_bps": "3333",
      "reward_treasury_bps": "3334",
-     "reward_validators_bps": "3333"
+     "reward_validators_bps": "3333",
+     "settlement_period_ms": "3600000"
     },
-    "total_minted_before": "0",
+    "skipped_periods": "0",
+    "time_ms": "1767229200001",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
@@ -595,57 +808,63 @@
     ]
    },
    {
+    "before": {
+     "closed_periods": "10",
+     "skipped_periods": "0",
+     "total_minted": "200010000000000"
+    },
+    "closed_periods": "16",
     "credits": [
      {
       "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
-      "amount": "1"
+      "amount": "1800000000"
      },
      {
       "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
-      "amount": "4"
+      "amount": "600000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "900000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "900000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "900000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "900000000"
      }
     ],
-    "last_commit": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 2,
-      "power": "10"
-     }
-    ],
-    "minted": "5",
-    "name": "partial_last_reward",
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "6000000000",
+    "name": "catchup_6",
     "params": {
+     "account_creation_fee": "1000000",
      "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
+     "epoch_length_ms": "86400000",
      "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
      "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
      "max_claims_per_subject_per_epoch": "20",
      "max_issuance": "1000000000000000",
      "max_memo_bytes": "128",
      "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
+     "max_tx_ttl_ms": "3600000",
      "min_fee": "1000",
      "reward_pool_bps": "3000",
      "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
     },
-    "total_minted_before": "999999999999995",
+    "skipped_periods": "0",
+    "time_ms": "1767283203000",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
@@ -674,53 +893,468 @@
     ]
    },
    {
+    "before": {
+     "closed_periods": "10",
+     "skipped_periods": "0",
+     "total_minted": "200010000000000"
+    },
+    "closed_periods": "34",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "7200000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "2400000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "3600000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "24000000000",
+    "name": "catchup_24_exactly",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767348000000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "10",
+     "skipped_periods": "0",
+     "total_minted": "200010000000000"
+    },
+    "closed_periods": "58",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "7200000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "2400000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "3600000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "24000000000",
+    "name": "catchup_48_skips_24",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "24",
+    "time_ms": "1767434400000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "10",
+     "skipped_periods": "0",
+     "total_minted": "200010000000000"
+    },
+    "closed_periods": "178",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "7200000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "2400000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "3600000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "3600000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "24000000000",
+    "name": "catchup_168_skips_144",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "144",
+    "time_ms": "1767866400001",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "800000",
+     "skipped_periods": "0",
+     "total_minted": "999999500000000"
+    },
+    "closed_periods": "800001",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "150000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "50000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "75000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "75000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "75000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "75000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "500000000",
+    "name": "cap_partial_single",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "4647229200000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "15",
+     "skipped_periods": "0",
+     "total_minted": "999997500000000"
+    },
+    "closed_periods": "20",
+    "credits": [
+     {
+      "account_id": "1db7ea8d43638562a28976bd8341698ef2adab3cd0b38d3bc0443909918dcbde",
+      "amount": "750000000"
+     },
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "250000000"
+     },
+     {
+      "account_id": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d",
+      "amount": "375000000"
+     },
+     {
+      "account_id": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354",
+      "amount": "375000000"
+     },
+     {
+      "account_id": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe",
+      "amount": "375000000"
+     },
+     {
+      "account_id": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e",
+      "amount": "375000000"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "2500000000",
+    "name": "cap_partial_in_catchup",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767297600000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "2",
+     "skipped_periods": "0",
+     "total_minted": "999999999999999"
+    },
+    "closed_periods": "3",
     "credits": [
      {
       "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
       "amount": "1"
      }
     ],
-    "last_commit": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 2,
-      "power": "10"
-     }
-    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
     "minted": "1",
     "name": "one_yip_left",
     "params": {
+     "account_creation_fee": "1000000",
      "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
+     "epoch_length_ms": "86400000",
      "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
      "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
      "max_claims_per_subject_per_epoch": "20",
      "max_issuance": "1000000000000000",
      "max_memo_bytes": "128",
      "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
+     "max_tx_ttl_ms": "3600000",
      "min_fee": "1000",
      "reward_pool_bps": "3000",
      "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
     },
-    "total_minted_before": "999999999999999",
+    "skipped_periods": "0",
+    "time_ms": "1767236400000",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
@@ -749,48 +1383,99 @@
     ]
    },
    {
-    "credits": [],
-    "last_commit": [
-     {
-      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
-      "flag": 2,
-      "power": "10"
-     },
-     {
-      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
-      "flag": 2,
-      "power": "10"
-     }
-    ],
-    "minted": "0",
-    "name": "cap_reached",
+    "before": {
+     "closed_periods": "800000",
+     "skipped_periods": "0",
+     "total_minted": "1000000000000000"
+    },
+    "due": false,
+    "genesis_time_ms": "1767225600000",
+    "name": "cap_reached_not_due",
     "params": {
+     "account_creation_fee": "1000000",
      "attestation_clock_skew_s": "300",
-     "block_reward": "2000000",
-     "epoch_length_blocks": "43200",
+     "epoch_length_ms": "86400000",
      "fee_burn_bps": "5000",
+     "issuance_per_period": "1000000000",
      "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
      "max_claims_per_subject_per_epoch": "20",
      "max_issuance": "1000000000000000",
      "max_memo_bytes": "128",
      "max_tx_bytes": "4096",
-     "max_tx_ttl_blocks": "1800",
+     "max_tx_ttl_ms": "3600000",
      "min_fee": "1000",
      "reward_pool_bps": "3000",
      "reward_treasury_bps": "1000",
-     "reward_validators_bps": "6000"
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
     },
-    "total_minted_before": "1000000000000000",
+    "time_ms": "5007225600000",
+    "validators": [
+     {
+      "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
+      "consensus_pubkey": "cd06beabcd9aebe9220356f58c3181a2f277048d2c22e1ae66977434ded34283",
+      "power": "10",
+      "reward_account": "458701fa5ff1bd7413743d8386bbad185c57d2f895802a589534925341046c1d"
+     },
+     {
+      "address": "4919291db1444a5b2bf877888cce0fb28153368a",
+      "consensus_pubkey": "be668a02ce38edbaefbcb1e592f517739e453d2f9037c856ddf3827c482daafc",
+      "power": "10",
+      "reward_account": "507de3ca09ba1d21036912053cdb2c26b80764eb7b2c00021002ed6f967bf354"
+     },
+     {
+      "address": "67d006730fa2566f106f94e06910c3a4176d66f5",
+      "consensus_pubkey": "44ed9c7d0bd1ceface08f7f367b9fbc0154f17ea3e565acf3dbd00f365e22218",
+      "power": "10",
+      "reward_account": "7b0109f17756c9af1ea14c59bf283a1f05b054a4fd120a2ee18c04cfc4d57d9e"
+     },
+     {
+      "address": "71b1b8004910391aeb194a4de505960ebf9dfb61",
+      "consensus_pubkey": "9bef3d32631a33911c62875274f6e4e091fc52f1a7c776141c9004d3699fa75c",
+      "power": "10",
+      "reward_account": "6774db64d65667a3c39f2bc820b46936474dd5253c12f7c113669a113326a5fe"
+     }
+    ]
+   },
+   {
+    "before": {
+     "closed_periods": "0",
+     "skipped_periods": "0",
+     "total_minted": "200000000000000"
+    },
+    "closed_periods": "1",
+    "credits": [
+     {
+      "account_id": "30e6c644a2dee6a0980412fbff1f6e1fc69f5ae3f0cbae0504e9929eb0b40721",
+      "amount": "3"
+     }
+    ],
+    "due": true,
+    "genesis_time_ms": "1767225600000",
+    "minted": "3",
+    "name": "zero_shares_tiny_issuance",
+    "params": {
+     "account_creation_fee": "1000000",
+     "attestation_clock_skew_s": "300",
+     "epoch_length_ms": "86400000",
+     "fee_burn_bps": "5000",
+     "issuance_per_period": "3",
+     "max_attestation_validity_s": "604800",
+     "max_catchup_periods": "24",
+     "max_claims_per_subject_per_epoch": "20",
+     "max_issuance": "1000000000000000",
+     "max_memo_bytes": "128",
+     "max_tx_bytes": "4096",
+     "max_tx_ttl_ms": "3600000",
+     "min_fee": "1000",
+     "reward_pool_bps": "3000",
+     "reward_treasury_bps": "1000",
+     "reward_validators_bps": "6000",
+     "settlement_period_ms": "3600000"
+    },
+    "skipped_periods": "0",
+    "time_ms": "1767229200000",
     "validators": [
      {
       "address": "0afe97a3593f38a7ef1f9952ccd8864e83de6af7",
@@ -820,5 +1505,5 @@
    }
   ]
  },
- "version": 1
+ "version": 2
 }

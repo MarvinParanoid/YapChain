@@ -1,5 +1,6 @@
 {
  "generator": "tools/refgen/refgen.py",
+ "protocol": 2,
  "vectors": [
   {
    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -33,5 +34,5 @@
    "repeat_count": 1000000
   }
  ],
- "version": 1
+ "version": 2
 }

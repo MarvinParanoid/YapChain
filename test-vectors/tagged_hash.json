@@ -1,5 +1,6 @@
 {
  "generator": "tools/refgen/refgen.py",
+ "protocol": 2,
  "vectors": {
   "hashes": [
    {
@@ -108,19 +109,19 @@
     "tag": "YAP/smt/node/v1"
    },
    {
-    "digest": "23014b280f05968414adfec4f69f00275623760eb3f30ccbab9c995d661e1ffc",
+    "digest": "47a0cc328c0f101a460bea6fc640989431990067671a03a22bc40892d7d602ac",
     "msg": "",
-    "tag": "YAP/genesis/v1"
+    "tag": "YAP/genesis/v2"
    },
    {
-    "digest": "342f7340526fa8b9368b0d10dbb82d708043434d0f6848aed49d0c7687661959",
+    "digest": "3c928ea06df915537801ae0eddcba022ecf6667a237dfaa54f9973b3e2fddd96",
     "msg": "616263",
-    "tag": "YAP/genesis/v1"
+    "tag": "YAP/genesis/v2"
    },
    {
-    "digest": "57bd3a728eba1c5022a65c3ca6c8d7dc75bee632e8e3aca18fbdc268b57ba3e0",
+    "digest": "47e1abb36a97d5964496442fefa694919c6b46be2876dab5c5ca4f9bf6c08e27",
     "msg": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
-    "tag": "YAP/genesis/v1"
+    "tag": "YAP/genesis/v2"
    },
    {
     "digest": "097749326c0325af19f333f42800fdbd4406a995a2d1676a914f941692651299",
@@ -185,7 +186,7 @@
   ],
   "sign_prefixes": [
    {
-    "bytes": "594150434841494e2f54582f563100",
+    "bytes": "594150434841494e2f54582f563200",
     "name": "tx"
    },
    {
@@ -198,5 +199,5 @@
    }
   ]
  },
- "version": 1
+ "version": 2
 }

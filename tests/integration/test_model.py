@@ -21,7 +21,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "tools", "refgen"))
+sys.path.insert(0, os.path.join(ROOT, "tools", "refgen", "v1"))  # TEMP-V1-PIN (M2.8.4c C1, flipped in C3)
 import livenet  # noqa: E402
 import bech32m_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
