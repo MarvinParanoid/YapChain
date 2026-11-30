@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Long scenarios that do not belong in every push: the M2.5 fault scenarios (quorum loss, partitions,
-# latency, crash recovery on tmpfs and on a real filesystem, full node), the distributed soak, and the
+# latency, crash recovery on tmpfs and on a real filesystem, full node), the M2.8.3 storage exhaustion
+# scenarios (MAP_FULL of every validator, disk full of one), the distributed soak, and the
 # full test suite under GCC ASan+UBSan on aarch64 (moved out of ci.yml by M2.6.1a, docs/ci.md).
 # Manual only. A schedule (e.g. weekly: `schedule: - cron: "0 3 * * 1"`) is proposed in docs/ci.md and
 # is NOT enabled.
@@ -30,7 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: fault-scenarios, select: "-L fault", expect: 7 }
+          - { suite: fault-scenarios, select: "-L fault", expect: 9 }
           - { suite: soak, select: "-C soak -R integration:soak", expect: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
