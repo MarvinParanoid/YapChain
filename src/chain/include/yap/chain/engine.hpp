@@ -93,6 +93,11 @@ public:
     /// Committed consensus state (Table::State) as a read-only view.
     [[nodiscard]] const state::KvReader& committed() const noexcept { return state_view_; }
     [[nodiscard]] std::optional<BlockRecord> block_record(std::uint64_t height) const;
+    /// Transaction history (ADR-0036, internal query interface; the public contract is M2.8.5): every finalized
+    /// inclusion of `tx_id` in height/index order, successful or not.
+    [[nodiscard]] std::vector<Inclusion> inclusions(const Hash32& tx_id) const;
+    /// The unique successful execution of (sender, nonce), if any.
+    [[nodiscard]] std::optional<Execution> executed(const crypto::AccountId& sender, std::uint64_t nonce) const;
     /// Genesis constants kept in the metadata (settlement origin, genesis supply).
     [[nodiscard]] state::ChainConstants constants() const;
 

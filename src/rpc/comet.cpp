@@ -253,6 +253,7 @@ BlockInfo parse_block(const std::string& result_json) {
     b.height = dec(h, "height");
     b.time = str(h, "time");
     b.app_hash = hexfield(h, "app_hash", 32, true);
+    b.last_results_hash = hexfield(h, "last_results_hash", 32, true);
     b.proposer_address = hexfield(h, "proposer_address", 20, false);
     const Json& data = object(blk, "data");
     if (data.contains("txs") && !data["txs"].is_null()) {
@@ -270,6 +271,92 @@ BlockInfo parse_block(const std::string& result_json) {
     if (!sigs.is_array()) bad("signatures is not an array");
     b.last_commit_signatures = sigs.size();
     return b;
+}
+
+namespace {
+std::int64_t signed_dec(const Json& o, const char* name) {
+    if (!o.is_object()) bad("expected an object");
+    const auto it = o.find(name);
+    if (it == o.end() || it->is_null()) return 0;  // protobuf JSON omits zero values
+    if (!it->is_string()) bad(std::string("'") + name + "' is not a decimal string");
+    const std::string s = it->get<std::string>();
+    const bool neg = !s.empty() && s[0] == '-';
+    const std::string digits = neg ? s.substr(1) : s;
+    if (digits.empty() || digits.size() > 19 || (digits.size() > 1 && digits[0] == '0')) bad(std::string("'") + name + "'");
+    std::uint64_t v = 0;
+    for (const char c : digits) {
+        if (c < '0' || c > '9') bad(std::string("'") + name + "' is not a decimal");
+        v = v * 10 + static_cast<std::uint64_t>(c - '0');
+    }
+    if (v > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) bad(std::string("'") + name + "' out of range");
+    return neg ? -static_cast<std::int64_t>(v) : static_cast<std::int64_t>(v);
+}
+}  // namespace
+
+BlockResults parse_block_results(const std::string& result_json) {
+    const Json r = parse_json(result_json);
+    BlockResults out;
+    out.height = dec(r, "height");
+    const auto it = r.find("txs_results");
+    if (it != r.end() && !it->is_null()) {
+        if (!it->is_array()) bad("txs_results is not an array");
+        for (const auto& t : *it) {
+            ExecResult e;
+            e.code = u32_opt(t, "code");
+            e.data = b64field(t, "data", true);
+            e.gas_wanted = signed_dec(t, "gas_wanted");
+            e.gas_used = signed_dec(t, "gas_used");
+            out.txs.push_back(std::move(e));
+        }
+    }
+    return out;
+}
+
+std::optional<std::uint64_t> rfc3339_to_ms(std::string_view s) {
+    // YYYY-MM-DDTHH:MM:SS[.f{1,9}]Z
+    auto num = [&s](std::size_t pos, std::size_t n) -> std::optional<int> {
+        if (pos + n > s.size()) return std::nullopt;
+        int v = 0;
+        for (std::size_t i = pos; i < pos + n; ++i) {
+            if (s[i] < '0' || s[i] > '9') return std::nullopt;
+            v = v * 10 + (s[i] - '0');
+        }
+        return v;
+    };
+    if (s.size() < 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':' || s.back() != 'Z') {
+        return std::nullopt;
+    }
+    const auto y = num(0, 4), mo = num(5, 2), d = num(8, 2), hh = num(11, 2), mm = num(14, 2), ss = num(17, 2);
+    if (!y || !mo || !d || !hh || !mm || !ss || *y < 1970 || *mo < 1 || *mo > 12 || *d < 1 || *d > 31 || *hh > 23 ||
+        *mm > 59 || *ss > 60) {
+        return std::nullopt;
+    }
+    std::uint64_t ms_frac = 0;
+    if (s.size() > 20) {
+        if (s[19] != '.') return std::nullopt;
+        const std::size_t n = s.size() - 21;  // fraction digits
+        if (n < 1 || n > 9) return std::nullopt;
+        std::uint64_t frac = 0;
+        for (std::size_t i = 20; i < 20 + n; ++i) {
+            if (s[i] < '0' || s[i] > '9') return std::nullopt;
+            frac = frac * 10 + static_cast<std::uint64_t>(s[i] - '0');
+        }
+        for (std::size_t i = n; i < 9; ++i) frac *= 10;  // nanoseconds
+        ms_frac = frac / 1'000'000;
+    } else if (s.size() != 20) {
+        return std::nullopt;
+    }
+    // days_from_civil (H. Hinnant), proleptic Gregorian.
+    const int yy = *y - (*mo <= 2 ? 1 : 0);
+    const int era = yy / 400;
+    const auto yoe = static_cast<unsigned>(yy - era * 400);
+    const auto mp = static_cast<unsigned>(*mo > 2 ? *mo - 3 : *mo + 9);
+    const unsigned doy = (153 * mp + 2) / 5 + static_cast<unsigned>(*d) - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const std::int64_t days = static_cast<std::int64_t>(era) * 146097 + static_cast<std::int64_t>(doe) - 719468;
+    const std::int64_t secs = days * 86400 + static_cast<std::int64_t>(*hh) * 3600 + static_cast<std::int64_t>(*mm) * 60 + *ss;
+    if (secs < 0) return std::nullopt;
+    return static_cast<std::uint64_t>(secs) * 1000 + ms_frac;
 }
 
 TxResult parse_tx(const std::string& result_json) {
@@ -331,6 +418,20 @@ AbciQuery Client::abci_query(const std::string& path) {
     p["height"] = "0";
     p["prove"] = false;
     return parse_abci_query(call("abci_query", p.dump()));
+}
+
+std::optional<BlockResults> Client::block_results(std::uint64_t height) {
+    Json p = Json::object();
+    p["height"] = std::to_string(height);
+    try {
+        return parse_block_results(call("block_results", p.dump()));
+    } catch (const RpcError& e) {
+        if (e.data().contains("must be less than or equal to the current blockchain height") ||
+            e.data().contains("is not available") || e.data().contains("could not find results")) {
+            return std::nullopt;
+        }
+        throw;
+    }
 }
 
 std::optional<BlockInfo> Client::block(std::optional<std::uint64_t> height) {

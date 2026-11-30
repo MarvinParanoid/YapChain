@@ -179,6 +179,7 @@ TEST_CASE("rpc: status, net_info, abci_query, block, tx, broadcast parse strictl
             return http(200, ok(id, R"({"block_id":{"hash":"0000000000000000000000000000000000000000000000000000000000000001"},
               "block":{"header":{"chain_id":"yapchain-localnet-1","height":"5","time":"t",
               "app_hash":"0000000000000000000000000000000000000000000000000000000000000002",
+              "last_results_hash":"E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
               "proposer_address":"00000000000000000000000000000000000000AA"},"data":{"txs":["AQID"]},
               "last_commit":{"signatures":[{},{}]}}})"));
         }
@@ -368,4 +369,27 @@ TEST_CASE("rpc: strict base64", "[rpc]") {
         INFO(bad);
         CHECK_FALSE(rpc::base64_decode(bad).has_value());
     }
+}
+
+TEST_CASE("rpc: block results and RFC 3339 block times parse strictly", "[rpc]") {
+    const auto r = rpc::parse_block_results(
+        R"({"height":"7","txs_results":[{"code":0,"data":null,"log":"","gas_wanted":"0","gas_used":"0"},)"
+        R"({"code":10,"data":"AQ==","gas_wanted":"-1","gas_used":"5"}]})");
+    CHECK(r.height == 7);
+    REQUIRE(r.txs.size() == 2);
+    CHECK(r.txs[1].code == 10);
+    CHECK(r.txs[1].data == Bytes{1});
+    CHECK(r.txs[1].gas_wanted == -1);
+    CHECK(r.txs[1].gas_used == 5);
+    CHECK(rpc::parse_block_results(R"({"height":"3","txs_results":null})").txs.empty());
+    CHECK_THROWS(rpc::parse_block_results(R"({"height":"3","txs_results":[{"gas_used":"01"}]})"));
+    CHECK(rpc::rfc3339_to_ms("1970-01-01T00:00:00Z") == 0);
+    CHECK(rpc::rfc3339_to_ms("2026-01-01T00:00:00Z") == 1'767'225'600'000);
+    CHECK(rpc::rfc3339_to_ms("2026-01-01T00:00:00.123456789Z") == 1'767'225'600'123);
+    CHECK(rpc::rfc3339_to_ms("2026-01-01T00:00:00.5Z") == 1'767'225'600'500);
+    CHECK_FALSE(rpc::rfc3339_to_ms("2026-01-01T00:00:00").has_value());
+    CHECK_FALSE(rpc::rfc3339_to_ms("2026-01-01T00:00:00.Z").has_value());
+    CHECK_FALSE(rpc::rfc3339_to_ms("2026-01-01T00:00:00.1234567891Z").has_value());
+    CHECK_FALSE(rpc::rfc3339_to_ms("1969-12-31T23:59:59Z").has_value());
+    CHECK_FALSE(rpc::rfc3339_to_ms("2026-13-01T00:00:00Z").has_value());
 }

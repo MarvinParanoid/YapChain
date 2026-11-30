@@ -10,6 +10,7 @@
 
 #include <unistd.h>
 
+#include <cctype>
 #include <chrono>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -20,9 +21,12 @@
 #include "network_config.hpp"
 #include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
+#include "yap/chain/history.hpp"
+#include "yap/chain/store_layout.hpp"
 #include "yap/crypto/address.hpp"
 #include "yap/crypto/hash.hpp"
 #include "yap/rpc/comet.hpp"
+#include "yap/storage/lmdb_store.hpp"
 #include "yap/crypto/domains.hpp"
 #include "yap/crypto/ed25519.hpp"
 #include "yap/tx/codes.hpp"
@@ -859,6 +863,77 @@ void cmd_wait(const Context& ctx, const NetState& st, const std::string& hash_te
     wait_final(s, r, hash, opt_decimal(expires_text, "--expires"), o);
 }
 
+/// D16 level 1 (ADR-0036): the CometBFT block store read through this RPC endpoint (a running node or
+/// `cometbft inspect` over a stopped node's data).
+class RpcHistorySource final : public chain::HistorySource {
+public:
+    explicit RpcHistorySource(rpc::Client& c) : c_(&c) {}
+    std::optional<chain::HistoryBlock> block(std::uint64_t height) override {
+        const auto b = c_->block(height);
+        if (!b) return std::nullopt;
+        chain::HistoryBlock out;
+        out.height = b->height;
+        out.chain_id = b->chain_id;
+        const auto t = rpc::rfc3339_to_ms(b->time);
+        if (!t) throw CliError(kExitNetwork, "block " + std::to_string(height) + ": malformed time " + b->time);
+        out.time_ms = *t;
+        out.app_hash = hash_of(b->app_hash);
+        out.last_results_hash = hash_of(b->last_results_hash);
+        out.txs = b->txs;
+        return out;
+    }
+    std::optional<std::vector<chain::HistoryResult>> results(std::uint64_t height) override {
+        const auto r = c_->block_results(height);
+        if (!r) return std::nullopt;
+        std::vector<chain::HistoryResult> out;
+        for (const auto& e : r->txs) out.push_back({e.code, e.data, e.gas_wanted, e.gas_used});
+        return out;
+    }
+
+private:
+    static Hash32 hash_of(const std::string& upper) {
+        Hash32 h{};
+        if (upper.empty()) return h;
+        std::string lower = upper;
+        for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const auto v = from_hex_fixed<32>(lower);
+        if (!v) throw CliError(kExitNetwork, "malformed hash in a block header");
+        return *v;
+    }
+    rpc::Client* c_;
+};
+
+void cmd_verify_history(const Context& ctx, const NetState& st, const std::string& data_dir, std::uint64_t from,
+                        std::uint64_t to) {
+    auto s = open_session(ctx, st);
+    (void)check_identity(s, true);
+    storage::LmdbStore::Options o{data_dir};
+    o.read_only = true;
+    o.create = false;
+    storage::LmdbStore store(o);
+    RpcHistorySource source(*s.client);
+    chain::HistoryReport rep;
+    try {
+        rep = chain::verify_history(store, source, from, to);
+    } catch (const std::invalid_argument& e) {
+        throw CliError(kExitUsage, e.what());
+    } catch (const chain::StoreCorruption&) {
+        throw;
+    } catch (const std::runtime_error& e) {
+        throw CliError(kExitRejected, std::string("history mismatch with the block store: ") + e.what());
+    }
+    Report r(st.flags.json);
+    r.str("status", "consistent");
+    r.u64("from", rep.from);
+    r.u64("to", rep.to);
+    r.u64("blocks", rep.blocks);
+    r.u64("transactions", rep.transactions);
+    r.flag("next_block_checked", rep.next_block_checked);
+    r.str("note", "consistency with this endpoint's block store only; NOT an authenticated history (commit signatures "
+                  "are not verified, level 2 is deferred)");
+    r.finish();
+}
+
 void fallthrough_all(CLI::App* app) {
     for (auto* sub : app->get_subcommands({})) {
         sub->fallthrough();
@@ -889,6 +964,19 @@ void register_network(CLI::App& app, Context& ctx) {
             shown.flags.json = st->flags.json;
             cmd_config_show(ctx, shown);
         });
+    });
+
+    auto vh_dir = std::make_shared<std::string>();
+    auto vh_from = std::make_shared<std::uint64_t>(0);
+    auto vh_to = std::make_shared<std::uint64_t>(0);
+    auto* vh = net->add_subcommand("verify-history",
+                                   "Compare a stopped yapd database with the node's CometBFT block store (read-only, "
+                                   "level-1 consistency; not an authenticated history)");
+    vh->add_option("--data-dir", *vh_dir, "yapd data directory (the node must not write to it meanwhile)")->required();
+    vh->add_option("--from", *vh_from, "First height (default 1)");
+    vh->add_option("--to", *vh_to, "Last height (default: the database's durable height)");
+    vh->callback([&ctx, st, vh_dir, vh_from, vh_to] {
+        guarded(*st, [&] { cmd_verify_history(ctx, *st, *vh_dir, *vh_from, *vh_to); });
     });
 
     net->add_subcommand("status", "Node status: chain id, height, hashes, catching_up")->callback([&ctx, st] {

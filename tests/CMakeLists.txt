@@ -25,6 +25,7 @@ if(YAP_BUILD_TESTS)
     unit/capacity_test.cpp
     unit/persistent_smt_test.cpp
     unit/recovery_test.cpp
+    unit/history_test.cpp
     unit/wallet_test.cpp
     unit/dev_chain_test.cpp)
   target_link_libraries(yap_unit_tests PRIVATE yap_test_support nlohmann_json::nlohmann_json Catch2::Catch2WithMain)

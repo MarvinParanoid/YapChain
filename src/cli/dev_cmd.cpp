@@ -266,7 +266,8 @@ void register_dev(CLI::App& app, Context& ctx) {
     });
 
     // verify-state (top level)
-    auto* vs = app.add_subcommand("verify-state", "Fully verify the local database (read-only)");
+    auto* vs = app.add_subcommand("verify-state", "Fully verify the local database's internal consistency (read-only; "
+                                                  "not an authenticated history)");
     vs->callback([&ctx] {
         auto store = open_store(ctx, true, false);
         const auto rep = chain::verify_state(*store);
@@ -276,6 +277,9 @@ void register_dev(CLI::App& app, Context& ctx) {
         out("state_entries", rep.state_entries);
         out("smt_leaves", rep.smt_leaves);
         out("smt_internal_nodes", rep.smt_internal_nodes);
+        out("block_records", rep.block_records);
+        out("inclusions", rep.inclusions);
+        out("executions", rep.executions);
     });
 }
 

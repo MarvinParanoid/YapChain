@@ -505,7 +505,25 @@ TEST_CASE("app: Query paths, heights and errors", "[abci][app]") {
     CHECK(n.call(query_req("/params")).query().code() == 0);
     CHECK(nlohmann::json::parse(n.call(query_req("/params")).query().value())["min_fee"] == "1000");
 
+    // History (ADR-0036, internal interface): every inclusion of the YapChain tx_id and the execution of
+    // (sender, nonce).
+    const Bytes t0 = test::transfer_tx(net.users[0], test::id_of(net.users[1]), 1, 0);
+    const auto txq = nlohmann::json::parse(n.call(query_req("/tx/" + to_hex(tx::tx_id(t0)))).query().value());
+    CHECK(txq["executed"] == true);
+    REQUIRE(txq["inclusions"].size() == 1);
+    CHECK(txq["inclusions"][0]["height"] == "1");
+    CHECK(txq["inclusions"][0]["code_name"] == "OK");
+    const auto exq = nlohmann::json::parse(n.call(query_req("/executed/" + alice + "/0")).query().value());
+    CHECK(exq["exists"] == true);
+    CHECK(exq["tx_id"] == to_hex(tx::tx_id(t0)));
+    CHECK(nlohmann::json::parse(n.call(query_req("/executed/" + alice + "/1")).query().value())["exists"] == false);
+    const auto unknown = nlohmann::json::parse(n.call(query_req("/tx/" + std::string(64, '0'))).query().value());
+    CHECK(unknown["inclusions"].empty());  // not found is not "not executed" (ADR-0034): no window here
+
     const auto code = [&](const ta::Request& r) { return n.call(r).query().code(); };
+    CHECK(code(query_req("/tx/xyz")) == static_cast<std::uint32_t>(abci::QueryCode::BadRequest));
+    CHECK(code(query_req("/executed/" + alice + "/01")) == static_cast<std::uint32_t>(abci::QueryCode::BadRequest));
+    CHECK(code(query_req("/executed/" + alice)) == static_cast<std::uint32_t>(abci::QueryCode::BadRequest));
     CHECK(code(query_req("/nope")) == static_cast<std::uint32_t>(abci::QueryCode::UnknownPath));
     CHECK(code(query_req("/account/tyap1invalid")) == static_cast<std::uint32_t>(abci::QueryCode::BadRequest));
     CHECK(code(query_req("/chain", 5)) == static_cast<std::uint32_t>(abci::QueryCode::HeightUnavailable));

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -20,6 +22,23 @@ namespace yap::abci {
 
 namespace pb = tendermint::abci;
 using Json = nlohmann::ordered_json;
+
+namespace {
+
+/// Strict decimal u64 (no sign, no leading zeros except "0", at most 20 digits, <= U64_MAX).
+std::optional<std::uint64_t> strict_u64(std::string_view s) {
+    if (s.empty() || s.size() > 20 || (s.size() > 1 && s.front() == '0')) return std::nullopt;
+    std::uint64_t v = 0;
+    for (const char c : s) {
+        if (c < '0' || c > '9') return std::nullopt;
+        const auto d = static_cast<std::uint64_t>(c - '0');
+        if (v > (UINT64_MAX - d) / 10) return std::nullopt;
+        v = v * 10 + d;
+    }
+    return v;
+}
+
+}  // namespace
 
 namespace {
 constexpr const char* kQueryCodespace = "yap.query";
@@ -352,6 +371,8 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
     Json j;
     const std::string& path = req.path();
     static constexpr std::string_view kAccount = "/account/";
+    static constexpr std::string_view kTx = "/tx/";
+    static constexpr std::string_view kExecuted = "/executed/";
     if (path == "/chain") {
         const auto cs = st.chain_state();
         j["chain_id"] = info.chain_id;
@@ -396,9 +417,42 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
         j["exists"] = a.has_value();
         j["balance"] = u64s(a ? a->balance : 0);
         j["nonce"] = u64s(a ? a->nonce : 0);
+    } else if (path.starts_with(kTx)) {
+        // Internal history query (ADR-0036; the public SDK/RPC contract is M2.8.5): every finalized inclusion of
+        // the YapChain tx_id, successful or not, and the execution recorded for its (sender, nonce).
+        const auto id = from_hex_fixed<32>(path.substr(kTx.size()));
+        if (!id) return query_error(r, QueryCode::BadRequest, "invalid tx_id (64 lower-case hex characters)");
+        j["tx_id"] = to_hex(*id);
+        j["inclusions"] = Json::array();
+        bool success = false;
+        for (const auto& inc : engine_.inclusions(*id)) {
+            j["inclusions"].push_back({{"height", u64s(inc.height)},
+                                       {"index", inc.index},
+                                       {"code", inc.code},
+                                       {"code_name", std::string(tx::to_string(static_cast<tx::TxCode>(inc.code)))}});
+            success = success || inc.code == 0;
+        }
+        j["executed"] = success;  // a failed inclusion is never final while the admission window is open
+    } else if (path.starts_with(kExecuted)) {
+        const std::string rest = path.substr(kExecuted.size());
+        const auto slash = rest.find('/');
+        if (slash == std::string::npos) return query_error(r, QueryCode::BadRequest, "use /executed/<address>/<nonce>");
+        const auto id = crypto::decode_address(rest.substr(0, slash), chain::hrp_for_chain(info.chain_id));
+        const auto nonce = strict_u64(rest.substr(slash + 1));
+        if (!id || !nonce) return query_error(r, QueryCode::BadRequest, "use /executed/<address>/<nonce>");
+        const auto e = engine_.executed(*id, *nonce);
+        j["sender"] = rest.substr(0, slash);
+        j["nonce"] = u64s(*nonce);
+        j["exists"] = e.has_value();
+        if (e) {
+            j["tx_id"] = to_hex(e->tx_id);
+            j["height"] = u64s(e->height);
+            j["index"] = e->index;
+        }
     } else {
-        return query_error(r, QueryCode::UnknownPath,
-                           "unknown path '" + bounded_echo(path) + "' (use /chain, /params, /account/<addr>)");
+        return query_error(r, QueryCode::UnknownPath, "unknown path '" + bounded_echo(path) +
+                                                          "' (use /chain, /params, /account/<addr>, /tx/<tx_id>, "
+                                                          "/executed/<addr>/<nonce>)");
     }
     r.set_code(std::to_underlying(QueryCode::Ok));
     r.set_value(j.dump());

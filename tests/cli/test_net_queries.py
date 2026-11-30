@@ -69,7 +69,8 @@ def main(yap):
                         "height 999 must be less than or equal to the current blockchain height 77")
             return ("result", {"block_id": {"hash": "CC" * 32},
                                "block": {"header": {"chain_id": mode["chain"], "height": "5", "time": "t",
-                                                    "app_hash": "DD" * 32, "proposer_address": "EE" * 20},
+                                                    "app_hash": "DD" * 32, "last_results_hash": "E3" * 32,
+                                                    "proposer_address": "EE" * 20},
                                          "data": {"txs": [base64.b64encode(TXB).decode()]},
                                          "last_commit": {"signatures": [{}, {}, {}]}}})
         return ("error", -32601, "Method not found", "")

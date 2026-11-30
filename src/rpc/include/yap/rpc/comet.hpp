@@ -79,9 +79,24 @@ struct BlockInfo {
     std::uint64_t height = 0;
     std::string time;
     std::string app_hash;          ///< state root after height - 1
+    std::string last_results_hash; ///< upper-case hex: Merkle root of the deterministic results of height - 1
     std::string proposer_address;
     std::vector<Bytes> txs;
     std::size_t last_commit_signatures = 0;
+};
+
+/// One deterministic execution result as CometBFT keeps it (`/block_results`): the fields of ExecTxResult that
+/// enter last_results_hash (CometBFT v0.40.0 abci/types DeterministicExecTxResult).
+struct ExecResult {
+    std::uint32_t code = 0;
+    Bytes data;
+    std::int64_t gas_wanted = 0;
+    std::int64_t gas_used = 0;
+};
+
+struct BlockResults {
+    std::uint64_t height = 0;
+    std::vector<ExecResult> txs;
 };
 
 struct TxResult {
@@ -114,6 +129,8 @@ public:
     /// nullopt: the node's transaction index has no such transaction. Throws RpcError if the node's
     /// indexer is disabled (tx_index.indexer = "null").
     [[nodiscard]] std::optional<TxResult> tx(const Hash32& hash);
+    /// `/block_results` of a height (nullopt if the node does not have it).
+    [[nodiscard]] std::optional<BlockResults> block_results(std::uint64_t height);
     /// broadcast_tx_sync: the node's CheckTx answer. Never retried. A TransportError with
     /// request_sent() means the outcome is unknown.
     [[nodiscard]] BroadcastResult broadcast_tx_sync(ByteView tx);
@@ -135,6 +152,10 @@ private:
 [[nodiscard]] AbciQuery parse_abci_query(const std::string& result_json);
 [[nodiscard]] BlockInfo parse_block(const std::string& result_json);
 [[nodiscard]] TxResult parse_tx(const std::string& result_json);
+[[nodiscard]] BlockResults parse_block_results(const std::string& result_json);
+/// CometBFT block time (RFC 3339, UTC "Z", up to nanoseconds) -> Unix ms truncated like the ABCI adapter
+/// (protocol.md §9.1). nullopt if malformed or before 1970.
+[[nodiscard]] std::optional<std::uint64_t> rfc3339_to_ms(std::string_view text);
 [[nodiscard]] BroadcastResult parse_broadcast(const std::string& result_json);
 
 /// Strict standard base64 (RFC 4648, padding required); nullopt on any deviation.

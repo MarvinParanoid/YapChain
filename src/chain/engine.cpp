@@ -113,6 +113,24 @@ Engine::Engine(storage::KvStore& store) : store_(&store), state_view_(store, Tab
     }
 }
 
+std::vector<Inclusion> Engine::inclusions(const Hash32& tx_id) const {
+    std::vector<Inclusion> out;
+    store_->for_each_prefix(Table::Inclusions, ByteView(tx_id.data(), tx_id.size()), [&out](const Bytes& k, const Bytes& v) {
+        auto inc = parse_inclusion(k, v);
+        if (!inc) throw StoreCorruption("malformed inclusion index entry");
+        out.push_back(*inc);
+    });
+    return out;
+}
+
+std::optional<Execution> Engine::executed(const crypto::AccountId& sender, std::uint64_t nonce) const {
+    const auto raw = store_->get(Table::Executed, executed_key(sender, nonce));
+    if (!raw) return std::nullopt;
+    auto e = ycs::decode<Execution>(*raw);
+    if (!e) throw StoreCorruption("malformed executed index entry");
+    return std::move(e).value();
+}
+
 state::ChainConstants Engine::constants() const {
     require_initialized();
     return {meta_->genesis_time_ms, meta_->genesis_supply};
