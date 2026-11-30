@@ -2,12 +2,12 @@
   "inputs": {
     "block_rates": {
       "A": {
-        "blocks_per_day": 81381.9,
+        "blocks_per_day": 85156.2,
         "description": "production defaults: create_empty_blocks = true, current rewards",
-        "idle_seconds": 600.9,
-        "minted_per_day_yip": 162752283952,
+        "idle_seconds": 86400.8,
+        "minted_per_day_yip": 170312433424,
         "research": false,
-        "source": "e1/A",
+        "source": "e1x-24h/A",
         "timeout_commit": "1s",
         "validators": 1
       },
@@ -114,10 +114,10 @@
       "R": {
         "blocks_per_day": 0.0,
         "description": "R-idle research build, transaction-triggered (create_empty_blocks = false)",
-        "idle_seconds": 600.5,
+        "idle_seconds": 86400.7,
         "minted_per_day_yip": 0,
         "research": true,
-        "source": "e1/R",
+        "source": "e1x-24h/R",
         "timeout_commit": "1s",
         "validators": 1
       },
@@ -142,12 +142,12 @@
         "validators": 1
       },
       "RH5": {
-        "blocks_per_day": 288.0,
+        "blocks_per_day": 287.0,
         "description": "R-idle research build, transaction-triggered + heartbeat 5 min",
-        "idle_seconds": 3000.5,
+        "idle_seconds": 86400.7,
         "minted_per_day_yip": 0,
         "research": true,
-        "source": "e1-rerun/RH5",
+        "source": "e1x-24h/RH5",
         "timeout_commit": "1s",
         "validators": 1
       },
@@ -198,36 +198,76 @@
     "new_account_share": 0.1,
     "per_block_by_validators_e1": {
       "1v_no_rewards": {
-        "_source": "e1/C (565 blocks, 600.8 s)",
-        "cometbft.blockstore.db": 1631.2,
-        "cometbft.cs.wal": 1616.7,
-        "cometbft.state.db": 869.9,
-        "cometbft.tx_index.db": 50.7,
-        "yapd.data.mdb": 87.0
+        "_basis": "ESTIMATED: short window x A's long/short ratio",
+        "_short_window": {
+          "_source": "e1/C (565 blocks, 600.8 s)",
+          "cometbft.blockstore.db": 1631.2,
+          "cometbft.cs.wal": 1616.7,
+          "cometbft.state.db": 869.9,
+          "cometbft.tx_index.db": 50.7,
+          "yapd.data.mdb": 87.0
+        },
+        "cometbft.blockstore.db": 981.6,
+        "cometbft.cs.wal": 1631.2,
+        "cometbft.state.db": 78.7,
+        "cometbft.tx_index.db": 12.5,
+        "yapd.data.mdb": 64.6
       },
       "1v_rewards": {
-        "_source": "e1/A (566 blocks, 600.9 s)",
-        "cometbft.blockstore.db": 1635.5,
-        "cometbft.cs.wal": 1621.0,
-        "cometbft.state.db": 1447.3,
-        "cometbft.tx_index.db": 521.0,
-        "yapd.data.mdb": 86.8
+        "_basis": "MEASURED long window",
+        "_short_window": {
+          "_source": "e1/A (566 blocks, 600.9 s)",
+          "cometbft.blockstore.db": 1635.5,
+          "cometbft.cs.wal": 1621.0,
+          "cometbft.state.db": 1447.3,
+          "cometbft.tx_index.db": 521.0,
+          "yapd.data.mdb": 86.8
+        },
+        "_source": "e1x-24h/A (85157 blocks, 86400.8 s)",
+        "cometbft.blockstore.db": 984.2,
+        "cometbft.cs.wal": 1635.5,
+        "cometbft.state.db": 130.9,
+        "cometbft.tx_index.db": 128.2,
+        "yapd.data.mdb": 64.5
       },
       "4v_no_rewards": {
-        "_source": "e1-cadence/C4 (475 blocks, 600.8 s)",
-        "cometbft.blockstore.db": 2500.7,
-        "cometbft.cs.wal": 5363.6,
-        "cometbft.state.db": 1509.1,
-        "cometbft.tx_index.db": 51.7,
-        "yapd.data.mdb": 86.2
+        "_basis": "ESTIMATED: short window x A's long/short ratio",
+        "_short_window": {
+          "_source": "e1-cadence/C4 (475 blocks, 600.8 s)",
+          "cometbft.blockstore.db": 2500.7,
+          "cometbft.cs.wal": 5363.6,
+          "cometbft.state.db": 1509.1,
+          "cometbft.tx_index.db": 51.7,
+          "yapd.data.mdb": 86.2
+        },
+        "cometbft.blockstore.db": 1504.9,
+        "cometbft.cs.wal": 5411.6,
+        "cometbft.state.db": 136.5,
+        "cometbft.tx_index.db": 12.7,
+        "yapd.data.mdb": 64.1
       },
       "4v_rewards": {
-        "_source": "e1-cadence/A4 (481 blocks, 600.9 s)",
-        "cometbft.blockstore.db": 2495.1,
-        "cometbft.cs.wal": 5041.2,
-        "cometbft.state.db": 3150.8,
-        "cometbft.tx_index.db": 1294.4,
-        "yapd.data.mdb": 85.2
+        "_basis": "ESTIMATED: short window x A's long/short ratio",
+        "_short_window": {
+          "_source": "e1-cadence/A4 (481 blocks, 600.9 s)",
+          "cometbft.blockstore.db": 2495.1,
+          "cometbft.cs.wal": 5041.2,
+          "cometbft.state.db": 3150.8,
+          "cometbft.tx_index.db": 1294.4,
+          "yapd.data.mdb": 85.2
+        },
+        "cometbft.blockstore.db": 1501.5,
+        "cometbft.cs.wal": 5086.3,
+        "cometbft.state.db": 285.0,
+        "cometbft.tx_index.db": 318.5,
+        "yapd.data.mdb": 63.3
+      },
+      "_steady_state_ratio_from_A": {
+        "cometbft.blockstore.db": 0.602,
+        "cometbft.cs.wal": 1.009,
+        "cometbft.state.db": 0.09,
+        "cometbft.tx_index.db": 0.246,
+        "yapd.data.mdb": 0.743
       }
     },
     "per_empty_block_e2_1v": {
@@ -293,16 +333,16 @@
   },
   "issuance": {
     "A": {
-      "blocks_per_day": 81381.9,
-      "issuance_per_day_yap": 162763.8,
-      "issuance_per_year_yap": 59408787,
-      "measured_minted_per_day_yap": 162752.3,
+      "blocks_per_day": 85156.2,
+      "issuance_per_day_yap": 170312.4,
+      "issuance_per_year_yap": 62164026,
+      "measured_minted_per_day_yap": 170312.4,
       "split_per_day_yap": {
-        "rewards_pool": 48829.1,
-        "treasury": 16276.4,
-        "validators": 97658.3
+        "rewards_pool": 51093.7,
+        "treasury": 17031.2,
+        "validators": 102187.4
       },
-      "years_to_cap_from_zero": 16.8
+      "years_to_cap_from_zero": 16.1
     },
     "A4": {
       "blocks_per_day": 69160.3,
@@ -461,7 +501,7 @@
       "years_to_cap_from_zero": null
     },
     "RH5": {
-      "blocks_per_day": 288.0,
+      "blocks_per_day": 287.0,
       "issuance_per_day_yap": 0.0,
       "issuance_per_year_yap": 0,
       "measured_minted_per_day_yap": 0.0,
@@ -553,710 +593,89 @@
   "projections": {
     "continuous 10s (production protocol) | 1 node (1 validator) | 0/day": {
       "1y": {
-        "data_gb": 12.51,
-        "disk_needed_gb": 26.3,
+        "data_gb": 5.13,
+        "disk_needed_gb": 16.7,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 1.35,
-        "disk_needed_gb": 11.8,
+        "data_gb": 0.75,
+        "disk_needed_gb": 11.0,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 58.24,
-        "disk_needed_gb": 85.7,
-        "fits_80gb": false
+        "data_gb": 21.33,
+        "disk_needed_gb": 37.7,
+        "fits_80gb": true
       },
       "blocks_per_day": 8487.5,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 13881306,
-        "cometbft.cs.wal": 13758238,
-        "cometbft.state.db": 12283959,
-        "cometbft.tx_index.db": 4421988,
-        "yapd.data.mdb": 736715
+        "cometbft.blockstore.db": 8353398,
+        "cometbft.cs.wal": 13881306,
+        "cometbft.state.db": 1111014,
+        "cometbft.tx_index.db": 1088098,
+        "yapd.data.mdb": 547444
       },
-      "days_to_lmdb_map_full": 1457,
+      "days_to_lmdb_map_full": 1961,
       "estimated_4v_cadence": false
     },
     "continuous 10s (production protocol) | 1 node (1 validator) | 100/day": {
       "1y": {
-        "data_gb": 12.54,
-        "disk_needed_gb": 26.3,
+        "data_gb": 5.16,
+        "disk_needed_gb": 16.7,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 1.36,
-        "disk_needed_gb": 11.8,
+        "data_gb": 0.75,
+        "disk_needed_gb": 11.0,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 58.4,
-        "disk_needed_gb": 85.9,
-        "fits_80gb": false
+        "data_gb": 21.49,
+        "disk_needed_gb": 37.9,
+        "fits_80gb": true
       },
       "blocks_per_day": 8487.5,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 13894706,
-        "cometbft.cs.wal": 13778632,
-        "cometbft.state.db": 12283068,
-        "cometbft.tx_index.db": 4488502,
-        "yapd.data.mdb": 744701
+        "cometbft.blockstore.db": 8366798,
+        "cometbft.cs.wal": 13901701,
+        "cometbft.state.db": 1110123,
+        "cometbft.tx_index.db": 1154612,
+        "yapd.data.mdb": 555430
       },
-      "days_to_lmdb_map_full": 1442,
+      "days_to_lmdb_map_full": 1933,
       "estimated_4v_cadence": false
     },
     "continuous 10s (production protocol) | 1 node (1 validator) | 10k/day": {
       "1y": {
-        "data_gb": 15.68,
-        "disk_needed_gb": 30.4,
+        "data_gb": 8.3,
+        "disk_needed_gb": 20.8,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 1.67,
-        "disk_needed_gb": 12.2,
+        "data_gb": 1.07,
+        "disk_needed_gb": 11.4,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 74.12,
-        "disk_needed_gb": 106.4,
-        "fits_80gb": false
+        "data_gb": 37.21,
+        "disk_needed_gb": 58.4,
+        "fits_80gb": true
       },
       "blocks_per_day": 8487.5,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 15221306,
-        "cometbft.cs.wal": 15797738,
-        "cometbft.state.db": 12194859,
-        "cometbft.tx_index.db": 11073388,
-        "yapd.data.mdb": 1535315
+        "cometbft.blockstore.db": 9693398,
+        "cometbft.cs.wal": 15920806,
+        "cometbft.state.db": 1021914,
+        "cometbft.tx_index.db": 7739498,
+        "yapd.data.mdb": 1346044
       },
-      "days_to_lmdb_map_full": 699,
+      "days_to_lmdb_map_full": 798,
       "estimated_4v_cadence": false
     },
     "continuous 10s (production protocol) | 1 node (1 validator) | 1k/day": {
       "1y": {
-        "data_gb": 12.82,
-        "disk_needed_gb": 26.7,
-        "fits_80gb": true
-      },
-      "30d": {
-        "data_gb": 1.38,
-        "disk_needed_gb": 11.8,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 59.83,
-        "disk_needed_gb": 87.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 8487.5,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 14015306,
-        "cometbft.cs.wal": 13962188,
-        "cometbft.state.db": 12275049,
-        "cometbft.tx_index.db": 5087128,
-        "yapd.data.mdb": 816575
-      },
-      "days_to_lmdb_map_full": 1315,
-      "estimated_4v_cadence": false
-    },
-    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
-      "1y": {
-        "data_gb": 112.22,
-        "disk_needed_gb": 155.9,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 14.15,
-        "disk_needed_gb": 28.4,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 539.64,
-        "disk_needed_gb": 711.5,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 8333.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 20793931,
-        "cometbft.cs.wal": 42012891,
-        "cometbft.state.db": 26258474,
-        "cometbft.tx_index.db": 10787409,
-        "yapd.data.mdb": 710049
-      },
-      "days_to_lmdb_map_full": 1512,
-      "estimated_4v_cadence": true
-    },
-    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
-      "1y": {
-        "data_gb": 112.38,
-        "disk_needed_gb": 156.1,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 14.16,
-        "disk_needed_gb": 28.4,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 540.43,
-        "disk_needed_gb": 712.6,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 8333.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 20807331,
-        "cometbft.cs.wal": 42033286,
-        "cometbft.state.db": 26257583,
-        "cometbft.tx_index.db": 10853923,
-        "yapd.data.mdb": 718035
-      },
-      "days_to_lmdb_map_full": 1495,
-      "estimated_4v_cadence": true
-    },
-    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
-      "1y": {
-        "data_gb": 128.1,
-        "disk_needed_gb": 176.5,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 15.46,
-        "disk_needed_gb": 30.1,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 619.03,
-        "disk_needed_gb": 814.7,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 8333.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 22133931,
-        "cometbft.cs.wal": 44052391,
-        "cometbft.state.db": 26169374,
-        "cometbft.tx_index.db": 17438809,
-        "yapd.data.mdb": 1508649
-      },
-      "days_to_lmdb_map_full": 712,
-      "estimated_4v_cadence": true
-    },
-    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
-      "1y": {
-        "data_gb": 113.81,
-        "disk_needed_gb": 158.0,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 14.28,
-        "disk_needed_gb": 28.6,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 547.58,
-        "disk_needed_gb": 721.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 8333.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 20927931,
-        "cometbft.cs.wal": 42216841,
-        "cometbft.state.db": 26249564,
-        "cometbft.tx_index.db": 11452549,
-        "yapd.data.mdb": 789909
-      },
-      "days_to_lmdb_map_full": 1359,
-      "estimated_4v_cadence": true
-    },
-    "continuous 1s (production protocol) | 1 node (1 validator) | 0/day": {
-      "1y": {
-        "data_gb": 110.7,
-        "disk_needed_gb": 153.9,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 10.08,
-        "disk_needed_gb": 23.1,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 549.21,
-        "disk_needed_gb": 724.0,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 81381.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 133100097,
-        "cometbft.cs.wal": 131920060,
-        "cometbft.state.db": 117784024,
-        "cometbft.tx_index.db": 42399970,
-        "yapd.data.mdb": 7063949
-      },
-      "days_to_lmdb_map_full": 152,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 1 node (1 validator) | 100/day": {
-      "1y": {
-        "data_gb": 110.73,
-        "disk_needed_gb": 154.0,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 10.09,
-        "disk_needed_gb": 23.1,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 549.37,
-        "disk_needed_gb": 724.2,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 81381.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 133113497,
-        "cometbft.cs.wal": 131940455,
-        "cometbft.state.db": 117783133,
-        "cometbft.tx_index.db": 42466484,
-        "yapd.data.mdb": 7071935
-      },
-      "days_to_lmdb_map_full": 152,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 1 node (1 validator) | 10k/day": {
-      "1y": {
-        "data_gb": 113.88,
-        "disk_needed_gb": 158.0,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 10.35,
-        "disk_needed_gb": 23.4,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 565.09,
-        "disk_needed_gb": 744.6,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 81381.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 134440097,
-        "cometbft.cs.wal": 133959560,
-        "cometbft.state.db": 117694924,
-        "cometbft.tx_index.db": 49051370,
-        "yapd.data.mdb": 7862549
-      },
-      "days_to_lmdb_map_full": 137,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 1 node (1 validator) | 1k/day": {
-      "1y": {
-        "data_gb": 111.02,
-        "disk_needed_gb": 154.3,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 10.11,
-        "disk_needed_gb": 23.1,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 550.8,
-        "disk_needed_gb": 726.0,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 81381.9,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 133234097,
-        "cometbft.cs.wal": 132124010,
-        "cometbft.state.db": 117775114,
-        "cometbft.tx_index.db": 43065110,
-        "yapd.data.mdb": 7143809
-      },
-      "days_to_lmdb_map_full": 150,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
-      "1y": {
-        "data_gb": 892.11,
-        "disk_needed_gb": 1169.7,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 78.25,
-        "disk_needed_gb": 111.7,
-        "fits_80gb": false
-      },
-      "5y": {
-        "data_gb": 4439.08,
-        "disk_needed_gb": 5780.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 69160.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 172561865,
-        "cometbft.cs.wal": 348650904,
-        "cometbft.state.db": 217910273,
-        "cometbft.tx_index.db": 89521092,
-        "yapd.data.mdb": 5892458
-      },
-      "days_to_lmdb_map_full": 182,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
-      "1y": {
-        "data_gb": 892.27,
-        "disk_needed_gb": 1169.9,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 78.26,
-        "disk_needed_gb": 111.7,
-        "fits_80gb": false
-      },
-      "5y": {
-        "data_gb": 4439.87,
-        "disk_needed_gb": 5781.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 69160.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 172575265,
-        "cometbft.cs.wal": 348671299,
-        "cometbft.state.db": 217909382,
-        "cometbft.tx_index.db": 89587606,
-        "yapd.data.mdb": 5900444
-      },
-      "days_to_lmdb_map_full": 182,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
-      "1y": {
-        "data_gb": 907.99,
-        "disk_needed_gb": 1190.4,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 79.56,
-        "disk_needed_gb": 113.4,
-        "fits_80gb": false
-      },
-      "5y": {
-        "data_gb": 4518.47,
-        "disk_needed_gb": 5884.0,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 69160.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 173901865,
-        "cometbft.cs.wal": 350690404,
-        "cometbft.state.db": 217821173,
-        "cometbft.tx_index.db": 96172492,
-        "yapd.data.mdb": 6691058
-      },
-      "days_to_lmdb_map_full": 160,
-      "estimated_4v_cadence": false
-    },
-    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
-      "1y": {
-        "data_gb": 893.7,
-        "disk_needed_gb": 1171.8,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 78.38,
-        "disk_needed_gb": 111.9,
-        "fits_80gb": false
-      },
-      "5y": {
-        "data_gb": 4447.02,
-        "disk_needed_gb": 5791.1,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 69160.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 172695865,
-        "cometbft.cs.wal": 348854854,
-        "cometbft.state.db": 217901363,
-        "cometbft.tx_index.db": 90186232,
-        "yapd.data.mdb": 5972318
-      },
-      "days_to_lmdb_map_full": 180,
-      "estimated_4v_cadence": false
-    },
-    "continuous 2s (production protocol) | 1 node (1 validator) | 0/day": {
-      "1y": {
-        "data_gb": 57.44,
-        "disk_needed_gb": 84.7,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 5.71,
-        "disk_needed_gb": 17.4,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 282.89,
-        "disk_needed_gb": 377.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 41841.2,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 68431283,
-        "cometbft.cs.wal": 67824585,
-        "cometbft.state.db": 60556769,
-        "cometbft.tx_index.db": 21799265,
-        "yapd.data.mdb": 3631816
-      },
-      "days_to_lmdb_map_full": 296,
-      "estimated_4v_cadence": false
-    },
-    "continuous 2s (production protocol) | 1 node (1 validator) | 100/day": {
-      "1y": {
-        "data_gb": 57.47,
-        "disk_needed_gb": 84.7,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 5.71,
-        "disk_needed_gb": 17.4,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 283.05,
-        "disk_needed_gb": 378.0,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 41841.2,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 68444683,
-        "cometbft.cs.wal": 67844980,
-        "cometbft.state.db": 60555878,
-        "cometbft.tx_index.db": 21865779,
-        "yapd.data.mdb": 3639802
-      },
-      "days_to_lmdb_map_full": 295,
-      "estimated_4v_cadence": false
-    },
-    "continuous 2s (production protocol) | 1 node (1 validator) | 10k/day": {
-      "1y": {
-        "data_gb": 60.61,
-        "disk_needed_gb": 88.8,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 5.97,
-        "disk_needed_gb": 17.8,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 298.77,
-        "disk_needed_gb": 398.4,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 41841.2,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 69771283,
-        "cometbft.cs.wal": 69864085,
-        "cometbft.state.db": 60467669,
-        "cometbft.tx_index.db": 28450665,
-        "yapd.data.mdb": 4430416
-      },
-      "days_to_lmdb_map_full": 242,
-      "estimated_4v_cadence": false
-    },
-    "continuous 2s (production protocol) | 1 node (1 validator) | 1k/day": {
-      "1y": {
-        "data_gb": 57.75,
-        "disk_needed_gb": 85.1,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 5.73,
-        "disk_needed_gb": 17.5,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 284.48,
-        "disk_needed_gb": 379.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 41841.2,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 68565283,
-        "cometbft.cs.wal": 68028535,
-        "cometbft.state.db": 60547859,
-        "cometbft.tx_index.db": 22464405,
-        "yapd.data.mdb": 3711676
-      },
-      "days_to_lmdb_map_full": 289,
-      "estimated_4v_cadence": false
-    },
-    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
-      "1y": {
-        "data_gb": 497.16,
-        "disk_needed_gb": 656.3,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 45.79,
-        "disk_needed_gb": 69.5,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 2464.31,
-        "disk_needed_gb": 3213.6,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 38356.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 95702916,
-        "cometbft.cs.wal": 193362006,
-        "cometbft.state.db": 120853172,
-        "cometbft.tx_index.db": 49648453,
-        "yapd.data.mdb": 3267961
-      },
-      "days_to_lmdb_map_full": 329,
-      "estimated_4v_cadence": true
-    },
-    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
-      "1y": {
-        "data_gb": 497.31,
-        "disk_needed_gb": 656.5,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 45.8,
-        "disk_needed_gb": 69.5,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 2465.1,
-        "disk_needed_gb": 3214.6,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 38356.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 95716316,
-        "cometbft.cs.wal": 193382401,
-        "cometbft.state.db": 120852281,
-        "cometbft.tx_index.db": 49714967,
-        "yapd.data.mdb": 3275947
-      },
-      "days_to_lmdb_map_full": 328,
-      "estimated_4v_cadence": true
-    },
-    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
-      "1y": {
-        "data_gb": 513.04,
-        "disk_needed_gb": 676.9,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 47.09,
-        "disk_needed_gb": 71.2,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 2543.7,
-        "disk_needed_gb": 3316.8,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 38356.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 97042916,
-        "cometbft.cs.wal": 195401506,
-        "cometbft.state.db": 120764072,
-        "cometbft.tx_index.db": 56299853,
-        "yapd.data.mdb": 4066561
-      },
-      "days_to_lmdb_map_full": 264,
-      "estimated_4v_cadence": true
-    },
-    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
-      "1y": {
-        "data_gb": 498.74,
-        "disk_needed_gb": 658.4,
-        "fits_80gb": false
-      },
-      "30d": {
-        "data_gb": 45.92,
-        "disk_needed_gb": 69.7,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 2472.24,
-        "disk_needed_gb": 3223.9,
-        "fits_80gb": false
-      },
-      "blocks_per_day": 38356.3,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 95836916,
-        "cometbft.cs.wal": 193565956,
-        "cometbft.state.db": 120844262,
-        "cometbft.tx_index.db": 50313593,
-        "yapd.data.mdb": 3347821
-      },
-      "days_to_lmdb_map_full": 321,
-      "estimated_4v_cadence": true
-    },
-    "continuous 30s (production protocol) | 1 node (1 validator) | 0/day": {
-      "1y": {
-        "data_gb": 4.95,
-        "disk_needed_gb": 16.4,
-        "fits_80gb": true
-      },
-      "30d": {
-        "data_gb": 0.46,
-        "disk_needed_gb": 10.6,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 20.47,
-        "disk_needed_gb": 36.6,
-        "fits_80gb": true
-      },
-      "blocks_per_day": 2879.8,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 4709913,
-        "cometbft.cs.wal": 4668156,
-        "cometbft.state.db": 4167935,
-        "cometbft.tx_index.db": 1500376,
-        "yapd.data.mdb": 249967
-      },
-      "days_to_lmdb_map_full": 4296,
-      "estimated_4v_cadence": false
-    },
-    "continuous 30s (production protocol) | 1 node (1 validator) | 100/day": {
-      "1y": {
-        "data_gb": 4.98,
-        "disk_needed_gb": 16.5,
-        "fits_80gb": true
-      },
-      "30d": {
-        "data_gb": 0.46,
-        "disk_needed_gb": 10.6,
-        "fits_80gb": true
-      },
-      "5y": {
-        "data_gb": 20.63,
-        "disk_needed_gb": 36.8,
-        "fits_80gb": true
-      },
-      "blocks_per_day": 2879.8,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 4723313,
-        "cometbft.cs.wal": 4688551,
-        "cometbft.state.db": 4167044,
-        "cometbft.tx_index.db": 1566890,
-        "yapd.data.mdb": 257953
-      },
-      "days_to_lmdb_map_full": 4163,
-      "estimated_4v_cadence": false
-    },
-    "continuous 30s (production protocol) | 1 node (1 validator) | 10k/day": {
-      "1y": {
-        "data_gb": 8.13,
-        "disk_needed_gb": 20.6,
+        "data_gb": 5.44,
+        "disk_needed_gb": 17.1,
         "fits_80gb": true
       },
       "30d": {
@@ -1265,241 +684,430 @@
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 36.35,
-        "disk_needed_gb": 57.3,
+        "data_gb": 22.92,
+        "disk_needed_gb": 39.8,
         "fits_80gb": true
       },
-      "blocks_per_day": 2879.8,
+      "blocks_per_day": 8487.5,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 6049913,
-        "cometbft.cs.wal": 6707656,
-        "cometbft.state.db": 4078835,
-        "cometbft.tx_index.db": 8151776,
-        "yapd.data.mdb": 1048567
+        "cometbft.blockstore.db": 8487398,
+        "cometbft.cs.wal": 14085256,
+        "cometbft.state.db": 1102104,
+        "cometbft.tx_index.db": 1753238,
+        "yapd.data.mdb": 627304
       },
-      "days_to_lmdb_map_full": 1024,
+      "days_to_lmdb_map_full": 1712,
       "estimated_4v_cadence": false
     },
-    "continuous 30s (production protocol) | 1 node (1 validator) | 1k/day": {
+    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
       "1y": {
-        "data_gb": 5.27,
-        "disk_needed_gb": 16.9,
+        "data_gb": 38.2,
+        "disk_needed_gb": 59.7,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.49,
-        "disk_needed_gb": 10.6,
+        "data_gb": 8.07,
+        "disk_needed_gb": 20.5,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 22.06,
-        "disk_needed_gb": 38.7,
+        "data_gb": 169.52,
+        "disk_needed_gb": 230.4,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 8296.3,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 12456822,
+        "cometbft.cs.wal": 42197226,
+        "cometbft.state.db": 2364432,
+        "cometbft.tx_index.db": 2642356,
+        "yapd.data.mdb": 525153
+      },
+      "days_to_lmdb_map_full": 2045,
+      "estimated_4v_cadence": true
+    },
+    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
+      "1y": {
+        "data_gb": 38.36,
+        "disk_needed_gb": 59.9,
         "fits_80gb": true
       },
-      "blocks_per_day": 2879.8,
-      "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 4843913,
-        "cometbft.cs.wal": 4872106,
-        "cometbft.state.db": 4159025,
-        "cometbft.tx_index.db": 2165516,
-        "yapd.data.mdb": 329827
+      "30d": {
+        "data_gb": 8.08,
+        "disk_needed_gb": 20.5,
+        "fits_80gb": true
       },
-      "days_to_lmdb_map_full": 3255,
+      "5y": {
+        "data_gb": 170.31,
+        "disk_needed_gb": 231.4,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 8296.3,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 12470222,
+        "cometbft.cs.wal": 42217621,
+        "cometbft.state.db": 2363541,
+        "cometbft.tx_index.db": 2708870,
+        "yapd.data.mdb": 533139
+      },
+      "days_to_lmdb_map_full": 2014,
+      "estimated_4v_cadence": true
+    },
+    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
+      "1y": {
+        "data_gb": 54.08,
+        "disk_needed_gb": 80.3,
+        "fits_80gb": false
+      },
+      "30d": {
+        "data_gb": 9.37,
+        "disk_needed_gb": 22.2,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 248.91,
+        "disk_needed_gb": 333.6,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 8296.3,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 13796822,
+        "cometbft.cs.wal": 44236726,
+        "cometbft.state.db": 2275332,
+        "cometbft.tx_index.db": 9293756,
+        "yapd.data.mdb": 1323753
+      },
+      "days_to_lmdb_map_full": 811,
+      "estimated_4v_cadence": true
+    },
+    "continuous 10s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
+      "1y": {
+        "data_gb": 39.79,
+        "disk_needed_gb": 61.7,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 8.2,
+        "disk_needed_gb": 20.7,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 177.46,
+        "disk_needed_gb": 240.7,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 8296.3,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 12590822,
+        "cometbft.cs.wal": 42401176,
+        "cometbft.state.db": 2355522,
+        "cometbft.tx_index.db": 3307496,
+        "yapd.data.mdb": 605013
+      },
+      "days_to_lmdb_map_full": 1775,
+      "estimated_4v_cadence": true
+    },
+    "continuous 1s (production protocol) | 1 node (1 validator) | 0/day": {
+      "1y": {
+        "data_gb": 41.72,
+        "disk_needed_gb": 64.2,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 4.41,
+        "disk_needed_gb": 15.7,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 204.32,
+        "disk_needed_gb": 275.6,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 85156.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 83810732,
+        "cometbft.cs.wal": 139272965,
+        "cometbft.state.db": 11146947,
+        "cometbft.tx_index.db": 10917025,
+        "yapd.data.mdb": 5492575
+      },
+      "days_to_lmdb_map_full": 195,
       "estimated_4v_cadence": false
     },
-    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
+    "continuous 1s (production protocol) | 1 node (1 validator) | 100/day": {
       "1y": {
-        "data_gb": 42.06,
+        "data_gb": 41.75,
+        "disk_needed_gb": 64.3,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 4.42,
+        "disk_needed_gb": 15.7,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 204.48,
+        "disk_needed_gb": 275.8,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 85156.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 83824132,
+        "cometbft.cs.wal": 139293360,
+        "cometbft.state.db": 11146056,
+        "cometbft.tx_index.db": 10983539,
+        "yapd.data.mdb": 5500561
+      },
+      "days_to_lmdb_map_full": 195,
+      "estimated_4v_cadence": false
+    },
+    "continuous 1s (production protocol) | 1 node (1 validator) | 10k/day": {
+      "1y": {
+        "data_gb": 44.9,
+        "disk_needed_gb": 68.4,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 4.68,
+        "disk_needed_gb": 16.1,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 220.2,
+        "disk_needed_gb": 296.3,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 85156.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 85150732,
+        "cometbft.cs.wal": 141312465,
+        "cometbft.state.db": 11057847,
+        "cometbft.tx_index.db": 17568425,
+        "yapd.data.mdb": 6291175
+      },
+      "days_to_lmdb_map_full": 171,
+      "estimated_4v_cadence": false
+    },
+    "continuous 1s (production protocol) | 1 node (1 validator) | 1k/day": {
+      "1y": {
+        "data_gb": 42.04,
         "disk_needed_gb": 64.7,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 5.18,
-        "disk_needed_gb": 16.7,
+        "data_gb": 4.44,
+        "disk_needed_gb": 15.8,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 188.84,
-        "disk_needed_gb": 255.5,
+        "data_gb": 205.91,
+        "disk_needed_gb": 277.7,
         "fits_80gb": false
       },
-      "blocks_per_day": 2861.9,
+      "blocks_per_day": 85156.2,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 7140736,
-        "cometbft.cs.wal": 14427429,
-        "cometbft.state.db": 9017287,
-        "cometbft.tx_index.db": 3704448,
-        "yapd.data.mdb": 243834
+        "cometbft.blockstore.db": 83944732,
+        "cometbft.cs.wal": 139476915,
+        "cometbft.state.db": 11138037,
+        "cometbft.tx_index.db": 11582165,
+        "yapd.data.mdb": 5572435
       },
-      "days_to_lmdb_map_full": 4404,
-      "estimated_4v_cadence": true
+      "days_to_lmdb_map_full": 193,
+      "estimated_4v_cadence": false
     },
-    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
+    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
       "1y": {
-        "data_gb": 42.22,
-        "disk_needed_gb": 64.9,
-        "fits_80gb": true
+        "data_gb": 279.05,
+        "disk_needed_gb": 372.8,
+        "fits_80gb": false
       },
       "30d": {
-        "data_gb": 5.2,
-        "disk_needed_gb": 16.8,
+        "data_gb": 27.86,
+        "disk_needed_gb": 46.2,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 189.63,
-        "disk_needed_gb": 256.5,
+        "data_gb": 1373.76,
+        "disk_needed_gb": 1795.9,
         "fits_80gb": false
       },
-      "blocks_per_day": 2861.9,
+      "blocks_per_day": 69160.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 7154136,
-        "cometbft.cs.wal": 14447824,
-        "cometbft.state.db": 9016396,
-        "cometbft.tx_index.db": 3770962,
-        "yapd.data.mdb": 251820
+        "cometbft.blockstore.db": 103844190,
+        "cometbft.cs.wal": 351770034,
+        "cometbft.state.db": 19710686,
+        "cometbft.tx_index.db": 22027556,
+        "yapd.data.mdb": 4377847
       },
-      "days_to_lmdb_map_full": 4264,
-      "estimated_4v_cadence": true
+      "days_to_lmdb_map_full": 245,
+      "estimated_4v_cadence": false
     },
-    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
+    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
       "1y": {
-        "data_gb": 57.94,
-        "disk_needed_gb": 85.3,
+        "data_gb": 279.21,
+        "disk_needed_gb": 373.0,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 6.79,
-        "disk_needed_gb": 18.8,
+        "data_gb": 27.88,
+        "disk_needed_gb": 46.2,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 268.23,
-        "disk_needed_gb": 358.7,
+        "data_gb": 1374.55,
+        "disk_needed_gb": 1796.9,
         "fits_80gb": false
       },
-      "blocks_per_day": 2861.9,
+      "blocks_per_day": 69160.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 8480736,
-        "cometbft.cs.wal": 16466929,
-        "cometbft.state.db": 8928187,
-        "cometbft.tx_index.db": 10355848,
-        "yapd.data.mdb": 1042434
+        "cometbft.blockstore.db": 103857590,
+        "cometbft.cs.wal": 351790429,
+        "cometbft.state.db": 19709794,
+        "cometbft.tx_index.db": 22094070,
+        "yapd.data.mdb": 4385833
       },
-      "days_to_lmdb_map_full": 1030,
-      "estimated_4v_cadence": true
+      "days_to_lmdb_map_full": 245,
+      "estimated_4v_cadence": false
     },
-    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
+    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
       "1y": {
-        "data_gb": 43.65,
-        "disk_needed_gb": 66.7,
-        "fits_80gb": true
+        "data_gb": 294.93,
+        "disk_needed_gb": 393.4,
+        "fits_80gb": false
       },
       "30d": {
-        "data_gb": 5.34,
-        "disk_needed_gb": 16.9,
+        "data_gb": 29.17,
+        "disk_needed_gb": 47.9,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 196.78,
-        "disk_needed_gb": 265.8,
+        "data_gb": 1453.15,
+        "disk_needed_gb": 1899.1,
         "fits_80gb": false
       },
-      "blocks_per_day": 2861.9,
+      "blocks_per_day": 69160.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 7274736,
-        "cometbft.cs.wal": 14631379,
-        "cometbft.state.db": 9008377,
-        "cometbft.tx_index.db": 4369588,
-        "yapd.data.mdb": 323694
+        "cometbft.blockstore.db": 105184190,
+        "cometbft.cs.wal": 353809534,
+        "cometbft.state.db": 19621586,
+        "cometbft.tx_index.db": 28678956,
+        "yapd.data.mdb": 5176447
       },
-      "days_to_lmdb_map_full": 3317,
-      "estimated_4v_cadence": true
+      "days_to_lmdb_map_full": 207,
+      "estimated_4v_cadence": false
     },
-    "continuous 5s (production protocol) | 1 node (1 validator) | 0/day": {
+    "continuous 1s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
       "1y": {
-        "data_gb": 23.94,
-        "disk_needed_gb": 41.1,
+        "data_gb": 280.63,
+        "disk_needed_gb": 374.8,
+        "fits_80gb": false
+      },
+      "30d": {
+        "data_gb": 27.99,
+        "disk_needed_gb": 46.4,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 1381.7,
+        "disk_needed_gb": 1806.2,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 69160.3,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 103978190,
+        "cometbft.cs.wal": 351973984,
+        "cometbft.state.db": 19701776,
+        "cometbft.tx_index.db": 22692696,
+        "yapd.data.mdb": 4457707
+      },
+      "days_to_lmdb_map_full": 241,
+      "estimated_4v_cadence": false
+    },
+    "continuous 2s (production protocol) | 1 node (1 validator) | 0/day": {
+      "1y": {
+        "data_gb": 21.05,
+        "disk_needed_gb": 37.4,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 2.7,
+        "data_gb": 2.72,
         "disk_needed_gb": 13.5,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 115.39,
-        "disk_needed_gb": 160.0,
+        "data_gb": 100.94,
+        "disk_needed_gb": 141.2,
         "fits_80gb": false
       },
-      "blocks_per_day": 16972.2,
+      "blocks_per_day": 41841.2,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 27758033,
-        "cometbft.cs.wal": 27511936,
-        "cometbft.state.db": 24563865,
-        "cometbft.tx_index.db": 8842516,
-        "yapd.data.mdb": 1473187
+        "cometbft.blockstore.db": 41180109,
+        "cometbft.cs.wal": 68431283,
+        "cometbft.state.db": 5477013,
+        "cometbft.tx_index.db": 5364042,
+        "yapd.data.mdb": 2698757
       },
-      "days_to_lmdb_map_full": 729,
+      "days_to_lmdb_map_full": 398,
       "estimated_4v_cadence": false
     },
-    "continuous 5s (production protocol) | 1 node (1 validator) | 100/day": {
+    "continuous 2s (production protocol) | 1 node (1 validator) | 100/day": {
       "1y": {
-        "data_gb": 23.97,
-        "disk_needed_gb": 41.2,
+        "data_gb": 21.08,
+        "disk_needed_gb": 37.4,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 2.71,
+        "data_gb": 2.72,
         "disk_needed_gb": 13.5,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 115.55,
-        "disk_needed_gb": 160.2,
+        "data_gb": 101.1,
+        "disk_needed_gb": 141.4,
         "fits_80gb": false
       },
-      "blocks_per_day": 16972.2,
+      "blocks_per_day": 41841.2,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 27771433,
-        "cometbft.cs.wal": 27532331,
-        "cometbft.state.db": 24562974,
-        "cometbft.tx_index.db": 8909030,
-        "yapd.data.mdb": 1481173
+        "cometbft.blockstore.db": 41193509,
+        "cometbft.cs.wal": 68451678,
+        "cometbft.state.db": 5476122,
+        "cometbft.tx_index.db": 5430556,
+        "yapd.data.mdb": 2706743
       },
-      "days_to_lmdb_map_full": 725,
+      "days_to_lmdb_map_full": 397,
       "estimated_4v_cadence": false
     },
-    "continuous 5s (production protocol) | 1 node (1 validator) | 10k/day": {
+    "continuous 2s (production protocol) | 1 node (1 validator) | 10k/day": {
       "1y": {
-        "data_gb": 27.11,
-        "disk_needed_gb": 45.2,
+        "data_gb": 24.22,
+        "disk_needed_gb": 41.5,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 3.03,
+        "data_gb": 2.98,
         "disk_needed_gb": 13.9,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 131.27,
-        "disk_needed_gb": 180.6,
+        "data_gb": 116.82,
+        "disk_needed_gb": 161.9,
         "fits_80gb": false
       },
-      "blocks_per_day": 16972.2,
+      "blocks_per_day": 41841.2,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 29098033,
-        "cometbft.cs.wal": 29551436,
-        "cometbft.state.db": 24474765,
-        "cometbft.tx_index.db": 15493916,
-        "yapd.data.mdb": 2271787
+        "cometbft.blockstore.db": 42520109,
+        "cometbft.cs.wal": 70470783,
+        "cometbft.state.db": 5387913,
+        "cometbft.tx_index.db": 12015442,
+        "yapd.data.mdb": 3497357
       },
-      "days_to_lmdb_map_full": 473,
+      "days_to_lmdb_map_full": 307,
       "estimated_4v_cadence": false
     },
-    "continuous 5s (production protocol) | 1 node (1 validator) | 1k/day": {
+    "continuous 2s (production protocol) | 1 node (1 validator) | 1k/day": {
       "1y": {
-        "data_gb": 24.25,
-        "disk_needed_gb": 41.5,
+        "data_gb": 21.36,
+        "disk_needed_gb": 37.8,
         "fits_80gb": true
       },
       "30d": {
@@ -1508,127 +1116,559 @@
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 116.98,
-        "disk_needed_gb": 162.1,
+        "data_gb": 102.53,
+        "disk_needed_gb": 143.3,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 41841.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 41314109,
+        "cometbft.cs.wal": 68635233,
+        "cometbft.state.db": 5468103,
+        "cometbft.tx_index.db": 6029182,
+        "yapd.data.mdb": 2778617
+      },
+      "days_to_lmdb_map_full": 386,
+      "estimated_4v_cadence": false
+    },
+    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
+      "1y": {
+        "data_gb": 154.04,
+        "disk_needed_gb": 210.3,
+        "fits_80gb": false
+      },
+      "30d": {
+        "data_gb": 17.59,
+        "disk_needed_gb": 32.9,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 748.75,
+        "disk_needed_gb": 983.4,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 37571.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 56413596,
+        "cometbft.cs.wal": 191099883,
+        "cometbft.state.db": 10707875,
+        "cometbft.tx_index.db": 11966520,
+        "yapd.data.mdb": 2378275
+      },
+      "days_to_lmdb_map_full": 451,
+      "estimated_4v_cadence": true
+    },
+    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
+      "1y": {
+        "data_gb": 154.2,
+        "disk_needed_gb": 210.5,
+        "fits_80gb": false
+      },
+      "30d": {
+        "data_gb": 17.6,
+        "disk_needed_gb": 32.9,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 749.54,
+        "disk_needed_gb": 984.4,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 37571.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 56426996,
+        "cometbft.cs.wal": 191120278,
+        "cometbft.state.db": 10706984,
+        "cometbft.tx_index.db": 12033034,
+        "yapd.data.mdb": 2386261
+      },
+      "days_to_lmdb_map_full": 450,
+      "estimated_4v_cadence": true
+    },
+    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
+      "1y": {
+        "data_gb": 169.92,
+        "disk_needed_gb": 230.9,
+        "fits_80gb": false
+      },
+      "30d": {
+        "data_gb": 18.89,
+        "disk_needed_gb": 34.6,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 828.14,
+        "disk_needed_gb": 1086.6,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 37571.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 57753596,
+        "cometbft.cs.wal": 193139383,
+        "cometbft.state.db": 10618775,
+        "cometbft.tx_index.db": 18617920,
+        "yapd.data.mdb": 3176875
+      },
+      "days_to_lmdb_map_full": 338,
+      "estimated_4v_cadence": true
+    },
+    "continuous 2s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
+      "1y": {
+        "data_gb": 155.63,
+        "disk_needed_gb": 212.3,
+        "fits_80gb": false
+      },
+      "30d": {
+        "data_gb": 17.72,
+        "disk_needed_gb": 33.0,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 756.69,
+        "disk_needed_gb": 993.7,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 37571.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 56547596,
+        "cometbft.cs.wal": 191303833,
+        "cometbft.state.db": 10698965,
+        "cometbft.tx_index.db": 12631660,
+        "yapd.data.mdb": 2458135
+      },
+      "days_to_lmdb_map_full": 437,
+      "estimated_4v_cadence": true
+    },
+    "continuous 30s (production protocol) | 1 node (1 validator) | 0/day": {
+      "1y": {
+        "data_gb": 2.45,
+        "disk_needed_gb": 13.2,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 0.25,
+        "disk_needed_gb": 10.3,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 7.95,
+        "disk_needed_gb": 20.3,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 2879.8,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 2834299,
+        "cometbft.cs.wal": 4709913,
+        "cometbft.state.db": 376966,
+        "cometbft.tx_index.db": 369190,
+        "yapd.data.mdb": 185747
+      },
+      "days_to_lmdb_map_full": 5781,
+      "estimated_4v_cadence": false
+    },
+    "continuous 30s (production protocol) | 1 node (1 validator) | 100/day": {
+      "1y": {
+        "data_gb": 2.48,
+        "disk_needed_gb": 13.2,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 0.26,
+        "disk_needed_gb": 10.3,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 8.11,
+        "disk_needed_gb": 20.5,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 2879.8,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 2847699,
+        "cometbft.cs.wal": 4730308,
+        "cometbft.state.db": 376075,
+        "cometbft.tx_index.db": 435704,
+        "yapd.data.mdb": 193733
+      },
+      "days_to_lmdb_map_full": 5542,
+      "estimated_4v_cadence": false
+    },
+    "continuous 30s (production protocol) | 1 node (1 validator) | 10k/day": {
+      "1y": {
+        "data_gb": 5.62,
+        "disk_needed_gb": 17.3,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 0.58,
+        "disk_needed_gb": 10.7,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 23.83,
+        "disk_needed_gb": 41.0,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 2879.8,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 4174299,
+        "cometbft.cs.wal": 6749413,
+        "cometbft.state.db": 287866,
+        "cometbft.tx_index.db": 7020590,
+        "yapd.data.mdb": 984347
+      },
+      "days_to_lmdb_map_full": 1091,
+      "estimated_4v_cadence": false
+    },
+    "continuous 30s (production protocol) | 1 node (1 validator) | 1k/day": {
+      "1y": {
+        "data_gb": 2.77,
+        "disk_needed_gb": 13.6,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 0.29,
+        "disk_needed_gb": 10.4,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 9.53,
+        "disk_needed_gb": 22.4,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 2879.8,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 2968299,
+        "cometbft.cs.wal": 4913863,
+        "cometbft.state.db": 368056,
+        "cometbft.tx_index.db": 1034330,
+        "yapd.data.mdb": 265607
+      },
+      "days_to_lmdb_map_full": 4043,
+      "estimated_4v_cadence": false
+    },
+    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
+      "1y": {
+        "data_gb": 16.68,
+        "disk_needed_gb": 31.7,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 3.11,
+        "disk_needed_gb": 14.0,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 61.91,
+        "disk_needed_gb": 90.5,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 2857.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 4290461,
+        "cometbft.cs.wal": 14533848,
+        "cometbft.state.db": 814373,
+        "cometbft.tx_index.db": 910098,
+        "yapd.data.mdb": 180877
+      },
+      "days_to_lmdb_map_full": 5936,
+      "estimated_4v_cadence": true
+    },
+    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
+      "1y": {
+        "data_gb": 16.83,
+        "disk_needed_gb": 31.9,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 3.13,
+        "disk_needed_gb": 14.1,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 62.7,
+        "disk_needed_gb": 91.5,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 2857.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 4303861,
+        "cometbft.cs.wal": 14554243,
+        "cometbft.state.db": 813482,
+        "cometbft.tx_index.db": 976612,
+        "yapd.data.mdb": 188863
+      },
+      "days_to_lmdb_map_full": 5685,
+      "estimated_4v_cadence": true
+    },
+    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
+      "1y": {
+        "data_gb": 32.56,
+        "disk_needed_gb": 52.3,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 4.72,
+        "disk_needed_gb": 16.1,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 141.3,
+        "disk_needed_gb": 193.7,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 2857.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 5630461,
+        "cometbft.cs.wal": 16573348,
+        "cometbft.state.db": 725273,
+        "cometbft.tx_index.db": 7561498,
+        "yapd.data.mdb": 979477
+      },
+      "days_to_lmdb_map_full": 1096,
+      "estimated_4v_cadence": true
+    },
+    "continuous 30s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
+      "1y": {
+        "data_gb": 18.26,
+        "disk_needed_gb": 33.7,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 3.27,
+        "disk_needed_gb": 14.3,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 69.85,
+        "disk_needed_gb": 100.8,
+        "fits_80gb": false
+      },
+      "blocks_per_day": 2857.5,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 4424461,
+        "cometbft.cs.wal": 14737798,
+        "cometbft.state.db": 805463,
+        "cometbft.tx_index.db": 1575238,
+        "yapd.data.mdb": 260737
+      },
+      "days_to_lmdb_map_full": 4118,
+      "estimated_4v_cadence": true
+    },
+    "continuous 5s (production protocol) | 1 node (1 validator) | 0/day": {
+      "1y": {
+        "data_gb": 9.18,
+        "disk_needed_gb": 21.9,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 1.5,
+        "disk_needed_gb": 11.9,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 41.58,
+        "disk_needed_gb": 64.1,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 16972.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 16704039,
+        "cometbft.cs.wal": 27758033,
+        "cometbft.state.db": 2221661,
+        "cometbft.tx_index.db": 2175836,
+        "yapd.data.mdb": 1094707
+      },
+      "days_to_lmdb_map_full": 981,
+      "estimated_4v_cadence": false
+    },
+    "continuous 5s (production protocol) | 1 node (1 validator) | 100/day": {
+      "1y": {
+        "data_gb": 9.21,
+        "disk_needed_gb": 22.0,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 1.5,
+        "disk_needed_gb": 12.0,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 41.74,
+        "disk_needed_gb": 64.3,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 16972.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 16717439,
+        "cometbft.cs.wal": 27778428,
+        "cometbft.state.db": 2220770,
+        "cometbft.tx_index.db": 2242350,
+        "yapd.data.mdb": 1102693
+      },
+      "days_to_lmdb_map_full": 974,
+      "estimated_4v_cadence": false
+    },
+    "continuous 5s (production protocol) | 1 node (1 validator) | 10k/day": {
+      "1y": {
+        "data_gb": 12.35,
+        "disk_needed_gb": 26.1,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 1.82,
+        "disk_needed_gb": 12.4,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 57.46,
+        "disk_needed_gb": 84.7,
         "fits_80gb": false
       },
       "blocks_per_day": 16972.2,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 27892033,
-        "cometbft.cs.wal": 27715886,
-        "cometbft.state.db": 24554955,
-        "cometbft.tx_index.db": 9507656,
-        "yapd.data.mdb": 1553047
+        "cometbft.blockstore.db": 18044039,
+        "cometbft.cs.wal": 29797533,
+        "cometbft.state.db": 2132561,
+        "cometbft.tx_index.db": 8827236,
+        "yapd.data.mdb": 1893307
       },
-      "days_to_lmdb_map_full": 691,
+      "days_to_lmdb_map_full": 567,
+      "estimated_4v_cadence": false
+    },
+    "continuous 5s (production protocol) | 1 node (1 validator) | 1k/day": {
+      "1y": {
+        "data_gb": 9.49,
+        "disk_needed_gb": 22.3,
+        "fits_80gb": true
+      },
+      "30d": {
+        "data_gb": 1.53,
+        "disk_needed_gb": 12.0,
+        "fits_80gb": true
+      },
+      "5y": {
+        "data_gb": 43.17,
+        "disk_needed_gb": 66.1,
+        "fits_80gb": true
+      },
+      "blocks_per_day": 16972.2,
+      "bytes_per_node_per_day": {
+        "cometbft.blockstore.db": 16838039,
+        "cometbft.cs.wal": 27961983,
+        "cometbft.state.db": 2212751,
+        "cometbft.tx_index.db": 2840976,
+        "yapd.data.mdb": 1174567
+      },
+      "days_to_lmdb_map_full": 914,
       "estimated_4v_cadence": false
     },
     "continuous 5s (production protocol) | 5 nodes (4 validators + 1 full node) | 0/day": {
       "1y": {
-        "data_gb": 215.24,
-        "disk_needed_gb": 289.8,
+        "data_gb": 69.57,
+        "disk_needed_gb": 100.4,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 22.62,
-        "disk_needed_gb": 39.4,
+        "data_gb": 10.65,
+        "disk_needed_gb": 23.8,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 1054.74,
-        "disk_needed_gb": 1381.2,
+        "data_gb": 326.38,
+        "disk_needed_gb": 434.3,
         "fits_80gb": false
       },
-      "blocks_per_day": 16368.9,
+      "blocks_per_day": 16224.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 40842150,
-        "cometbft.cs.wal": 82519117,
-        "cometbft.state.db": 51575267,
-        "cometbft.tx_index.db": 21187960,
-        "yapd.data.mdb": 1394634
+        "cometbft.blockstore.db": 24360796,
+        "cometbft.cs.wal": 82521690,
+        "cometbft.state.db": 4623927,
+        "cometbft.tx_index.db": 5167442,
+        "yapd.data.mdb": 1026999
       },
-      "days_to_lmdb_map_full": 770,
+      "days_to_lmdb_map_full": 1046,
       "estimated_4v_cadence": true
     },
     "continuous 5s (production protocol) | 5 nodes (4 validators + 1 full node) | 100/day": {
       "1y": {
-        "data_gb": 215.4,
-        "disk_needed_gb": 290.0,
+        "data_gb": 69.73,
+        "disk_needed_gb": 100.6,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 22.63,
-        "disk_needed_gb": 39.4,
+        "data_gb": 10.66,
+        "disk_needed_gb": 23.9,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 1055.54,
-        "disk_needed_gb": 1382.2,
+        "data_gb": 327.17,
+        "disk_needed_gb": 435.3,
         "fits_80gb": false
       },
-      "blocks_per_day": 16368.9,
+      "blocks_per_day": 16224.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 40855550,
-        "cometbft.cs.wal": 82539512,
-        "cometbft.state.db": 51574376,
-        "cometbft.tx_index.db": 21254474,
-        "yapd.data.mdb": 1402620
+        "cometbft.blockstore.db": 24374196,
+        "cometbft.cs.wal": 82542085,
+        "cometbft.state.db": 4623036,
+        "cometbft.tx_index.db": 5233956,
+        "yapd.data.mdb": 1034985
       },
-      "days_to_lmdb_map_full": 766,
+      "days_to_lmdb_map_full": 1037,
       "estimated_4v_cadence": true
     },
     "continuous 5s (production protocol) | 5 nodes (4 validators + 1 full node) | 10k/day": {
       "1y": {
-        "data_gb": 231.12,
-        "disk_needed_gb": 310.5,
+        "data_gb": 85.45,
+        "disk_needed_gb": 121.1,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 23.92,
-        "disk_needed_gb": 41.1,
+        "data_gb": 11.95,
+        "disk_needed_gb": 25.5,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 1134.14,
-        "disk_needed_gb": 1484.4,
+        "data_gb": 405.77,
+        "disk_needed_gb": 537.5,
         "fits_80gb": false
       },
-      "blocks_per_day": 16368.9,
+      "blocks_per_day": 16224.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 42182150,
-        "cometbft.cs.wal": 84558617,
-        "cometbft.state.db": 51486167,
-        "cometbft.tx_index.db": 27839360,
-        "yapd.data.mdb": 2193234
+        "cometbft.blockstore.db": 25700796,
+        "cometbft.cs.wal": 84561190,
+        "cometbft.state.db": 4534827,
+        "cometbft.tx_index.db": 11818842,
+        "yapd.data.mdb": 1825599
       },
-      "days_to_lmdb_map_full": 490,
+      "days_to_lmdb_map_full": 588,
       "estimated_4v_cadence": true
     },
     "continuous 5s (production protocol) | 5 nodes (4 validators + 1 full node) | 1k/day": {
       "1y": {
-        "data_gb": 216.83,
-        "disk_needed_gb": 291.9,
+        "data_gb": 71.16,
+        "disk_needed_gb": 102.5,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 22.75,
-        "disk_needed_gb": 39.6,
+        "data_gb": 10.78,
+        "disk_needed_gb": 24.0,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 1062.68,
-        "disk_needed_gb": 1391.5,
+        "data_gb": 334.32,
+        "disk_needed_gb": 444.6,
         "fits_80gb": false
       },
-      "blocks_per_day": 16368.9,
+      "blocks_per_day": 16224.3,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 40976150,
-        "cometbft.cs.wal": 82723067,
-        "cometbft.state.db": 51566357,
-        "cometbft.tx_index.db": 21853100,
-        "yapd.data.mdb": 1474494
+        "cometbft.blockstore.db": 24494796,
+        "cometbft.cs.wal": 82725640,
+        "cometbft.state.db": 4615017,
+        "cometbft.tx_index.db": 5832582,
+        "yapd.data.mdb": 1106859
       },
-      "days_to_lmdb_map_full": 728,
+      "days_to_lmdb_map_full": 970,
       "estimated_4v_cadence": true
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 1 node (1 validator) | 0/day": {
@@ -1660,83 +1700,83 @@
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 1 node (1 validator) | 100/day": {
       "1y": {
-        "data_gb": 0.43,
-        "disk_needed_gb": 10.6,
+        "data_gb": 0.25,
+        "disk_needed_gb": 10.3,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.04,
+        "data_gb": 0.02,
         "disk_needed_gb": 10.0,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 2.13,
-        "disk_needed_gb": 12.8,
+        "data_gb": 1.27,
+        "disk_needed_gb": 11.7,
         "fits_80gb": true
       },
       "blocks_per_day": 200.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 340500,
-        "cometbft.cs.wal": 344595,
-        "cometbft.state.db": 288569,
-        "cometbft.tx_index.db": 170714,
-        "yapd.data.mdb": 25346
+        "cometbft.blockstore.db": 210240,
+        "cometbft.cs.wal": 347495,
+        "cometbft.state.db": 25289,
+        "cometbft.tx_index.db": 92154,
+        "yapd.data.mdb": 20886
       },
-      "days_to_lmdb_map_full": 42363,
+      "days_to_lmdb_map_full": 51410,
       "estimated_4v_cadence": false
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 1 node (1 validator) | 10k/day": {
       "1y": {
-        "data_gb": 31.19,
-        "disk_needed_gb": 50.5,
+        "data_gb": 13.8,
+        "disk_needed_gb": 27.9,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 3.51,
-        "disk_needed_gb": 14.6,
+        "data_gb": 2.09,
+        "disk_needed_gb": 12.7,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 151.66,
-        "disk_needed_gb": 207.2,
+        "data_gb": 64.69,
+        "disk_needed_gb": 94.1,
         "fits_80gb": false
       },
       "blocks_per_day": 20000.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 34050000,
-        "cometbft.cs.wal": 34459500,
-        "cometbft.state.db": 28856900,
-        "cometbft.tx_index.db": 17071400,
-        "yapd.data.mdb": 2534600
+        "cometbft.blockstore.db": 21024000,
+        "cometbft.cs.wal": 34749500,
+        "cometbft.state.db": 2528900,
+        "cometbft.tx_index.db": 9215400,
+        "yapd.data.mdb": 2088600
       },
-      "days_to_lmdb_map_full": 424,
+      "days_to_lmdb_map_full": 514,
       "estimated_4v_cadence": false
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 1 node (1 validator) | 1k/day": {
       "1y": {
-        "data_gb": 4.09,
-        "disk_needed_gb": 15.3,
+        "data_gb": 2.35,
+        "disk_needed_gb": 13.0,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.35,
-        "disk_needed_gb": 10.5,
+        "data_gb": 0.21,
+        "disk_needed_gb": 10.3,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 16.13,
-        "disk_needed_gb": 31.0,
+        "data_gb": 7.44,
+        "disk_needed_gb": 19.7,
         "fits_80gb": true
       },
       "blocks_per_day": 2000.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 3405000,
-        "cometbft.cs.wal": 3445950,
-        "cometbft.state.db": 2885690,
-        "cometbft.tx_index.db": 1707140,
-        "yapd.data.mdb": 253460
+        "cometbft.blockstore.db": 2102400,
+        "cometbft.cs.wal": 3474950,
+        "cometbft.state.db": 252890,
+        "cometbft.tx_index.db": 921540,
+        "yapd.data.mdb": 208860
       },
-      "days_to_lmdb_map_full": 4236,
+      "days_to_lmdb_map_full": 5141,
       "estimated_4v_cadence": false
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 5 nodes (4 validators + 1 full node) | 0/day": {
@@ -1768,299 +1808,299 @@
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 5 nodes (4 validators + 1 full node) | 100/day": {
       "1y": {
-        "data_gb": 4.6,
-        "disk_needed_gb": 16.0,
+        "data_gb": 2.84,
+        "disk_needed_gb": 13.7,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.38,
-        "disk_needed_gb": 10.5,
+        "data_gb": 0.23,
+        "disk_needed_gb": 10.3,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 18.98,
-        "disk_needed_gb": 34.7,
+        "data_gb": 10.12,
+        "disk_needed_gb": 23.2,
         "fits_80gb": true
       },
       "blocks_per_day": 200.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 512420,
-        "cometbft.cs.wal": 1028635,
-        "cometbft.state.db": 629269,
-        "cometbft.tx_index.db": 325394,
-        "yapd.data.mdb": 25026
+        "cometbft.blockstore.db": 313700,
+        "cometbft.cs.wal": 1037655,
+        "cometbft.state.db": 56109,
+        "cometbft.tx_index.db": 130214,
+        "yapd.data.mdb": 20646
       },
-      "days_to_lmdb_map_full": 42905,
+      "days_to_lmdb_map_full": 52007,
       "estimated_4v_cadence": false
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 5 nodes (4 validators + 1 full node) | 10k/day": {
       "1y": {
-        "data_gb": 277.68,
-        "disk_needed_gb": 371.0,
+        "data_gb": 100.39,
+        "disk_needed_gb": 140.5,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 27.75,
-        "disk_needed_gb": 46.1,
+        "data_gb": 13.18,
+        "disk_needed_gb": 27.1,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 1366.92,
-        "disk_needed_gb": 1787.0,
+        "data_gb": 480.48,
+        "disk_needed_gb": 634.6,
         "fits_80gb": false
       },
       "blocks_per_day": 20000.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 51242000,
-        "cometbft.cs.wal": 102863500,
-        "cometbft.state.db": 62926900,
-        "cometbft.tx_index.db": 32539400,
-        "yapd.data.mdb": 2502600
+        "cometbft.blockstore.db": 31370000,
+        "cometbft.cs.wal": 103765500,
+        "cometbft.state.db": 5610900,
+        "cometbft.tx_index.db": 13021400,
+        "yapd.data.mdb": 2064600
       },
-      "days_to_lmdb_map_full": 429,
+      "days_to_lmdb_map_full": 520,
       "estimated_4v_cadence": false
     },
     "event-driven (R-idle research; <= 2 blocks per tx) | 5 nodes (4 validators + 1 full node) | 1k/day": {
       "1y": {
-        "data_gb": 32.6,
-        "disk_needed_gb": 52.4,
+        "data_gb": 14.87,
+        "disk_needed_gb": 29.3,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 3.78,
-        "disk_needed_gb": 14.9,
+        "data_gb": 2.34,
+        "disk_needed_gb": 13.0,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 141.52,
-        "disk_needed_gb": 194.0,
-        "fits_80gb": false
+        "data_gb": 52.88,
+        "disk_needed_gb": 78.7,
+        "fits_80gb": true
       },
       "blocks_per_day": 2000.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 5124200,
-        "cometbft.cs.wal": 10286350,
-        "cometbft.state.db": 6292690,
-        "cometbft.tx_index.db": 3253940,
-        "yapd.data.mdb": 250260
+        "cometbft.blockstore.db": 3137000,
+        "cometbft.cs.wal": 10376550,
+        "cometbft.state.db": 561090,
+        "cometbft.tx_index.db": 1302140,
+        "yapd.data.mdb": 206460
       },
-      "days_to_lmdb_map_full": 4291,
+      "days_to_lmdb_map_full": 5201,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 1 node (1 validator) | 0/day": {
       "1y": {
-        "data_gb": 0.45,
-        "disk_needed_gb": 10.6,
+        "data_gb": 0.29,
+        "disk_needed_gb": 10.4,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.04,
+        "data_gb": 0.02,
         "disk_needed_gb": 10.0,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 2.24,
-        "disk_needed_gb": 12.9,
+        "data_gb": 1.46,
+        "disk_needed_gb": 11.9,
         "fits_80gb": true
       },
       "blocks_per_day": 288.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 469786,
-        "cometbft.cs.wal": 465610,
-        "cometbft.state.db": 250531,
-        "cometbft.tx_index.db": 14602,
-        "yapd.data.mdb": 25056
+        "cometbft.blockstore.db": 282701,
+        "cometbft.cs.wal": 469786,
+        "cometbft.state.db": 22666,
+        "cometbft.tx_index.db": 3600,
+        "yapd.data.mdb": 18605
       },
-      "days_to_lmdb_map_full": 42854,
+      "days_to_lmdb_map_full": 57713,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 1 node (1 validator) | 100/day": {
       "1y": {
-        "data_gb": 0.87,
-        "disk_needed_gb": 11.1,
+        "data_gb": 0.55,
+        "disk_needed_gb": 10.7,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.07,
+        "data_gb": 0.04,
         "disk_needed_gb": 10.1,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 3.97,
-        "disk_needed_gb": 15.2,
+        "data_gb": 2.31,
+        "disk_needed_gb": 13.0,
         "fits_80gb": true
       },
       "blocks_per_day": 488.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 810286,
-        "cometbft.cs.wal": 810205,
-        "cometbft.state.db": 539100,
-        "cometbft.tx_index.db": 185316,
-        "yapd.data.mdb": 50402
+        "cometbft.blockstore.db": 492941,
+        "cometbft.cs.wal": 817281,
+        "cometbft.state.db": 47955,
+        "cometbft.tx_index.db": 95754,
+        "yapd.data.mdb": 39491
       },
-      "days_to_lmdb_map_full": 21304,
+      "days_to_lmdb_map_full": 27190,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 1 node (1 validator) | 10k/day": {
       "1y": {
-        "data_gb": 31.47,
-        "disk_needed_gb": 50.9,
+        "data_gb": 13.92,
+        "disk_needed_gb": 28.1,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 3.55,
-        "disk_needed_gb": 14.6,
+        "data_gb": 2.11,
+        "disk_needed_gb": 12.7,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 153.05,
-        "disk_needed_gb": 209.0,
+        "data_gb": 65.29,
+        "disk_needed_gb": 94.9,
         "fits_80gb": false
       },
       "blocks_per_day": 20288.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 34519786,
-        "cometbft.cs.wal": 34925110,
-        "cometbft.state.db": 29107431,
-        "cometbft.tx_index.db": 17086002,
-        "yapd.data.mdb": 2559656
+        "cometbft.blockstore.db": 21306701,
+        "cometbft.cs.wal": 35219286,
+        "cometbft.state.db": 2551566,
+        "cometbft.tx_index.db": 9219000,
+        "yapd.data.mdb": 2107205
       },
-      "days_to_lmdb_map_full": 419,
+      "days_to_lmdb_map_full": 510,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 1 node (1 validator) | 1k/day": {
       "1y": {
-        "data_gb": 4.36,
-        "disk_needed_gb": 15.7,
+        "data_gb": 2.47,
+        "disk_needed_gb": 13.2,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.39,
-        "disk_needed_gb": 10.5,
+        "data_gb": 0.23,
+        "disk_needed_gb": 10.3,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 17.52,
-        "disk_needed_gb": 32.8,
+        "data_gb": 8.03,
+        "disk_needed_gb": 20.4,
         "fits_80gb": true
       },
       "blocks_per_day": 2288.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 3874786,
-        "cometbft.cs.wal": 3911560,
-        "cometbft.state.db": 3136221,
-        "cometbft.tx_index.db": 1721742,
-        "yapd.data.mdb": 278516
+        "cometbft.blockstore.db": 2385101,
+        "cometbft.cs.wal": 3944736,
+        "cometbft.state.db": 275556,
+        "cometbft.tx_index.db": 925140,
+        "yapd.data.mdb": 227465
       },
-      "days_to_lmdb_map_full": 3855,
+      "days_to_lmdb_map_full": 4720,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 5 nodes (4 validators + 1 full node) | 0/day": {
       "1y": {
-        "data_gb": 5.0,
-        "disk_needed_gb": 16.5,
+        "data_gb": 3.75,
+        "disk_needed_gb": 14.9,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.41,
-        "disk_needed_gb": 10.5,
+        "data_gb": 0.31,
+        "disk_needed_gb": 10.4,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 16.27,
-        "disk_needed_gb": 31.1,
+        "data_gb": 9.88,
+        "disk_needed_gb": 22.8,
         "fits_80gb": true
       },
       "blocks_per_day": 288.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 720202,
-        "cometbft.cs.wal": 1544717,
-        "cometbft.state.db": 434621,
-        "cometbft.tx_index.db": 14890,
-        "yapd.data.mdb": 24826
+        "cometbft.blockstore.db": 433411,
+        "cometbft.cs.wal": 1558541,
+        "cometbft.state.db": 39312,
+        "cometbft.tx_index.db": 3658,
+        "yapd.data.mdb": 18461
       },
-      "days_to_lmdb_map_full": 43251,
+      "days_to_lmdb_map_full": 58163,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 5 nodes (4 validators + 1 full node) | 100/day": {
       "1y": {
-        "data_gb": 9.6,
-        "disk_needed_gb": 22.5,
+        "data_gb": 6.59,
+        "disk_needed_gb": 18.6,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 0.79,
-        "disk_needed_gb": 11.0,
+        "data_gb": 0.54,
+        "disk_needed_gb": 10.7,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 29.88,
-        "disk_needed_gb": 48.8,
+        "data_gb": 14.64,
+        "disk_needed_gb": 29.0,
         "fits_80gb": true
       },
       "blocks_per_day": 488.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 1232622,
-        "cometbft.cs.wal": 2573352,
-        "cometbft.state.db": 1063890,
-        "cometbft.tx_index.db": 340284,
-        "yapd.data.mdb": 49852
+        "cometbft.blockstore.db": 747111,
+        "cometbft.cs.wal": 2596196,
+        "cometbft.state.db": 95421,
+        "cometbft.tx_index.db": 133872,
+        "yapd.data.mdb": 39107
       },
-      "days_to_lmdb_map_full": 21539,
+      "days_to_lmdb_map_full": 27457,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 5 nodes (4 validators + 1 full node) | 10k/day": {
       "1y": {
-        "data_gb": 279.86,
-        "disk_needed_gb": 373.8,
+        "data_gb": 101.29,
+        "disk_needed_gb": 141.7,
         "fits_80gb": false
       },
       "30d": {
-        "data_gb": 27.93,
-        "disk_needed_gb": 46.3,
+        "data_gb": 13.25,
+        "disk_needed_gb": 27.2,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 1377.82,
-        "disk_needed_gb": 1801.2,
+        "data_gb": 484.99,
+        "disk_needed_gb": 640.5,
         "fits_80gb": false
       },
       "blocks_per_day": 20288.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 51962202,
-        "cometbft.cs.wal": 104408217,
-        "cometbft.state.db": 63361521,
-        "cometbft.tx_index.db": 32554290,
-        "yapd.data.mdb": 2527426
+        "cometbft.blockstore.db": 31803411,
+        "cometbft.cs.wal": 105324041,
+        "cometbft.state.db": 5650212,
+        "cometbft.tx_index.db": 13025058,
+        "yapd.data.mdb": 2083061
       },
-      "days_to_lmdb_map_full": 425,
+      "days_to_lmdb_map_full": 515,
       "estimated_4v_cadence": false
     },
     "hybrid: event-driven + 5 min heartbeat (R-idle research) | 5 nodes (4 validators + 1 full node) | 1k/day": {
       "1y": {
-        "data_gb": 34.78,
-        "disk_needed_gb": 55.2,
+        "data_gb": 15.77,
+        "disk_needed_gb": 30.5,
         "fits_80gb": true
       },
       "30d": {
-        "data_gb": 4.19,
-        "disk_needed_gb": 15.4,
+        "data_gb": 2.65,
+        "disk_needed_gb": 13.4,
         "fits_80gb": true
       },
       "5y": {
-        "data_gb": 152.42,
-        "disk_needed_gb": 208.2,
+        "data_gb": 57.4,
+        "disk_needed_gb": 84.6,
         "fits_80gb": false
       },
       "blocks_per_day": 2288.0,
       "bytes_per_node_per_day": {
-        "cometbft.blockstore.db": 5844402,
-        "cometbft.cs.wal": 11831067,
-        "cometbft.state.db": 6727311,
-        "cometbft.tx_index.db": 3268830,
-        "yapd.data.mdb": 275086
+        "cometbft.blockstore.db": 3570411,
+        "cometbft.cs.wal": 11935091,
+        "cometbft.state.db": 600402,
+        "cometbft.tx_index.db": 1305798,
+        "yapd.data.mdb": 224921
       },
-      "days_to_lmdb_map_full": 3903,
+      "days_to_lmdb_map_full": 4774,
       "estimated_4v_cadence": false
     }
   }

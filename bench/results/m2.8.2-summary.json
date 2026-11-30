@@ -2100,27 +2100,245 @@
   },
   "e1x-24h.suspended-1/A": {
    "error": null,
-   "status": "running"
+   "status": "invalid (run set aside after a host suspend)"
   },
   "e1x-24h.suspended-1/R": {
    "error": null,
-   "status": "running"
+   "status": "invalid (run set aside after a host suspend)"
   },
   "e1x-24h.suspended-1/RH5": {
    "error": null,
-   "status": "running"
+   "status": "invalid (run set aside after a host suspend)"
   },
   "e1x-24h/A": {
+   "blocks_total": 85803,
+   "burst_latencies_s": [
+    1.01,
+    1.01,
+    1.009,
+    1.009,
+    1.009
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 85801,
+    "unknown": 0,
+    "user": 2
+   },
+   "config": {
+    "consensus.create_empty_blocks": "true",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "production defaults: create_empty_blocks = true, current rewards",
    "error": null,
-   "status": "running"
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 1.0134382247924805,
+    "header_lag_s": 1.2022740840911865,
+    "interval_s": 1.0091884136199951,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.506,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 83812352,
+     "cometbft.cs.wal": 139276288,
+     "cometbft.data.total": 245153792,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 11145216,
+     "cometbft.tx_index.db": 10919936,
+     "yapd.data.mdb": 5492736,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 5492736
+    },
+    "app_hash_changes": 85157,
+    "blocks": 85157,
+    "blocks_per_hour": 3548.2,
+    "classes": {
+     "proof": 85157
+    },
+    "cpu_percent": {
+     "cometbft": 0.45,
+     "yapd": 0.05
+    },
+    "interval_s": {
+     "max": 13.733443975448608,
+     "p50": 1.014,
+     "p95": 1.018
+    },
+    "minted_per_day": 170312433424,
+    "reward_producing": 85157,
+    "rss_max": {
+     "cometbft": 113168384,
+     "yapd": 10412032
+    },
+    "seconds": 86400.8
+   },
+   "post_idle_classes": {
+    "proof": 592
+   },
+   "raw": "build/m282/e1x-24h/A",
+   "research": false,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "8ae90b84fba85a039febe07a45ac95f1148719ec9933236d9e29280f1d6f0a1f"
   },
   "e1x-24h/R": {
+   "blocks_total": 6,
+   "burst_latencies_s": [
+    0.255,
+    1.261,
+    1.261,
+    1.26,
+    1.26
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 0,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"0s\""
+   },
+   "description": "R-idle research build, transaction-triggered (create_empty_blocks = false)",
    "error": null,
-   "status": "running"
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 2.5623281002044678,
+    "header_lag_s": 86421.66334533691,
+    "interval_s": 86421.41789245605,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.272,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 0,
+     "cometbft.cs.wal": 0,
+     "cometbft.data.total": 0,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 0,
+     "cometbft.tx_index.db": 0,
+     "yapd.data.mdb": 0,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 0
+    },
+    "app_hash_changes": 0,
+    "blocks": 0,
+    "blocks_per_hour": 0.0,
+    "classes": {},
+    "cpu_percent": {
+     "cometbft": 0.05,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": null,
+     "p50": null,
+     "p95": null
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 59666432,
+     "yapd": 8417280
+    },
+    "seconds": 86400.7
+   },
+   "post_idle_classes": {
+    "proof": 1
+   },
+   "raw": "build/m282/e1x-24h/R",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
   },
   "e1x-24h/RH5": {
+   "blocks_total": 298,
+   "burst_latencies_s": [
+    0.254,
+    1.26,
+    1.26,
+    1.26,
+    1.259
+   ],
+   "class_totals": {
+    "empty": 0,
+    "heartbeat": 292,
+    "proof": 3,
+    "unknown": 0,
+    "user": 3
+   },
+   "config": {
+    "consensus.create_empty_blocks": "false",
+    "consensus.create_empty_blocks_interval": "\"5m\""
+   },
+   "description": "R-idle research build, transaction-triggered + heartbeat 5 min",
    "error": null,
-   "status": "running"
+   "first_tx_block": {
+    "class": "user",
+    "header_interval_s": 301.00970816612244,
+    "header_lag_s": 30.611615657806396,
+    "interval_s": 30.365469694137573,
+    "reward_producing": true
+   },
+   "first_tx_latency_s": 0.27,
+   "genesis_overrides": null,
+   "host_suspended_s": 0.0,
+   "idle": {
+    "allocated_growth_bytes": {
+     "cometbft.blockstore.db": 466944,
+     "cometbft.cs.wal": 475136,
+     "cometbft.data.total": 1204224,
+     "cometbft.evidence.db": 0,
+     "cometbft.state.db": 249856,
+     "cometbft.tx_index.db": 12288,
+     "yapd.data.mdb": 40960,
+     "yapd.lock.mdb": 0,
+     "yapd.total": 40960
+    },
+    "app_hash_changes": 0,
+    "blocks": 287,
+    "blocks_per_hour": 12.0,
+    "classes": {
+     "heartbeat": 287
+    },
+    "cpu_percent": {
+     "cometbft": 0.05,
+     "yapd": 0.0
+    },
+    "interval_s": {
+     "max": 301.18452644348145,
+     "p50": 301.013,
+     "p95": 301.019
+    },
+    "minted_per_day": 0,
+    "reward_producing": 0,
+    "rss_max": {
+     "cometbft": 59904000,
+     "yapd": 8511488
+    },
+    "seconds": 86400.7
+   },
+   "post_idle_classes": {
+    "heartbeat": 4,
+    "proof": 1
+   },
+   "raw": "build/m282/e1x-24h/RH5",
+   "research": true,
+   "status": "done",
+   "timeout_commit": "1s",
+   "validators": 1,
+   "yapd_sha256_at_start": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
   }
  },
  "e2_storage": {
@@ -3874,6 +4092,8 @@
    "findings": [],
    "host_suspended_s": null,
    "idle_s": 1800.0,
+   "set_aside_reason": "failed",
+   "valid": false,
    "validators": 1,
    "yapd_sha256": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
   },
@@ -4304,6 +4524,8 @@
    "findings": [],
    "host_suspended_s": null,
    "idle_s": 1800.0,
+   "set_aside_reason": "suspended",
+   "valid": false,
    "validators": 4,
    "yapd_sha256": "1106bbf9b83715c56f5c56040644cb1b852ce6e008c0630527415f270b8c9ebe"
   }

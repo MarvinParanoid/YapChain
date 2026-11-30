@@ -1,12 +1,12 @@
 {
   "block_rates": {
     "A": {
-      "blocks_per_day": 81381.9,
+      "blocks_per_day": 85156.2,
       "description": "production defaults: create_empty_blocks = true, current rewards",
-      "idle_seconds": 600.9,
-      "minted_per_day_yip": 162752283952,
+      "idle_seconds": 86400.8,
+      "minted_per_day_yip": 170312433424,
       "research": false,
-      "source": "e1/A",
+      "source": "e1x-24h/A",
       "timeout_commit": "1s",
       "validators": 1
     },
@@ -113,10 +113,10 @@
     "R": {
       "blocks_per_day": 0.0,
       "description": "R-idle research build, transaction-triggered (create_empty_blocks = false)",
-      "idle_seconds": 600.5,
+      "idle_seconds": 86400.7,
       "minted_per_day_yip": 0,
       "research": true,
-      "source": "e1/R",
+      "source": "e1x-24h/R",
       "timeout_commit": "1s",
       "validators": 1
     },
@@ -141,12 +141,12 @@
       "validators": 1
     },
     "RH5": {
-      "blocks_per_day": 288.0,
+      "blocks_per_day": 287.0,
       "description": "R-idle research build, transaction-triggered + heartbeat 5 min",
-      "idle_seconds": 3000.5,
+      "idle_seconds": 86400.7,
       "minted_per_day_yip": 0,
       "research": true,
-      "source": "e1-rerun/RH5",
+      "source": "e1x-24h/RH5",
       "timeout_commit": "1s",
       "validators": 1
     },

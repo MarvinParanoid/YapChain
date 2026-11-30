@@ -33,13 +33,16 @@ def e1(m282, root):
         for rid, v in m.get("runs", {}).items():
             r = load(os.path.join(base, rid, "result.json"))
             key = f"{os.path.basename(base)}/{rid}"
+            status = v.get("status")
+            if ".suspended-" in os.path.basename(base) and status != "invalid":
+                status = "invalid (run set aside after a host suspend)"
             if not r:
-                out[key] = {"status": v.get("status"), "error": v.get("error")}
+                out[key] = {"status": status, "error": v.get("error")}
                 continue
             ph = r.get("phases") or {}
             idle = ph.get("idle") or {}
             out[key] = {
-                "status": v.get("status"), "error": v.get("error"), "description": r.get("description"),
+                "status": status, "error": v.get("error"), "description": r.get("description"),
                 "research": r.get("research"), "validators": r.get("validators"), "timeout_commit": r.get("timeout_commit"),
                 "config": r.get("config"), "genesis_overrides": r.get("genesis_overrides"),
                 "host_suspended_s": r.get("host_suspended_s"),
@@ -62,7 +65,13 @@ def simple(m282, root, pattern, pick):
     for p in sorted(glob.glob(os.path.join(m282, pattern))):
         r = load(p)
         if r:
-            out[rel(root, os.path.dirname(p))] = pick(r)
+            v = pick(r)
+            name = os.path.basename(os.path.dirname(p))
+            for tag in (".suspended-", ".failed-", ".interrupted-", ".old-"):
+                if tag in name:
+                    v["valid"] = False
+                    v["set_aside_reason"] = tag.strip(".-")
+            out[rel(root, os.path.dirname(p))] = v
     return out
 
 

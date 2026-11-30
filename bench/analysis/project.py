@@ -107,16 +107,42 @@ RESERVE_GB = 10.0        # OS, container images, logs outside the data directori
 DISK_GB = 80.0
 
 
+def _per_block(base, r):
+    w = r["phases"]["idle"]
+    v = {c: round(w["allocated_growth_bytes"][c] / w["blocks"], 1) for c in COMPS}
+    v["_source"] = f"{base}/{r.get('id', '?')} ({w['blocks']} blocks, {w['seconds']} s)"
+    return v, w["seconds"]
+
+
 def per_block_costs(e1):
-    """Measured per-node bytes per empty block by validator-set size and reward events, from E1 idle windows
-    (node 0): with rewards A (1 validator) / A4 (4); without reward events C / C4."""
-    out = {}
+    """Per-node bytes per empty block by validator-set size and reward events, from E1 idle windows (node 0):
+    with rewards A (1 validator) / A4 (4); without reward events C / C4.
+
+    CometBFT's LevelDB stores grow in compaction steps: a 10-minute window catches growth that later compaction
+    removes. When a configuration has both a short window and a long (>= 12 h) one, the long one is used
+    (MEASURED). The other configurations are scaled per component by the ratio long/short measured on A, the same
+    stores under the same software (ESTIMATED, marked). The unscaled values are kept in "_short_window"."""
+    raw = {}
     for key, rid in (("1v_rewards", "A"), ("1v_no_rewards", "C"), ("4v_rewards", "A4"), ("4v_no_rewards", "C4")):
-        if rid not in e1:
+        runs = [(b, r) for b, r in e1.get(rid, []) if (r.get("phases") or {}).get("idle", {}).get("blocks")]
+        if not runs:
             continue
-        w = e1[rid][-1][1]["phases"]["idle"]
-        out[key] = {c: round(w["allocated_growth_bytes"][c] / w["blocks"], 1) for c in COMPS}
-        out[key]["_source"] = f"{e1[rid][-1][0]}/{rid} ({w['blocks']} blocks, {w['seconds']} s)"
+        wins = sorted((_per_block(b, r) for b, r in runs), key=lambda x: x[1])
+        raw[key] = {"short": wins[0][0], "long": wins[-1][0] if wins[-1][1] >= 12 * 3600 else None}
+    out = {}
+    ratio = None
+    a = raw.get("1v_rewards")
+    if a and a["long"]:
+        ratio = {c: (a["long"][c] / a["short"][c] if a["short"][c] else 1.0) for c in COMPS}
+        out["_steady_state_ratio_from_A"] = {c: round(v, 3) for c, v in ratio.items()}
+    for key, v in raw.items():
+        if v["long"]:
+            out[key] = dict(v["long"], _basis="MEASURED long window", _short_window=v["short"])
+        elif ratio:
+            out[key] = {c: round(v["short"][c] * ratio[c], 1) for c in COMPS}
+            out[key].update(_basis="ESTIMATED: short window x A's long/short ratio", _short_window=v["short"])
+        else:
+            out[key] = dict(v["short"], _basis="MEASURED short window (upper bound for LevelDB stores)")
     return out
 
 
