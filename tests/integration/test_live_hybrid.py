@@ -169,7 +169,7 @@ def phase_quorum_loss(net, model):
 
 def phase_restart(net, model):
     n0 = net.nodes[0]
-    step("H7", "full shutdown for > 1 period, restart: no missed heartbeats, one catch-up settlement")
+    step("H7", "full shutdown for > 1 period, restart: no missed heartbeats, catch-up settlement in the first post-restart block")
     tip = net.wait_height(net.min_height() + 1)
     codes = net.stop_all()
     check(all(c == {"cometbft": 0, "yapd": 0} for c in codes.values()), f"exit codes {codes}")
@@ -180,10 +180,22 @@ def phase_restart(net, model):
     net.wait_height(last + 3, timeout=180)
     model.extend(last + 2, n0)
     check(t_of(n0, last + 2) - t_of(n0, last + 1) >= PERIOD_MS - 5_000, "the restart did not move consensus time")
+    # A settlement happens exactly in the blocks whose time crosses a period boundary (protocol v2
+    # section settlement). Block last+1 carries the pre-shutdown votes' time, so it settles only when a
+    # boundary falls between t(last) and t(last+1); block last+2 is the first with the restart time and
+    # must carry the catch-up of the periods completed during the shutdown.
+    g = model.genesis_time_ms
+
+    def crosses(h):
+        return (t_of(n0, h) - g) // PERIOD_MS > (t_of(n0, h - 1) - g) // PERIOD_MS
+
     hs = [h for h in range(last + 1, last + 3) if h in model.settlements]
-    check(len(hs) == 1, f"settlements after the restart: {hs}")
-    note(f"stopped at {last}; restarted; catch-up settlement at {hs} "
-         f"({model.settlements[hs[0]]['paid']} period(s)); tip {tip} -> {net.min_height()}")
+    expected = [h for h in range(last + 1, last + 3) if crosses(h)]
+    check(hs == expected, f"settlements after the restart {hs}, period boundaries crossed at {expected}")
+    check(last + 2 in hs, f"no catch-up settlement in the first block with the restart time ({last + 2}): {hs}")
+    if last + 2 in hs:
+        note(f"stopped at {last}; restarted; settlements at {hs} (boundaries crossed at {expected}); catch-up at "
+             f"{last + 2}: {model.settlements[last + 2]['paid']} period(s); tip {tip} -> {net.min_height()}")
 
 
 def main(yap, yapd, cometbft):
