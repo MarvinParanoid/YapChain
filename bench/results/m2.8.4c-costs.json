@@ -1,0 +1,148 @@
+{
+  "costs": {
+    "e2_inputs": {
+      "burn": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 774.2,
+        "transactions": 18950
+      },
+      "empty": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 1333.6,
+        "transactions": 0
+      },
+      "empty_discard": {
+        "blocks": 2000,
+        "config": {
+          "storage.discard_abci_responses": "true"
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 1332.5,
+        "transactions": 0
+      },
+      "empty_noindex": {
+        "blocks": 2000,
+        "config": {
+          "tx_index.indexer": "\"null\""
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 1333.5,
+        "transactions": 0
+      },
+      "transfer_existing": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 775.0,
+        "transactions": 18970
+      },
+      "transfer_existing_discard": {
+        "blocks": 2000,
+        "config": {
+          "storage.discard_abci_responses": "true"
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 774.4,
+        "transactions": 18980
+      },
+      "transfer_existing_noindex": {
+        "blocks": 2000,
+        "config": {
+          "tx_index.indexer": "\"null\""
+        },
+        "historical_smt_nodes": 0,
+        "seconds": 774.7,
+        "transactions": 18990
+      },
+      "transfer_new": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 775.4,
+        "transactions": 18980
+      },
+      "update_same": {
+        "blocks": 2000,
+        "config": {},
+        "historical_smt_nodes": 0,
+        "seconds": 774.8,
+        "transactions": 18970
+      }
+    },
+    "lmdb_live_bytes_per_event": {
+      "burn": 295.7,
+      "transfer_existing": 301.6,
+      "transfer_existing_discard": 303.9,
+      "transfer_existing_noindex": 293.3,
+      "transfer_new": 822.7,
+      "update_same": 297.8
+    },
+    "notes": [
+      "allocated = st_blocks*512 on a btrfs directory with compression disabled; CometBFT LevelDB sizes move in compaction steps, so short-window per-event values are noisy (see snapshots)"
+    ],
+    "per_empty_block": {
+      "cometbft.blockstore.db": 1650.69,
+      "cometbft.cs.wal": 1665.02,
+      "cometbft.data.total": 4241.41,
+      "cometbft.state.db": 872.45,
+      "cometbft.tx_index.db": 53.25,
+      "yapd.data.mdb": 0.0
+    },
+    "per_tx_incremental": {
+      "burn": {
+        "cometbft.blockstore.db": 83.4,
+        "cometbft.cs.wal": 154.1,
+        "cometbft.data.total": 779.0,
+        "cometbft.state.db": -20.8,
+        "cometbft.tx_index.db": 562.2,
+        "yapd.data.mdb": 318.6
+      },
+      "transfer_existing": {
+        "cometbft.blockstore.db": 133.7,
+        "cometbft.cs.wal": 200.4,
+        "cometbft.data.total": 1266.2,
+        "cometbft.state.db": 185.3,
+        "cometbft.tx_index.db": 746.9,
+        "yapd.data.mdb": 325.8
+      },
+      "transfer_existing_discard": {
+        "cometbft.blockstore.db": 135.5,
+        "cometbft.cs.wal": 202.6,
+        "cometbft.data.total": 1228.6,
+        "cometbft.state.db": 139.8,
+        "cometbft.tx_index.db": 750.6,
+        "yapd.data.mdb": 327.8
+      },
+      "transfer_existing_noindex": {
+        "cometbft.blockstore.db": 135.5,
+        "cometbft.cs.wal": 202.8,
+        "cometbft.data.total": 523.3,
+        "cometbft.state.db": 185.1,
+        "cometbft.tx_index.db": 0.0,
+        "yapd.data.mdb": 317.9
+      },
+      "transfer_new": {
+        "cometbft.blockstore.db": 132.1,
+        "cometbft.cs.wal": 194.9,
+        "cometbft.data.total": 1360.0,
+        "cometbft.state.db": 212.1,
+        "cometbft.tx_index.db": 820.9,
+        "yapd.data.mdb": 1065.2
+      },
+      "update_same": {
+        "cometbft.blockstore.db": 122.2,
+        "cometbft.cs.wal": 193.7,
+        "cometbft.data.total": 1203.3,
+        "cometbft.state.db": 165.8,
+        "cometbft.tx_index.db": 721.6,
+        "yapd.data.mdb": 321.9
+      }
+    }
+  },
+  "kind": "m2.8.4c E2 costs (protocol v2)",
+  "source": "build/m284/e2"
+}

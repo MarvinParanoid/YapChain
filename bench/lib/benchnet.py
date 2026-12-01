@@ -86,8 +86,11 @@ class BenchNet:
     # ------------------------------------------------------------------ creation
     @classmethod
     def create(cls, d, *, validators=1, full_nodes=0, timeout_commit="1s", chain_id, config=None,
-               genesis_params=None, extra_accounts=None, yapd=None, fault_proxy=False):
+               genesis_params=None, extra_accounts=None, yapd=None, fault_proxy=False, heartbeat=None):
+        """heartbeat: create_empty_blocks_interval (protocol v2 hybrid production); None = the localnet
+        default (5m)."""
         d = os.path.abspath(d)
+        hb = {"heartbeat": heartbeat} if heartbeat else {}
         if os.path.exists(os.path.join(d, "bench.json")):
             raise SystemExit(f"benchnet: {d} already holds a network")
         research = bool(genesis_params)
@@ -95,11 +98,11 @@ class BenchNet:
             raise SystemExit("benchnet: research genesis variants must use a chain id starting with 'yapres-'")
         b = binaries()
         if validators == 1:
-            ln.init(d, b["yap"], b["cometbft"], chain_id=chain_id, timeout_commit=timeout_commit)
+            ln.init(d, b["yap"], b["cometbft"], chain_id=chain_id, timeout_commit=timeout_commit, **hb)
             node_dirs = [d]
         else:
             ln.init_network(d, b["yap"], b["cometbft"], validators, chain_id=chain_id, timeout_commit=timeout_commit,
-                            extra_accounts=extra_accounts, fault_proxy=fault_proxy)
+                            extra_accounts=extra_accounts, fault_proxy=fault_proxy, **hb)
             node_dirs = ln.node_dirs(d)
         for k in range(full_nodes):
             if validators == 1:
@@ -108,6 +111,7 @@ class BenchNet:
                 x = ln.add_full_node(d, b["cometbft"])
                 node_dirs.append(x["dir"])
         spec = {"validators": validators, "full_nodes": full_nodes, "timeout_commit": timeout_commit,
+                "heartbeat": heartbeat,
                 "chain_id": chain_id, "config": dict(config or {}), "genesis_params": dict(genesis_params or {}),
                 "research": research or bool(yapd), "node_dirs": node_dirs,
                 "yapd": yapd, "yapd_sha256": sha256_file(yapd or b["yapd"]), "fault_proxy": fault_proxy}
