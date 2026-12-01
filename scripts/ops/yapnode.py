@@ -56,6 +56,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "localnet"))
+sys.path.insert(0, HERE)        # `python3 -I` leaves the script's own directory off sys.path
 import localnet  # noqa: E402  (set_toml, embed_app_state, kv: the same genesis/config code as the localnet)
 import recovery  # noqa: E402  (validator recovery decisions, M2.8.4d: no Docker, shared with the live tests)
 

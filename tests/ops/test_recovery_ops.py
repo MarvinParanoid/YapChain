@@ -440,7 +440,17 @@ def test_yapnode(tmp):
     running[:] = []
 
 
+def test_cli():
+    """The command line as operators run it: under `python3 -I` the script's directory is not on sys.path."""
+    import subprocess
+    tool = os.path.normpath(os.path.join(HERE, "..", "..", "scripts", "ops", "yapnode.py"))
+    for cmd in ("recovery-check", "resync", "retire", "double-sign-check", "restore", "backup"):
+        r = subprocess.run([sys.executable, "-I", tool, cmd, "--help"], capture_output=True, text=True)
+        check(r.returncode == 0, f"yapnode.py {cmd} --help under python3 -I: rc {r.returncode} {r.stderr[-200:]}")
+
+
 def main():
+    test_cli()
     with tempfile.TemporaryDirectory(prefix="yap-recovery-") as tmp:
         test_signing_state(tmp)
         test_check_start(tmp)
