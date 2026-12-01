@@ -107,6 +107,7 @@ if(YAP_BUILD_TESTS)
   add_test(NAME ops:restore-validator COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_restore_validator.py)
   add_test(NAME ops:storage COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_storage_ops.py)
   add_test(NAME ops:profile COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_profile_ops.py)
+  add_test(NAME ops:recovery COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_recovery_ops.py)
   add_test(NAME e2e:workflow COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_e2e_workflow.py $<TARGET_FILE:yap>)
   add_test(NAME cli:tx COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_tx_cli.py $<TARGET_FILE:yap>)
 

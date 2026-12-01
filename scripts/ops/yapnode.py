@@ -16,10 +16,14 @@ state or a populated database; conflicting input is an error.
   yapnode.py localnet   --dir D [--validators N] [--full-nodes K] [--chain-id ID] [--timeout-commit 1s]
   yapnode.py status     --dir D [--json]            (a node directory or a localnet directory)
   yapnode.py storage-expand --dir D --map-size-mib N   (offline, verified; ADR-0032)
-  yapnode.py backup     --dir D --out FILE.tar [--include-keys]
+  yapnode.py backup     --dir D --out FILE.tar [--include-keys | --handover]
   yapnode.py verify-backup FILE.tar
   yapnode.py restore    --archive FILE.tar --dir NEWDIR --as full|validator [validator recovery options]
   yapnode.py signing-floor --dir D --height H
+  yapnode.py recovery-check --dir D [--peer URL...] [--window N]   (read-only; M2.8.4d)
+  yapnode.py resync     --dir D [--peer URL...]     (keeps the signing state, quarantines the rest)
+  yapnode.py retire     --dir D --reason TEXT       (this node never starts again)
+  yapnode.py double-sign-check --dir D --height N   (consensus.double_sign_check_height; 0 clears)
 
 Node directory (0700, owned by the runtime uid):
   node.json      role, chain id, moniker, node id, validator address (public data only)
@@ -53,6 +57,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "localnet"))
 import localnet  # noqa: E402  (set_toml, embed_app_state, kv: the same genesis/config code as the localnet)
+import recovery  # noqa: E402  (validator recovery decisions, M2.8.4d: no Docker, shared with the live tests)
 
 TOOL_VERSION = 1
 DOCKER = os.environ.get("YAP_DOCKER", "docker")
@@ -768,6 +773,16 @@ def node_status(d, rpc=None, stall_s=None):
     except (OSError, ValueError, KeyError) as e:
         row["heartbeat_s"] = None
         row["profile_problems"] = [f"cannot read the node configuration: {e}"]
+    # Validator recovery (M2.8.4d, operations.md §18): a retired node, and a double-sign start-up check left on
+    # after a floor restore (it blocks normal restarts of a validator).
+    row["retired"] = recovery.retired(os.path.join(d, "cometbft", "data"))
+    if row["retired"] is not None:
+        row["profile_problems"].append(f"RETIRED ({row['retired'].get('reason')}): this node must never start again")
+    row["double_sign_check_height"] = configured_double_sign_check(cfg_path)
+    if row["double_sign_check_height"]:
+        row["profile_problems"].append(f"double_sign_check_height = {row['double_sign_check_height']}: after a floor "
+                                       f"restore, clear it once the validator signs above its floor (yapnode.py "
+                                       f"double-sign-check --height 0); it blocks normal restarts")
     if stall_s is None:
         stall_s = (row["heartbeat_s"] or 0) + STALL_MARGIN_S
     for c in containers_of(d):
@@ -980,18 +995,41 @@ def _verify_state(yapd_dir, uid, gid):
     return localnet.kv(r.stdout)
 
 
-def backup(d, out, include_keys=False):
+def backup(d, out, include_keys=False, handover=False):
     """Offline backup: the node's containers must be stopped, and yapd's writer lock is held for the
     whole copy. The application database is verified (verify-state) before it is archived. Private
-    keys are excluded unless include_keys; the archive is written 0600 and atomically."""
+    keys are excluded unless include_keys; the archive is written 0600 and atomically.
+
+    handover (M2.8.4d, design §2.2 T2): a validator's final snapshot for a move. Implies the keys; the
+    signing state must be well-formed; after the archive is verified the source is RETIRED (marker in
+    cometbft/data): the entrypoint and every recovery decision refuse it from then on, so the archived
+    signing state is the last one of the only instance and `restore --handover` may keep it."""
     d = os.path.abspath(d)
     node = load_node(d)
     require_stopped(d)
     if os.path.exists(out):
         raise OpsError(f"{out} exists; refusing to overwrite a backup")
+    cdata = os.path.join(d, "cometbft", "data")
+    handover_state = None
+    if handover:
+        if node["role"] != "validator":
+            raise OpsError("--handover is for validators (a full node has no signing state to hand over)")
+        include_keys = True
+        try:   # before anything is written; checked again with the database height under the lock below
+            handover_state = recovery.check_start("validator", os.path.join(cdata, recovery.PVS), cdata)
+        except recovery.Refusal as e:
+            raise OpsError(f"handover refused: {e}") from None
+    elif recovery.retired(cdata) is not None:
+        log("warning: this node is retired; the archive is usable only as data (restore --as full)")
     data_dir = os.path.join(d, "yapd", "data")
     with LmdbLock(data_dir):
         vs = _verify_state(os.path.join(d, "yapd"), node["uid"], node["gid"]) if os.path.isdir(data_dir) else {}
+        if handover:   # a zero signing state on a validator with history is never handed over (design H-a)
+            try:
+                handover_state = recovery.check_start("validator", os.path.join(cdata, recovery.PVS), cdata,
+                                                      app_height=int(vs.get("height") or 0))
+            except recovery.Refusal as e:
+                raise OpsError(f"handover refused: {e}") from None
         files = []
         for base in ("node.json", "compose.env", "cometbft", "yapd"):
             p = os.path.join(d, base)
@@ -1012,6 +1050,8 @@ def backup(d, out, include_keys=False):
                     datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "includes_private_keys": include_keys, "verify_state": vs,
                     "files": {f: sha256_file(os.path.join(d, f)) for f in sorted(files)}}
+        if handover:
+            manifest["handover"] = {"signing_state": handover_state.as_dict(), "source_dir": d}
         tmp = out + ".partial"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
@@ -1033,8 +1073,13 @@ def backup(d, out, include_keys=False):
             raise
     # The archive must match what was hashed under the lock.
     verify_backup(out)
+    if handover:
+        # Only after the archive is verified: from here on the archive holds the only valid signing state.
+        recovery.write_retired(cdata, "handover", {"archive": os.path.basename(out), "archive_sha256": sha256_file(out),
+                                                   "signing_state": handover_state.as_dict()})
+        log(f"handover: {d} is RETIRED (cometbft/data/{recovery.RETIRED}); it must never start again")
     log(f"backup {out}: height {vs.get('height')} state root {vs.get('state_root')}, {len(files)} files, "
-        f"private keys {'INCLUDED' if include_keys else 'excluded'}")
+        f"private keys {'INCLUDED' if include_keys else 'excluded'}{', HANDOVER' if handover else ''}")
     return manifest
 
 
@@ -1159,20 +1204,41 @@ def _extract_into(t, files, manifest, tmp, skip=()):
 
 
 def restore(archive, d, as_role, validator_key=None, signing_floor=None, original_decommissioned=False, uid=None,
-            gid=None):
+            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW, margin=recovery.DEFAULT_MARGIN,
+            observe_s=recovery.DEFAULT_OBSERVE_S, double_sign_check=recovery.RESTORE_DOUBLE_SIGN_CHECK):
     """Restores a backup into a NEW directory. as_role full: the node gets a fresh validator key that is
-    in no validator set and a fresh node key unless the backup had one (never signs). as_role
-    validator: allowed only with the validator key file, an explicit signing floor height and the
-    explicit statement that the original validator is decommissioned; the signing state is raised to
-    the floor so nothing at or below it can be signed (docs/operations.md, validator recovery)."""
+    in no validator set and a fresh node key unless the backup had one (never signs).
+
+    as_role validator, two procedures (docs/operations.md §18, design §2.2-2.3):
+    - handover: the archive must be a handover archive (its source was retired after the snapshot); its
+      signing state is kept as it is (trusted evidence T2). With peers, refused if the key signed above it.
+    - floor: the validator key file, an explicit floor, the statement that the original is decommissioned
+      and >= 2 independent peers. Refused unless the floor is above the peers' tip + margin, the key is
+      absent from the last `window` commits, and a new commit without the key is observed within observe_s
+      (quorum without this validator; a halted network that needs it is refused: audit H3). The signing
+      state is raised to the floor and consensus.double_sign_check_height is set for the first start."""
     manifest = verify_backup(archive)
     d = os.path.abspath(d)
     if os.path.exists(d) and os.listdir(d):
         raise OpsError(f"{d} exists and is not empty; restore only into a new directory")
+    retired_member = f"cometbft/data/{recovery.RETIRED}"
     if as_role == "validator":
-        if not (validator_key and signing_floor is not None and original_decommissioned):
-            raise OpsError("validator recovery needs --validator-key, --signing-floor-height and "
-                           "--original-decommissioned (read docs/operations.md first)")
+        if retired_member in manifest["files"]:
+            raise OpsError("the archive was taken from a RETIRED node; its signing state is not the latest one — "
+                           "never restore it as a validator")
+        if handover:
+            if not manifest.get("handover"):
+                raise OpsError("--handover needs an archive made by `backup --handover`")
+            if signing_floor is not None:
+                raise OpsError("--handover keeps the archived signing state; do not combine it with a floor")
+        else:
+            if not (validator_key and signing_floor is not None and original_decommissioned):
+                raise OpsError("validator recovery needs --validator-key, --signing-floor-height and "
+                               "--original-decommissioned, or --handover (read docs/operations.md §18 first)")
+            if len(set(peers)) < 2:
+                raise OpsError("a floor restore needs --peer for at least 2 independent nodes of the network: the "
+                               "floor must be above the network's tip and the network must make progress without this "
+                               "validator (audit H3)")
     elif as_role != "full":
         raise OpsError("--as must be full or validator")
     node = dict(manifest["node"])
@@ -1188,7 +1254,8 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
             mm, files = _archive_members(t, archive)
             if _read_manifest(t, mm, archive) != manifest:
                 raise OpsError(f"{archive}: changed after verification")
-            _extract_into(t, files, manifest, tmp, skip=(KEY_FILES[0],) if as_role == "full" else ())
+            _extract_into(t, files, manifest, tmp,
+                          skip=(KEY_FILES[0], retired_member) if as_role == "full" else ())
         for sub in ("cometbft/config", "cometbft/data", "yapd", "abci"):
             os.makedirs(os.path.join(tmp, sub), mode=0o700, exist_ok=True)
         cfg = os.path.join(tmp, "cometbft", "config")
@@ -1220,18 +1287,38 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
             node["validator_address"] = pv["address"]
             node["validator_pubkey"] = base64.b64decode(pv["pub_key"]["value"]).hex()
         else:
-            shutil.copyfile(validator_key, os.path.join(cfg, "priv_validator_key.json"))
-            os.chmod(os.path.join(cfg, "priv_validator_key.json"), 0o600)
+            if validator_key:
+                shutil.copyfile(validator_key, os.path.join(cfg, "priv_validator_key.json"))
+                os.chmod(os.path.join(cfg, "priv_validator_key.json"), 0o600)
+            elif not os.path.exists(os.path.join(cfg, "priv_validator_key.json")):
+                raise OpsError("the archive has no validator key; give --validator-key")
             pv = read_json(os.path.join(cfg, "priv_validator_key.json"))
             if pv["address"] != node["validator_address"]:
                 raise OpsError("the validator key does not belong to the backed-up node")
             pvs_path = os.path.join(tmp, "cometbft", "data", "priv_validator_state.json")
-            _check_floor_above_backup(int(signing_floor), manifest, pvs_path)
             others = local_signers(node["validator_address"], exclude=d)
             if others:
                 raise OpsError(f"validator {node['validator_address']} is running on this host in {others}: never "
                                f"run two validators with one key (stop and decommission the original first)")
-            _raise_floor(pvs_path, int(signing_floor))
+            try:
+                if handover:
+                    archived = recovery.read_signing_state(pvs_path)
+                    if archived.as_dict() != manifest["handover"].get("signing_state"):
+                        raise OpsError("the archived signing state differs from the one the handover recorded")
+                    facts = recovery.observe_peers(peers, node["validator_address"], window) if peers else None
+                    recovery.check_handover_restore(archived, facts)
+                else:
+                    _check_floor_above_backup(int(signing_floor), manifest, pvs_path)
+                    facts = recovery.observe_peers(peers, node["validator_address"], window, observe_s=observe_s)
+                    db_h = int((manifest.get("verify_state") or {}).get("height") or 0)
+                    sig_h = recovery.read_signing_state(pvs_path).height if os.path.exists(pvs_path) else 0
+                    recovery.check_floor_restore(int(signing_floor), [db_h, sig_h], facts, margin)
+            except recovery.Refusal as e:
+                raise OpsError("validator restore refused: " + "; ".join(e.reasons)) from None
+            if not handover:
+                _raise_floor(pvs_path, int(signing_floor))
+                if double_sign_check:
+                    _set_double_sign_check(os.path.join(cfg, "config.toml"), int(double_sign_check))
         if not os.path.exists(os.path.join(cfg, "node_key.json")):
             raise OpsError("the backup has no node key; restore with --as full (a new node key is created)")
         node["node_id"] = cometbft(["show-node-id", "--home", CMT], mounts, uid, gid).stdout.strip()
@@ -1293,6 +1380,148 @@ def signing_floor(d, height):
     load_node(d)
     require_stopped(d)
     return _raise_floor(os.path.join(d, "cometbft", "data", "priv_validator_state.json"), int(height))
+
+
+# ------------------------------------------------------------------ validator recovery (M2.8.4d)
+
+def _set_double_sign_check(config_path, n):
+    if n < 0:
+        raise OpsError("double_sign_check_height must be >= 0")
+    with open(config_path) as f:
+        old = f.read()
+    new = localnet.set_toml(old, "consensus", "double_sign_check_height", str(int(n)))
+    if new != old:
+        write_atomic(config_path, new, 0o644)
+    return n
+
+
+def configured_double_sign_check(config_path):
+    try:
+        text = open(config_path).read()
+    except FileNotFoundError:
+        return None
+    m = re.search(r"(?m)^double_sign_check_height\s*=\s*(\d+)", text)
+    return int(m.group(1)) if m else 0
+
+
+def double_sign_check(d, height):
+    """consensus.double_sign_check_height of a stopped node. A floor restore sets it for the first start; clear
+    it (0) once the validator signs above its floor: it also blocks normal restarts (design §1.2, R4)."""
+    d = os.path.abspath(d)
+    load_node(d)
+    require_stopped(d)
+    return _set_double_sign_check(os.path.join(d, "cometbft", "config", "config.toml"), int(height))
+
+
+def retire(d, reason):
+    d = os.path.abspath(d)
+    load_node(d)
+    require_stopped(d)
+    if not reason or not reason.strip():
+        raise OpsError("--reason is required")
+    rec = recovery.write_retired(os.path.join(d, "cometbft", "data"), reason.strip())
+    log(f"{d} is RETIRED: it never starts again (the entrypoint refuses it)")
+    return rec
+
+
+def _app_height(d, node):
+    data = os.path.join(d, "yapd", "data")
+    if not os.path.exists(os.path.join(data, "data.mdb")):
+        return 0, None
+    with LmdbLock(data):
+        vs = _verify_state(os.path.join(d, "yapd"), node["uid"], node["gid"])
+    return int(vs.get("height") or 0), vs
+
+
+def recovery_check(d, peers=(), window=recovery.DEFAULT_WINDOW):
+    """Read-only: the facts a recovery decision needs and the verdict (design §6.1). Node stopped."""
+    d = os.path.abspath(d)
+    node = load_node(d)
+    require_stopped(d)
+    cdata = os.path.join(d, "cometbft", "data")
+    out = {"dir": d, "role": node["role"], "validator_address": node["validator_address"], "facts": {}, "reasons": []}
+    f = out["facts"]
+    key = os.path.join(d, "cometbft", "config", "priv_validator_key.json")
+    f["key_present"] = os.path.exists(key)
+    if f["key_present"]:
+        f["key_matches"] = read_json(key).get("address") == node["validator_address"]
+        if not f["key_matches"]:
+            out["reasons"].append("priv_validator_key.json does not belong to this node")
+    else:
+        out["reasons"].append("priv_validator_key.json is missing: CometBFT would generate a NEW key and overwrite "
+                              "the signing state (never start it like this; restore the key)")
+    f["retired"] = recovery.retired(cdata)
+    f["double_sign_check_height"] = configured_double_sign_check(os.path.join(d, "cometbft", "config", "config.toml"))
+    f["cometbft_data"] = sorted(x for x in os.listdir(cdata)) if os.path.isdir(cdata) else []
+    try:
+        f["app_height"], vs = _app_height(d, node)
+        f["verify_state"] = vs
+    except OpsError as e:
+        f["app_height"] = None
+        out["reasons"].append(f"verify-state failed: {e}; the application database needs a resync")
+    try:
+        f["signing_state"] = recovery.read_signing_state(os.path.join(cdata, recovery.PVS)).as_dict()
+    except recovery.Refusal as e:
+        f["signing_state"] = None
+        out["reasons"] += e.reasons
+    others = local_signers(node["validator_address"], exclude=d) if node["role"] == "validator" else []
+    if others:
+        out["reasons"].append(f"another running node on this host uses this validator key: {others}")
+    facts = None
+    if peers:
+        try:
+            facts = recovery.observe_peers(list(peers), node["validator_address"], window)
+            f["peers"] = facts
+        except recovery.Refusal as e:
+            out["reasons"] += e.reasons
+    if f["signing_state"] is not None:
+        try:
+            recovery.check_start(node["role"], os.path.join(cdata, recovery.PVS), cdata, f["app_height"], facts)
+        except recovery.Refusal as e:
+            out["reasons"] += [r for r in e.reasons if r not in out["reasons"]]
+    elif f["retired"] is not None:
+        out["reasons"].append("node is retired")
+    if out["reasons"]:
+        out["verdict"] = "refuse"
+    elif f["app_height"] is None or not {"blockstore.db", "state.db"} <= set(f["cometbft_data"]):
+        out["verdict"] = "resync"
+    else:
+        out["verdict"] = "start"
+    out["peer_scan"] = "performed" if facts else "not performed (no --peer): staleness of the signing state unchecked"
+    return out
+
+
+def resync(d, peers=(), window=recovery.DEFAULT_WINDOW):
+    """Keeps the key, the node key, the configuration and the signing state; moves the application database and
+    every other CometBFT data file into d/quarantine/<time>-resync/ (nothing deleted). On start the node runs
+    InitChain and blocksyncs from its peers. Refused unless the signing state passes the start checks."""
+    d = os.path.abspath(d)
+    node = load_node(d)
+    require_stopped(d)
+    cdata = os.path.join(d, "cometbft", "data")
+    facts = None
+    try:
+        if peers:
+            facts = recovery.observe_peers(list(peers), node["validator_address"], window)
+        app_h = None
+        try:
+            app_h, _ = _app_height(d, node)
+        except OpsError:
+            app_h = None   # a broken database is what a resync repairs; the zero-state check then relies on peers
+        state = recovery.check_resync(node["role"], os.path.join(cdata, recovery.PVS), cdata, app_h, facts)
+        if node["role"] == "validator" and state.zero and app_h is None and not facts:
+            raise recovery.Refusal("zero signing state and no readable database: give --peer so that a reset signing "
+                                   "state can be told from a validator that never signed")
+    except recovery.Refusal as e:
+        raise OpsError("resync refused: " + "; ".join(e.reasons)) from None
+    ydata = os.path.join(d, "yapd", "data")
+    q, moved = recovery.quarantine(d, recovery.resync_targets(cdata, [ydata]))
+    os.makedirs(ydata, mode=0o700, exist_ok=True)
+    if os.geteuid() == 0:
+        os.chown(ydata, node["uid"], node["gid"])
+    log(f"resync: moved {moved} to {q}; the signing state is unchanged ({state.as_dict()}). Start the node: it "
+        f"blocksyncs from its peers. Remove the quarantine only after verify-state on the resynced database.")
+    return {"quarantine": q, "moved": moved, "signing_state": state.as_dict()}
 
 
 # ------------------------------------------------------------------ CLI
@@ -1367,6 +1596,8 @@ def main(argv):
     bk.add_argument("--dir", required=True)
     bk.add_argument("--out", required=True)
     bk.add_argument("--include-keys", action="store_true", help="also archive node_key and priv_validator_key (0600 archive)")
+    bk.add_argument("--handover", action="store_true",
+                    help="validator move: archive with keys and signing state, then RETIRE this node (M2.8.4d)")
     vb = sub.add_parser("verify-backup")
     vb.add_argument("archive")
     rs = sub.add_parser("restore")
@@ -1376,9 +1607,28 @@ def main(argv):
     rs.add_argument("--validator-key")
     rs.add_argument("--signing-floor-height", type=int)
     rs.add_argument("--original-decommissioned", action="store_true")
+    rs.add_argument("--handover", action="store_true", help="restore a handover archive, keeping its signing state")
+    rs.add_argument("--peer", action="append", default=[], help="RPC URL of an independent node of the network")
+    rs.add_argument("--window", type=int, default=recovery.DEFAULT_WINDOW)
+    rs.add_argument("--margin", type=int, default=recovery.DEFAULT_MARGIN)
+    rs.add_argument("--observe-seconds", type=float, default=recovery.DEFAULT_OBSERVE_S)
+    rs.add_argument("--double-sign-check-height", type=int, default=recovery.RESTORE_DOUBLE_SIGN_CHECK)
     sf = sub.add_parser("signing-floor")
     sf.add_argument("--dir", required=True)
     sf.add_argument("--height", type=int, required=True)
+    rc = sub.add_parser("recovery-check")
+    rc.add_argument("--dir", required=True)
+    rc.add_argument("--peer", action="append", default=[])
+    rc.add_argument("--window", type=int, default=recovery.DEFAULT_WINDOW)
+    ry = sub.add_parser("resync")
+    ry.add_argument("--dir", required=True)
+    ry.add_argument("--peer", action="append", default=[])
+    rt = sub.add_parser("retire")
+    rt.add_argument("--dir", required=True)
+    rt.add_argument("--reason", required=True)
+    dc = sub.add_parser("double-sign-check")
+    dc.add_argument("--dir", required=True)
+    dc.add_argument("--height", type=int, required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
@@ -1418,7 +1668,7 @@ def main(argv):
         elif a.cmd == "storage-expand":
             print(json.dumps(storage_expand(a.dir, a.map_size_mib), indent=2))
         elif a.cmd == "backup":
-            m = backup(a.dir, a.out, a.include_keys)
+            m = backup(a.dir, a.out, a.include_keys, a.handover)
             print(json.dumps({"archive": a.out, "verify_state": m["verify_state"],
                               "includes_private_keys": m["includes_private_keys"], "files": len(m["files"])}, indent=2))
         elif a.cmd == "verify-backup":
@@ -1427,10 +1677,22 @@ def main(argv):
                               "includes_private_keys": m["includes_private_keys"], "files": len(m["files"])}, indent=2))
         elif a.cmd == "restore":
             node, vs = restore(a.archive, a.dir, a.as_role, a.validator_key, a.signing_floor_height,
-                               a.original_decommissioned)
+                               a.original_decommissioned, peers=a.peer, handover=a.handover, window=a.window,
+                               margin=a.margin, observe_s=a.observe_seconds,
+                               double_sign_check=a.double_sign_check_height)
             print(json.dumps({"dir": a.dir, "role": node["role"], "node_id": node["node_id"], "verify_state": vs}, indent=2))
         elif a.cmd == "signing-floor":
             print(json.dumps(signing_floor(a.dir, a.height), indent=2))
+        elif a.cmd == "recovery-check":
+            r = recovery_check(a.dir, a.peer, a.window)
+            print(json.dumps(r, indent=2))
+            return 0 if r["verdict"] != "refuse" else 3
+        elif a.cmd == "resync":
+            print(json.dumps(resync(a.dir, a.peer), indent=2))
+        elif a.cmd == "retire":
+            print(json.dumps(retire(a.dir, a.reason), indent=2))
+        elif a.cmd == "double-sign-check":
+            print(json.dumps({"double_sign_check_height": double_sign_check(a.dir, a.height)}, indent=2))
     except (OpsError, OSError, localnet.LocalnetError) as e:
         print(f"yapnode: error: {e}", file=sys.stderr)
         return 2

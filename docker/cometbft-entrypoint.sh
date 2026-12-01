@@ -31,6 +31,12 @@ for f in config/config.toml config/genesis.json config/node_key.json config/priv
     [ -r "$home/$f" ] || die "$home/$f is not readable by uid $(id -u)"
 done
 [ -d "$home/data" ] && [ -w "$home/data" ] || die "$home/data is missing or not writable by uid $(id -u)"
+# Validator recovery (M2.8.4d, docs/operations.md §18). A retired node (its signing state left with a handover
+# archive, or decommissioned) never starts again. The signing state is never recreated: CometBFT would exit on a
+# missing file, but only after loading the key; refusing here keeps the reason explicit.
+[ ! -e "$home/data/RETIRED" ] || die "this node is RETIRED ($(tr -d '\n' < "$home/data/RETIRED" | cut -c1-200)); it must never start again"
+[ -f "$home/data/priv_validator_state.json" ] \
+    || die "data/priv_validator_state.json is missing; the signing state is never recreated (docs/operations.md §18)"
 # The genesis must be the one the node was configured with (yapnode.py configure records its SHA-256).
 # CometBFT alone would keep the genesis stored in its database and silently ignore a replaced file.
 if [ -f "$home/config/genesis.json.sha256" ]; then

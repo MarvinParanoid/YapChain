@@ -50,7 +50,7 @@ def make_node(d):
         "cometbft/config/node_key.json": b'{"priv_key": "node"}',
         "cometbft/config/priv_validator_key.json": json.dumps({"address": "A" * 40, "pub_key": {
             "type": "tendermint/PubKeyEd25519", "value": "AAAA"}}).encode(),
-        "cometbft/config/config.toml": b"moniker = \"v0\"\n",
+        "cometbft/config/config.toml": b"moniker = \"v0\"\n[consensus]\ndouble_sign_check_height = 0\n",
         "cometbft/data/priv_validator_state.json": b'{"height": "40", "round": 0, "step": 3}',
         "cometbft/data/blockstore.db/000001.ldb": os.urandom(3000),
         "yapd/data/data.mdb": os.urandom(8192),

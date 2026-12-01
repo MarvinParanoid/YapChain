@@ -20,7 +20,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_backup_archive as tb  # noqa: E402  (shared stubs and node fixture)
+import test_recovery_ops as tro  # noqa: E402  (in-memory chain behind fake peers)
 yapnode = tb.yapnode
+PEERS = ["http://p1", "http://p2"]
 
 FAILS = []
 
@@ -41,6 +43,14 @@ def refused(fn, want):
 
 def main():
     tb.Stubs().install()          # verify-state reports height 42 (the manifest height)
+    # The network (M2.8.4d): two independent peers at height 30; the original (A…) signed up to 20 and was
+    # decommissioned; every check observes one new commit without it (quorum without this validator).
+    chain = tro.Chain(30, {h: set(tro.OTHERS) for h in range(21, 31)})
+    chain.add_peer(PEERS[0], "1" * 40)
+    chain.add_peer(PEERS[1], "2" * 40)
+    tro.use(chain)
+    clock, sleep = tro.fake_clock()
+    yapnode.recovery.time.monotonic, yapnode.recovery.time.sleep = clock, sleep
     running = []
     yapnode.running_node_dirs = lambda: list(running)
     with tempfile.TemporaryDirectory(prefix="yap-restore-") as tmp:
@@ -53,8 +63,11 @@ def main():
             f.write(open(os.path.join(src, "cometbft", "config", "priv_validator_key.json")).read())
 
         def restore(target, floor, decom=True, keyfile=key):
-            return lambda: yapnode.restore(arch, os.path.join(tmp, target), "validator", validator_key=keyfile,
-                                           signing_floor=floor, original_decommissioned=decom)
+            def go():
+                tro.grow_later(chain, 4)
+                return yapnode.restore(arch, os.path.join(tmp, target), "validator", validator_key=keyfile,
+                                       signing_floor=floor, original_decommissioned=decom, peers=PEERS)
+            return go
 
         ok, msg = refused(restore("t1", 10), "not above the heights this backup shows")
         check(ok and not os.path.exists(os.path.join(tmp, "t1")), f"floor below the database height refused: {msg}")
@@ -80,8 +93,7 @@ def main():
         running[:] = [other]
 
         # A floor above both heights, no duplicate: restored with the floor applied.
-        yapnode.restore(arch, os.path.join(tmp, "t6"), "validator", validator_key=key, signing_floor=50,
-                        original_decommissioned=True)
+        restore("t6", 50)()
         pvs = json.load(open(os.path.join(tmp, "t6", "cometbft", "data", "priv_validator_state.json")))
         check(pvs == {"height": "50", "round": yapnode.MAX_ROUND, "step": 3},
               f"floor applied: nothing at or below 50 can be signed: {pvs}")
