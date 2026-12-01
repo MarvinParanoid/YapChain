@@ -18,7 +18,7 @@ state or a populated database; conflicting input is an error.
   yapnode.py storage-expand --dir D --map-size-mib N   (offline, verified; ADR-0032)
   yapnode.py backup     --dir D --out FILE.tar [--include-keys | --handover]
   yapnode.py verify-backup FILE.tar
-  yapnode.py restore    --archive FILE.tar --dir NEWDIR --as full|validator [validator recovery options]
+  yapnode.py restore    --archive FILE.tar --dir NEWDIR --as full | --as validator --handover [--peer URL...]
   yapnode.py signing-floor --dir D --height H
   yapnode.py recovery-check --dir D [--peer URL...] [--window N]   (read-only; M2.8.4d)
   yapnode.py resync     --dir D [--peer URL...]     (keeps the signing state, quarantines the rest)
@@ -1205,19 +1205,16 @@ def _extract_into(t, files, manifest, tmp, skip=()):
 
 
 def restore(archive, d, as_role, validator_key=None, signing_floor=None, original_decommissioned=False, uid=None,
-            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW, margin=recovery.DEFAULT_MARGIN,
-            observe_s=recovery.DEFAULT_OBSERVE_S, double_sign_check=recovery.RESTORE_DOUBLE_SIGN_CHECK):
+            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW):
     """Restores a backup into a NEW directory. as_role full: the node gets a fresh validator key that is
     in no validator set and a fresh node key unless the backup had one (never signs).
 
-    as_role validator, two procedures (docs/operations.md §18, design §2.2-2.3):
-    - handover: the archive must be a handover archive (its source was retired after the snapshot); its
-      signing state is kept as it is (trusted evidence T2). With peers, refused if the key signed above it.
-    - floor: the validator key file, an explicit floor, the statement that the original is decommissioned
-      and >= 2 independent peers. Refused unless the floor is above the peers' tip + margin, the key is
-      absent from the last `window` commits, and a new commit without the key is observed within observe_s
-      (quorum without this validator; a halted network that needs it is refused: audit H3). The signing
-      state is raised to the floor and consensus.double_sign_check_height is set for the first start."""
+    as_role validator: only from a handover archive (docs/operations.md §18, ADR-0037). Its signing state is
+    the identity's own last one, taken from the stopped source, which was then retired (trusted evidence T2);
+    it is kept exactly as it is. With peers, refused if the key signed above it. Anything else is refused
+    (M2.8.4d Phase 0): an ordinary backup's signing state is stale, and a floor derived from peer observations
+    does not prove what the lost instance signed. validator_key / signing_floor / original_decommissioned
+    (the removed floor restore) are refused with that explanation."""
     manifest = verify_backup(archive)
     d = os.path.abspath(d)
     if os.path.exists(d) and os.listdir(d):
@@ -1227,19 +1224,14 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
         if retired_member in manifest["files"]:
             raise OpsError("the archive was taken from a RETIRED node; its signing state is not the latest one — "
                            "never restore it as a validator")
-        if handover:
-            if not manifest.get("handover"):
-                raise OpsError("--handover needs an archive made by `backup --handover`")
-            if signing_floor is not None:
-                raise OpsError("--handover keeps the archived signing state; do not combine it with a floor")
-        else:
-            if not (validator_key and signing_floor is not None and original_decommissioned):
-                raise OpsError("validator recovery needs --validator-key, --signing-floor-height and "
-                               "--original-decommissioned, or --handover (read docs/operations.md §18 first)")
-            if len(set(peers)) < 2:
-                raise OpsError("a floor restore needs --peer for at least 2 independent nodes of the network: the "
-                               "floor must be above the network's tip and the network must make progress without this "
-                               "validator (audit H3)")
+        try:
+            if signing_floor is not None or validator_key or original_decommissioned:
+                recovery.check_identity_reuse("backup")    # the removed floor restore: always refused
+            recovery.check_identity_reuse("handover" if handover and manifest.get("handover") else "backup")
+        except recovery.Refusal as e:
+            if handover and not manifest.get("handover"):
+                e.reasons.insert(0, "--handover needs an archive made by `backup --handover`")
+            raise OpsError("validator restore refused: " + "; ".join(e.reasons)) from None
     elif as_role != "full":
         raise OpsError("--as must be full or validator")
     node = dict(manifest["node"])
@@ -1288,11 +1280,8 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
             node["validator_address"] = pv["address"]
             node["validator_pubkey"] = base64.b64decode(pv["pub_key"]["value"]).hex()
         else:
-            if validator_key:
-                shutil.copyfile(validator_key, os.path.join(cfg, "priv_validator_key.json"))
-                os.chmod(os.path.join(cfg, "priv_validator_key.json"), 0o600)
-            elif not os.path.exists(os.path.join(cfg, "priv_validator_key.json")):
-                raise OpsError("the archive has no validator key; give --validator-key")
+            if not os.path.exists(os.path.join(cfg, "priv_validator_key.json")):
+                raise OpsError("the handover archive has no validator key")
             pv = read_json(os.path.join(cfg, "priv_validator_key.json"))
             if pv["address"] != node["validator_address"]:
                 raise OpsError("the validator key does not belong to the backed-up node")
@@ -1302,24 +1291,13 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
                 raise OpsError(f"validator {node['validator_address']} is running on this host in {others}: never "
                                f"run two validators with one key (stop and decommission the original first)")
             try:
-                if handover:
-                    archived = recovery.read_signing_state(pvs_path)
-                    if archived.as_dict() != manifest["handover"].get("signing_state"):
-                        raise OpsError("the archived signing state differs from the one the handover recorded")
-                    facts = recovery.observe_peers(peers, node["validator_address"], window) if peers else None
-                    recovery.check_handover_restore(archived, facts)
-                else:
-                    _check_floor_above_backup(int(signing_floor), manifest, pvs_path)
-                    facts = recovery.observe_peers(peers, node["validator_address"], window, observe_s=observe_s)
-                    db_h = int((manifest.get("verify_state") or {}).get("height") or 0)
-                    sig_h = recovery.read_signing_state(pvs_path).height if os.path.exists(pvs_path) else 0
-                    recovery.check_floor_restore(int(signing_floor), [db_h, sig_h], facts, margin)
+                archived = recovery.read_signing_state(pvs_path)
+                if archived.as_dict() != manifest["handover"].get("signing_state"):
+                    raise OpsError("the archived signing state differs from the one the handover recorded")
+                facts = recovery.observe_peers(peers, node["validator_address"], window) if peers else None
+                recovery.check_handover_restore(archived, facts)
             except recovery.Refusal as e:
                 raise OpsError("validator restore refused: " + "; ".join(e.reasons)) from None
-            if not handover:
-                _raise_floor(pvs_path, int(signing_floor))
-                if double_sign_check:
-                    _set_double_sign_check(os.path.join(cfg, "config.toml"), int(double_sign_check))
         if not os.path.exists(os.path.join(cfg, "node_key.json")):
             raise OpsError("the backup has no node key; restore with --as full (a new node key is created)")
         node["node_id"] = cometbft(["show-node-id", "--home", CMT], mounts, uid, gid).stdout.strip()
@@ -1344,30 +1322,19 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
     return node, vs
 
 
-def _check_floor_above_backup(floor, manifest, pvs_path):
-    """Audit M2.8.1 M9: a signing floor at or below a height the backup itself shows as reached protects
-    nothing (the original may have signed up to there) — refuse it instead of silently keeping the old
-    signing state. Necessary, not sufficient: the original may have signed beyond the backup; the floor
-    must be above the network's real height (docs/operations.md)."""
-    db_h = int((manifest.get("verify_state") or {}).get("height") or 0)
-    sig_h = 0
-    if os.path.exists(pvs_path):
-        try:
-            sig_h = int(read_json(pvs_path).get("height", "0"))
-        except (ValueError, OSError):
-            raise OpsError("the archived priv_validator_state.json is unreadable; refusing validator recovery") from None
-    if floor <= max(db_h, sig_h):
-        raise OpsError(f"--signing-floor-height {floor} is not above the heights this backup shows as reached "
-                       f"(database {db_h}, signing state {sig_h}); the floor must exceed the network's current "
-                       f"height (docs/operations.md, validator recovery)")
-
-
 def _raise_floor(path, height):
     """priv_validator_state: never lowered. A floor at height H = (H, round int32 max, step precommit) and
     no stored signature: CometBFT's FilePV then refuses every vote and proposal at heights <= H (height
     regression below H, round regression at H) and signs normally from H+1."""
-    cur = read_json(path) if os.path.exists(path) else {"height": "0", "round": 0, "step": 0}
-    cur_h = int(cur.get("height", "0"))
+    try:   # raised only on top of an existing, well-formed state: never synthesized (M2.8.4d Phase 0)
+        state = recovery.read_signing_state(path)
+    except recovery.Refusal as e:
+        raise OpsError(f"signing floor refused: {e}") from None
+    if state.zero:
+        raise OpsError("signing floor refused: the signing state is zero (reset or never signed); a floor on it "
+                       "would be a signing state derived from observations, not from this identity's own record")
+    cur = read_json(path)
+    cur_h = state.height
     if height < cur_h or (height == cur_h and int(cur.get("round", 0)) == MAX_ROUND):
         log(f"signing state already at height {cur_h}; not lowered")
         return cur
@@ -1605,15 +1572,15 @@ def main(argv):
     rs.add_argument("--archive", required=True)
     rs.add_argument("--dir", required=True)
     rs.add_argument("--as", dest="as_role", required=True, choices=ROLES)
-    rs.add_argument("--validator-key")
-    rs.add_argument("--signing-floor-height", type=int)
-    rs.add_argument("--original-decommissioned", action="store_true")
+    # The floor restore of M2.7 / M2.8.4d r1 is removed (Phase 0): these options are accepted only to refuse them
+    # with the reason instead of an "unrecognized argument" (docs/operations.md §18.6).
+    removed = "refused: a floor from peer observations is not trusted signing-state evidence (use --handover)"
+    rs.add_argument("--validator-key", help=removed)
+    rs.add_argument("--signing-floor-height", type=int, help=removed)
+    rs.add_argument("--original-decommissioned", action="store_true", help=removed)
     rs.add_argument("--handover", action="store_true", help="restore a handover archive, keeping its signing state")
     rs.add_argument("--peer", action="append", default=[], help="RPC URL of an independent node of the network")
     rs.add_argument("--window", type=int, default=recovery.DEFAULT_WINDOW)
-    rs.add_argument("--margin", type=int, default=recovery.DEFAULT_MARGIN)
-    rs.add_argument("--observe-seconds", type=float, default=recovery.DEFAULT_OBSERVE_S)
-    rs.add_argument("--double-sign-check-height", type=int, default=recovery.RESTORE_DOUBLE_SIGN_CHECK)
     sf = sub.add_parser("signing-floor")
     sf.add_argument("--dir", required=True)
     sf.add_argument("--height", type=int, required=True)
@@ -1678,9 +1645,7 @@ def main(argv):
                               "includes_private_keys": m["includes_private_keys"], "files": len(m["files"])}, indent=2))
         elif a.cmd == "restore":
             node, vs = restore(a.archive, a.dir, a.as_role, a.validator_key, a.signing_floor_height,
-                               a.original_decommissioned, peers=a.peer, handover=a.handover, window=a.window,
-                               margin=a.margin, observe_s=a.observe_seconds,
-                               double_sign_check=a.double_sign_check_height)
+                               a.original_decommissioned, peers=a.peer, handover=a.handover, window=a.window)
             print(json.dumps({"dir": a.dir, "role": node["role"], "node_id": node["node_id"], "verify_state": vs}, indent=2))
         elif a.cmd == "signing-floor":
             print(json.dumps(signing_floor(a.dir, a.height), indent=2))

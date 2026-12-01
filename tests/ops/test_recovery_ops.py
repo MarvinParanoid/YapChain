@@ -220,41 +220,19 @@ def test_peers():
     check(f["evidence"] and f["evidence"][0]["height"] == 28, "evidence in the window is reported")
 
 
-def test_floor_and_handover_decisions():
+def test_identity_reuse_and_handover():
+    """M2.8.4d Phase 0: an existing validator identity signs again only from trusted signing-state evidence (a
+    handover snapshot). Peer observations never stand in for it, however favourable they look."""
     peers = ["http://p1", "http://p2"]
-    # The original stopped after height 20; the network went on without it to 40.
-    c = Chain(20)
-    c.grow(20)
-    c.add_peer(peers[0], "1" * 40)
-    c.add_peer(peers[1], "2" * 40)
-    use(c)
-    clock, sleep = fake_clock()
-    grow_later(c, 4)
-    f = recovery.observe_peers(peers, KEY, window=10, observe_s=30, clock=clock, sleep=sleep)
-    check(f["progress"]["to"] == 41 and not f["progress"]["commits"][0]["key_signed"],
-          f"a new commit without the key observed: {f['progress']}")
-    check(recovery.check_floor_restore(55, [18, 20], f), "floor 55 > tip 41 + 10, key absent, progress: allowed")
-    ok, msg = refused(lambda: recovery.check_floor_restore(45, [18, 20], f), "below the highest peer height 41", "51")
-    check(ok, f"a floor too close to the tip refused with the minimum: {msg[:100]}")
-    ok, msg = refused(lambda: recovery.check_floor_restore(19, [18, 20], f), "not above the heights the backup shows")
-    check(ok, f"floor at or below the backup refused: {msg[:80]}")
-
-    # Halted network (H3): no commit within the observation window.
-    c.on_status = None
-    f = recovery.observe_peers(peers, KEY, window=10, observe_s=30, clock=clock, sleep=sleep)
-    check(f["progress"] == {"from": 41, "to": 41, "commits": []}, "no progress observed")
-    ok, msg = refused(lambda: recovery.check_floor_restore(60, [20, 20], f), "halted or idle", "H3")
-    check(ok, f"halted network: floor restore refused (H3): {msg[:100]}")
-
-    # The original still signing (inside the window, or during the observation).
-    c2 = Chain(30)
-    c2.add_peer(peers[0], "1" * 40)
-    c2.add_peer(peers[1], "2" * 40)
-    use(c2)
-    grow_later(c2, 4, OTHERS + [KEY])
-    f = recovery.observe_peers(peers, KEY, window=5, observe_s=30, clock=clock, sleep=sleep)
-    ok, msg = refused(lambda: recovery.check_floor_restore(60, [10, 10], f), "may still be signing", "original is running")
-    check(ok, f"a key that still signs refuses the restore: {msg[:100]}")
+    check(recovery.check_identity_reuse("handover"), "a handover snapshot is trusted evidence")
+    for kind in ("backup", "none"):
+        ok, msg = refused(lambda: recovery.check_identity_reuse(kind), "no trusted signing-state evidence",
+                          "does not prove what the lost instance signed", "handover snapshot")
+        check(ok, f"identity reuse from {kind!r} refused: {msg[:90]}")
+    ok, msg = refused(lambda: recovery.check_identity_reuse("peers"), "unknown")
+    check(ok, f"an unknown kind of evidence refused: {msg[:50]}")
+    check(not hasattr(recovery, "check_floor_restore") and not hasattr(recovery, "floor_from_peers"),
+          "no decision derives a signing state from peer observations")
 
     # Handover: archived state at 30; the key's signatures up to 30 are fine, above refuse.
     st = recovery.parse_signing_state('{"height": "30", "round": 0, "step": 3}')
@@ -350,51 +328,50 @@ def test_yapnode(tmp):
                       "backup --handover")
     check(ok and not os.path.exists(os.path.join(tmp, "r2")), f"--handover needs a handover archive: {msg[:70]}")
     ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r3"), "validator", handover=True,
-                                              signing_floor=99), "do not combine")
-    check(ok, f"--handover with a floor refused: {msg[:60]}")
+                                              signing_floor=99), "no trusted signing-state evidence")
+    check(ok and not os.path.exists(os.path.join(tmp, "r3")), f"--handover with a floor refused: {msg[:60]}")
     c.grow(2, signers=OTHERS + [KEY])   # the retired source was started again and signed 41, 42
     ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r4"), "validator", handover=True, peers=peers),
                       "started again")
     check(ok and not os.path.exists(os.path.join(tmp, "r4")), f"handover after the source signed again: {msg[:80]}")
 
-    # --- floor restore
-    ok, msg = refused(lambda: yapnode.restore(plain, os.path.join(tmp, "r5"), "validator", validator_key=key,
-                                              signing_floor=100, original_decommissioned=True), "at least 2")
-    check(ok and not os.path.exists(os.path.join(tmp, "r5")), f"floor restore without peers refused: {msg[:80]}")
-    clock, sleep = fake_clock()
-    recovery.time.monotonic, recovery.time.sleep = clock, sleep
-    halted = Chain(50)
-    halted.add_peer(peers[0], "1" * 40)
-    halted.add_peer(peers[1], "2" * 40)
-    for h in range(41, 51):
-        halted.signers[h] = set(OTHERS)
-    use(halted)
-    before = pvs_of(src2)
-    ok, msg = refused(lambda: yapnode.restore(plain, os.path.join(tmp, "r6"), "validator", validator_key=key,
-                                              signing_floor=70, original_decommissioned=True, peers=peers,
-                                              observe_s=5), "halted or idle")
-    check(ok and not os.path.exists(os.path.join(tmp, "r6")) and pvs_of(src2) == before,
-          f"halted network: floor restore refused, nothing written: {msg[:90]}")
+    # --- the removed floor restore: refused in every form, nothing written (M2.8.4d Phase 0)
     live = Chain(50)
     live.add_peer(peers[0], "1" * 40)
     live.add_peer(peers[1], "2" * 40)
     for h in range(41, 51):
-        live.signers[h] = set(OTHERS)
+        live.signers[h] = set(OTHERS)       # the key absent from every recent commit; the network advances
     grow_later(live, 4)
     use(live)
-    ok, msg = refused(lambda: yapnode.restore(plain, os.path.join(tmp, "r7"), "validator", validator_key=key,
-                                              signing_floor=55, original_decommissioned=True, peers=peers), "margin")
-    check(ok and not os.path.exists(os.path.join(tmp, "r7")), f"floor below tip + margin refused: {msg[:90]}")
-    grow_later(live, 4)
-    dst = os.path.join(tmp, "v2-new")
-    yapnode.restore(plain, dst, "validator", validator_key=key, signing_floor=80, original_decommissioned=True,
-                    peers=peers)
-    check(json.loads(pvs_of(dst)) == recovery.floor_state(80), f"floor applied: {pvs_of(dst)}")
-    check(yapnode.configured_double_sign_check(os.path.join(dst, "cometbft", "config", "config.toml")) ==
-          recovery.RESTORE_DOUBLE_SIGN_CHECK, "floor restore sets double_sign_check_height for the first start")
-    yapnode.double_sign_check(dst, 0)
-    check(yapnode.configured_double_sign_check(os.path.join(dst, "cometbft", "config", "config.toml")) == 0,
-          "double-sign-check 0 clears it")
+    before = pvs_of(src2)
+    forms = {"r5": dict(),
+             "r6": dict(validator_key=key, signing_floor=100, original_decommissioned=True),
+             "r7": dict(validator_key=key, signing_floor=100, original_decommissioned=True, peers=peers),
+             "r8": dict(validator_key=key, signing_floor=10_000, original_decommissioned=True, peers=peers, window=50)}
+    for name, kw in forms.items():
+        ok, msg = refused(lambda: yapnode.restore(plain, os.path.join(tmp, name), "validator", **kw),
+                          "no trusted signing-state evidence")
+        check(ok and not os.path.exists(os.path.join(tmp, name)) and pvs_of(src2) == before,
+              f"validator restore of an ordinary backup {sorted(kw)}: refused, nothing written: {msg[:70]}")
+
+    # --- signing-floor: raised only on top of an existing, non-zero state (never synthesized)
+    fl = os.path.join(tmp, "vfloor")
+    tb.make_node(fl)
+    yapnode.signing_floor(fl, 90)
+    check(json.loads(pvs_of(fl)) == recovery.floor_state(90), f"floor raised on an existing state: {pvs_of(fl)}")
+    yapnode.signing_floor(fl, 50)
+    check(json.loads(pvs_of(fl)) == recovery.floor_state(90), "never lowered")
+    write(os.path.join(fl, "cometbft", "data", recovery.PVS), '{"height": "0", "round": 0, "step": 0}')
+    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90), "signing state is zero")
+    check(ok and json.loads(pvs_of(fl))["height"] == "0", f"floor on a zero state refused: {msg[:70]}")
+    os.remove(os.path.join(fl, "cometbft", "data", recovery.PVS))
+    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90), "missing")
+    check(ok and not os.path.exists(os.path.join(fl, "cometbft", "data", recovery.PVS)),
+          f"floor on a missing state refused, nothing created: {msg[:70]}")
+    yapnode.double_sign_check(src2, 7)
+    check(yapnode.configured_double_sign_check(os.path.join(src2, "cometbft", "config", "config.toml")) == 7,
+          "double-sign-check sets the start-up check")
+    yapnode.double_sign_check(src2, 0)
 
     # --- resync, retire, recovery-check
     n = os.path.join(tmp, "v3")
@@ -434,7 +411,7 @@ def test_yapnode(tmp):
     out = yapnode.recovery_check(k)
     check(any("generate a NEW key" in x for x in out["reasons"]), "missing key: refuse with the H-b explanation")
     running[:] = [src]
-    ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r8"), "validator", handover=True),
+    ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r9"), "validator", handover=True),
                       "never run two validators")
     check(ok, f"handover restore while the same key runs on this host: refused: {msg[:70]}")
     running[:] = []
@@ -456,7 +433,7 @@ def main():
         test_check_start(tmp)
         test_quarantine(tmp)
         test_peers()
-        test_floor_and_handover_decisions()
+        test_identity_reuse_and_handover()
         test_yapnode(tmp)
     if FAILS:
         print(f"{len(FAILS)} failure(s)", file=sys.stderr)

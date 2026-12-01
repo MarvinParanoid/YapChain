@@ -10,8 +10,10 @@ Trusted signing evidence (design §2.2) is only:
   T1  the validator's own priv_validator_state.json at its original location, written by CometBFT;
   T2  a handover snapshot (`backup --handover` of a stopped validator whose source is then retired).
 Everything read from peers or from local databases is an inferred observation: it may refuse a recovery
-(it proves staleness or a key that still signs) and may bound a floor from below when the validator's
-power is not needed, but it never proves that something was not signed.
+(it proves staleness or a key that still signs), but it never proves that something was not signed, and no
+signing state is ever synthesized or advanced from it. Reusing a validator identity therefore needs trusted
+evidence (a handover snapshot) and the documented decommissioning of its source (M2.8.4d Phase 0 correction:
+the earlier floor restore from peer observations is refused).
 """
 import base64
 import binascii
@@ -19,7 +21,6 @@ import datetime
 import json
 import os
 import shutil
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,9 +31,6 @@ COMMIT_FLAG = 2              # BlockIDFlagCommit in a commit's signatures
 RETIRED = "RETIRED"          # marker file in the CometBFT data directory of a retired node
 PVS = "priv_validator_state.json"
 DEFAULT_WINDOW = 10          # commits scanned for the key's signatures
-DEFAULT_MARGIN = 10          # a floor must be at least this far above the highest height peers report
-DEFAULT_OBSERVE_S = 60       # how long a floor restore waits to observe a commit without the key
-RESTORE_DOUBLE_SIGN_CHECK = 20   # double_sign_check_height written by a floor restore (design R4)
 
 
 class Refusal(RuntimeError):
@@ -242,14 +240,12 @@ def _evidence(base, h):
     return (b["block"].get("evidence") or {}).get("evidence") or []
 
 
-def observe_peers(peers, address, window=DEFAULT_WINDOW, min_peers=2, observe_s=0.0, poll_s=1.0,
-                  clock=None, sleep=None):
+def observe_peers(peers, address, window=DEFAULT_WINDOW, min_peers=2):
     """Facts from peers about `address` (hex, any case). Refuses fewer than min_peers distinct nodes, different
     chain ids, or different block hashes at their common height. Scans the last `window` commits of the highest
-    peer for the key's commit signatures and for evidence. If observe_s > 0, waits up to observe_s for a commit
-    above the first tip and records whether the key signed it (a commit without the key proves that the other
-    validators hold > 2/3 of the power: quorum without this validator)."""
-    clock, sleep = clock or time.monotonic, sleep or time.sleep
+    peer for the key's commit signatures and for evidence. These facts can only refuse: a signature above a
+    signing state proves it stale; the absence of a signature proves nothing (prevotes, nil precommits and
+    rounds that never committed are not in commits)."""
     address = address.upper()
     reasons, st = [], {}
     for p in peers:
@@ -292,39 +288,8 @@ def observe_peers(peers, address, window=DEFAULT_WINDOW, min_peers=2, observe_s=
             signed.append(h)
         for ev in _evidence(best, h):
             evidence.append({"height": h, "type": ev.get("type"), "value": ev.get("value", {})})
-    facts = {"network": nets.pop(), "peers": st, "tip": tip, "window": [lo, tip], "signed_in_window": signed,
-             "last_signed": max(signed) if signed else None, "evidence": evidence, "progress": None}
-    if observe_s > 0:
-        t0 = clock()
-        while True:
-            now_tip = max(int(_get(p, "/status")["sync_info"]["latest_block_height"]) for p in peers)
-            if now_tip > tip:
-                new = []
-                for h in range(tip + 1, now_tip + 1):
-                    _, _, signers = _commit_signers(_peer_at(peers, h), h)
-                    new.append({"height": h, "key_signed": address in signers})
-                facts["progress"] = {"from": tip, "to": now_tip, "commits": new}
-                facts["tip"] = now_tip
-                for c in new:
-                    if c["key_signed"]:
-                        facts["signed_in_window"].append(c["height"])
-                        facts["last_signed"] = c["height"]
-                break
-            if clock() - t0 >= observe_s:
-                facts["progress"] = {"from": tip, "to": tip, "commits": []}
-                break
-            sleep(poll_s)
-    return facts
-
-
-def _peer_at(peers, h):
-    for p in peers:
-        try:
-            if int(_get(p, "/status")["sync_info"]["latest_block_height"]) >= h:
-                return p
-        except Refusal:
-            continue
-    raise Refusal(f"no peer has height {h} any more")
+    return {"network": nets.pop(), "peers": st, "tip": tip, "window": [lo, tip], "signed_in_window": signed,
+            "last_signed": max(signed) if signed else None, "evidence": evidence}
 
 
 # ------------------------------------------------------------------ decisions
@@ -345,8 +310,8 @@ def check_start(role, state_path, cometbft_data, app_height=None, peer_facts=Non
     if role == "validator":
         if s.zero and (app_height or 0) > 0:
             reasons.append(f"signing state is zero but the application database is at height {app_height}: a reset or "
-                           f"replaced signing state is never trusted (raise a floor above the network tip with "
-                           f"signing-floor, or restore a handover archive)")
+                           f"replaced signing state is never trusted, and no floor is derived from peers; only a "
+                           f"handover snapshot of this identity's own last signing state can recover it)")
         if peer_facts:
             reasons += _stale_reasons(s, peer_facts)
     if reasons:
@@ -371,32 +336,27 @@ def check_resync(role, state_path, cometbft_data, app_height=None, peer_facts=No
     return check_start(role, state_path, cometbft_data, app_height, peer_facts)
 
 
-def check_floor_restore(floor, backup_heights, facts, margin=DEFAULT_MARGIN, require_progress=True):
-    """Floor restore of a validator whose original was decommissioned (operator statement), design §2.3, R2.
-    backup_heights: heights the archive itself shows (database, archived signing state)."""
-    reasons = []
-    if floor <= max(backup_heights):
-        reasons.append(f"floor {floor} is not above the heights the backup shows {sorted(backup_heights)}")
-    if floor < facts["tip"] + margin:
-        reasons.append(f"floor {floor} is below the highest peer height {facts['tip']} + margin {margin}; use at "
-                       f"least {facts['tip'] + margin}")
-    if facts.get("signed_in_window"):
-        reasons.append(f"this key signed commits at {facts['signed_in_window']} (last {facts['window']}): the original "
-                       f"may still be signing; decommission it and wait until it is absent from the window")
-    if facts.get("evidence"):
-        reasons.append(f"evidence in recent blocks: {facts['evidence'][:3]}")
-    if require_progress:
-        pr = facts.get("progress")
-        if not pr or pr["to"] <= pr["from"]:
-            reasons.append("no new commit observed: the network is halted or idle. A floor restore is refused when the "
-                           "network may need this validator's power — a floor above the stuck height can never sign it "
-                           "(audit H3). Bring back validators with their own signing state, use a handover archive, or "
-                           "if the network is only idle, send a transaction and retry")
-        elif any(c["key_signed"] for c in pr["commits"]):
-            reasons.append("this key signed a commit while the restore was being checked: the original is running")
-    if reasons:
-        raise Refusal(reasons)
-    return True
+EVIDENCE_KINDS = ("handover", "backup", "none")
+
+
+def check_identity_reuse(evidence):
+    """May an existing validator identity sign again from a restored directory? Only with trusted signing-state
+    evidence: a handover snapshot (T2) of the identity's own last signing state, taken from its stopped source
+    directory (on its host or on a salvaged disk), after which the source is retired and fenced
+    (docs/operations.md §18). An ordinary backup's signing state is stale from the next block on, and nothing
+    observed on peers (heights, commits, absences, new commits without the key, a margin) proves what the
+    lost instance signed; so no floor is synthesized from them (M2.8.4d Phase 0)."""
+    if evidence == "handover":
+        return True
+    if evidence not in EVIDENCE_KINDS:
+        raise Refusal(f"unknown signing-state evidence {evidence!r}")
+    raise Refusal([
+        "no trusted signing-state evidence for this validator identity: an ordinary backup's signing state is stale "
+        "and a floor derived from peer observations (heights, commits without the key, a margin) does not prove "
+        "what the lost instance signed",
+        "recover the identity only from a handover snapshot of its own stopped source directory (also from a "
+        "salvaged disk: `backup --handover` on it), after fencing the source (docs/operations.md §18.6); without one "
+        "this identity stays offline (the network continues if the others hold quorum)"])
 
 
 def check_handover_restore(archived_state, facts=None):
