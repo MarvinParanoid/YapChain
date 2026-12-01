@@ -535,7 +535,10 @@ def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="
               rpc_bind="127.0.0.1", p2p_bind="0.0.0.0", publish_p2p=True, timeout_commit="1s", metrics=False,
               metrics_port=26660, private_network=False, peer_dial_period=None, mem_limit_yapd="2g",
               mem_limit_cometbft="2g", project=None, map_size_mib=None, storage_warn=80, storage_critical=90,
-              heartbeat=localnet.DEFAULT_HEARTBEAT):
+              heartbeat=None):
+    """heartbeat: create_empty_blocks_interval; None keeps the value already in config.toml (re-running
+    configure, e.g. after a restore, never changes the network's profile silently: ADR-0033, D13), else
+    the default for a node configured for the first time."""
     d = os.path.abspath(d)
     node = load_node(d)
     # Map size: an explicit value, else the one already configured (never lowered by re-running configure),
@@ -573,6 +576,8 @@ def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="
     # The container entrypoint refuses to start when genesis.json no longer matches this record: CometBFT
     # itself keeps using the genesis stored in its database and would silently ignore a replaced file.
     write_atomic(os.path.join(cfg_dir, "genesis.json.sha256"), digest + "\n", 0o644)
+    if heartbeat is None:
+        heartbeat = configured_heartbeat(os.path.join(cfg_dir, "config.toml")) or localnet.DEFAULT_HEARTBEAT
     settings = [
         (None, "proxy_app", f'"unix://{SOCKET}"'),
         (None, "abci", '"socket"'),
@@ -719,6 +724,16 @@ def parse_rfc3339(s):
         raise ValueError(f"unexpected time {s!r}")
     frac = (m.group(2) or "0")[:6].ljust(6, "0")
     return datetime.datetime.fromisoformat(f"{m.group(1)}.{frac}+00:00")
+
+
+def configured_heartbeat(config_path):
+    """create_empty_blocks_interval as written in a node's config.toml (a Go duration), or None."""
+    try:
+        text = open(config_path).read()
+    except FileNotFoundError:
+        return None
+    m = re.search(r'(?m)^create_empty_blocks_interval\s*=\s*"([^"]*)"', text)
+    return m.group(1) if m and heartbeat_seconds(text) > 0 else None
 
 
 def heartbeat_seconds(text):
@@ -883,7 +898,14 @@ def status(d):
     d = os.path.abspath(d)
     if os.path.exists(os.path.join(d, "network.json")):
         net = read_json(os.path.join(d, "network.json"))
-        return [node_status(x["dir"], x["rpc"]) for x in net["nodes"].values()]
+        rows = [node_status(x["dir"], x["rpc"]) for x in net["nodes"].values()]
+        # D13: the heartbeat must be the same on every node; a node with a longer one waits that long in
+        # round 0 of an idle height and can hold back a network that is exactly at quorum.
+        beats = {r["node"]: r.get("heartbeat_s") for r in rows}
+        if len(set(beats.values())) > 1:
+            for r in rows:
+                r.setdefault("profile_problems", []).append(f"heartbeat differs between the nodes: {beats}")
+        return rows
     return [node_status(d)]
 
 
@@ -1314,8 +1336,9 @@ def main(argv):
     c.add_argument("--rpc-port", type=int, default=26657)
     c.add_argument("--rpc-bind", default="127.0.0.1", help="host address the RPC port is published on")
     c.add_argument("--timeout-commit", default="1s")
-    c.add_argument("--heartbeat", default=localnet.DEFAULT_HEARTBEAT,
-                   help="create_empty_blocks_interval (hybrid block production, ADR-0033; supported profile 5m)")
+    c.add_argument("--heartbeat", default=None,
+                   help="create_empty_blocks_interval (hybrid block production, ADR-0033; supported profile 5m); "
+                        "default: keep the configured value, 5m for a new node")
     c.add_argument("--metrics", action="store_true", help="enable CometBFT Prometheus metrics (deploy/compose/metrics.yml)")
     c.add_argument("--private-network", action="store_true", help="peers on private addresses (addr_book_strict = false)")
     c.add_argument("--yapd-mem-limit", default="2g")

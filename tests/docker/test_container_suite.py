@@ -431,7 +431,9 @@ def run_network(base, keep):
             s = v3.state(which)
             check(s["exit"] == 0, f"{v3}/{which} graceful stop exit code {s['exit']}")
         check("received SIGTERM, stopping" in v3.current_log("yapd"), "yapd did not log the SIGTERM shutdown")
-        b, a = progress([v0, v1, v2], 8)
+        # Protocol v2 hybrid production: idle blocks about every 2.1 s (1 s heartbeat + commit timeout), plus a
+        # propose timeout where the stopped validator3 proposes; 24 s give about 8 blocks, at least 3 required.
+        b, a = progress([v0, v1, v2], 24)
         check(all(a[k] >= b[k] + 3 for k in a), f"no progress with 3 of 4: {b} -> {a}")
         note(f"graceful stop: exit 0/0; 3 of 4 progress {b} -> {a}")
         REPORT["scenarios"]["6"] = "ok"
@@ -463,7 +465,10 @@ def run_network(base, keep):
 
         step("9/19", "restart the stopped validator after >= 120 blocks: blocksync catch-up; healthy while catching up")
         target = net.min_height([v0, v1, v2])
-        net.wait_height(target + 120, nodes=[v0, v1, v2], timeout=300)
+        # Protocol v2 hybrid production: an idle block every heartbeat + commit timeout (about 2.1 s with the
+        # suite's 1 s heartbeat), plus a propose timeout on the heights where the stopped validator3 proposes.
+        # 120 blocks therefore take about 350 s; the budget follows the cadence, the 120-block requirement stays.
+        net.wait_height(target + 120, nodes=[v0, v1, v2], timeout=600)
         r_before = {w: v3.state(w)["restarts"] for w in ("yapd", "cometbft")}
         v3.start()
         seen = []
