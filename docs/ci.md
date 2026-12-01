@@ -269,7 +269,7 @@ python3 -I tools/cxx23-probes/run_probes.py --tc "GCC 14=g++-14" \
 | Задание | Что делает |
 |---|---|
 | `live` | Go 1.27.4 (`actions/setup-go`, без кеша), CometBFT v0.40.0 из архива тега с проверкой SHA-256 и `go mod verify` (`localnet.py build-cometbft --download`, ADR-0027; с M2.7 — через `tools/deps/fetch_deps.py`: ограниченные повторы с задержкой, осторожная обработка HTTP 403, атомарная публикация проверенного архива); GCC 14 Debug с `YAP_COMETBFT_BIN`; проверка, что зарегистрированы ровно 3 теста `integration:(live_cometbft|live_multival|live_netcli)` (пустой выбор — ошибка); их запуск |
-| `tsan` | то же с Clang 18 и пресетом `tsan` (TSan-сборка `yapd` в живых тестах); весь набор, кроме долгих сценариев `fault`; только задокументированные подавления LMDB (`cmake/tsan-suppressions.txt`) |
+| `tsan` | то же с Clang 18 и пресетом `tsan` (TSan-сборка `yapd` в живых тестах); весь набор, кроме долгих сценариев `fault` и `recovery`; только задокументированные подавления LMDB (`cmake/tsan-suppressions.txt`) |
 
 Ограничения TSan на GitHub runners: LLVM 18 TSan не размещает теневую память при 32-битной рандомизации mmap новых
 ядер («unexpected memory mapping»), поэтому задание ставит `vm.mmap_rnd_bits=28` (только на раннере). TSan
@@ -303,9 +303,10 @@ python3 -I tools/cxx23-probes/run_probes.py --tc "GCC 14=g++-14" \
 ## Долгие сценарии (`.github/workflows/extended.yml`)
 Только ручной запуск (`workflow_dispatch`): сценарии отказов M2.5, исчерпания хранилища M2.8.3 и гибридного производства
 блоков M2.8.4c (`-L fault`, 10 тестов: infra, quorum, partition, latency, crash, crash_disk, fullnode, storage_mapfull,
-storage_diskfull, hybrid_production) и soak (`-C soak`), x86_64, GCC 14 Debug, по 180 минут. Перед запуском проверяется
-регистрация (10 и 1 тест). Обязательный `ci` эти
-сценарии не запускает (`live` выбирает три теста, `tsan` идёт с `-LE fault`). Логи и отчёт soak (без ключей) сохраняются как артефакты.
+storage_diskfull, hybrid_production), восстановления валидатора M2.8.4d (`-L recovery`, 4 теста: storage, signing,
+restore, single) и soak (`-C soak`), x86_64, GCC 14 Debug, по 180 минут. Перед запуском проверяется
+регистрация (10, 4 и 1 тест). Обязательный `ci` эти
+сценарии не запускает (`live` выбирает три теста, `tsan` идёт с `-LE "fault|recovery"`). Логи и отчёт soak (без ключей) сохраняются как артефакты.
 Задание `arm64-gcc-asan` — весь набор тестов с GCC 14 ASan+UBSan на `ubuntu-24.04-arm` (см. выше), таймаут
 330 минут; логи тестов сохраняются всегда.
 Предлагаемое расписание — раз в неделю (`cron: "0 3 * * 1"`); **не включено** без отдельного согласования.

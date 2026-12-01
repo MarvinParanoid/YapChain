@@ -186,6 +186,14 @@ if(YAP_BUILD_TESTS)
         COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_hybrid.py
                 $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
       set_tests_properties(integration:hybrid_production PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE LABELS "live;fault")
+      # Validator recovery (M2.8.4d, ADR-0037): storage loss and resync, signing-state refusals, floor restore with
+      # peer checks, quorum loss (H3) and handover, the single-validator profile. Long-running: extended workflow.
+      foreach(scenario IN ITEMS storage signing restore single)
+        add_test(NAME integration:recovery_${scenario}
+          COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_recovery.py ${scenario}
+                  $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
+        set_tests_properties(integration:recovery_${scenario} PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE LABELS "live;recovery")
+      endforeach()
       # Distributed soak (M2.5g): >= 1000 blocks, >= 10 000 executed transactions, random faults, fixed
       # seed. Too long for the regular suite: runs only with `ctest -C soak -R integration:soak`.
       add_test(NAME integration:soak CONFIGURATIONS soak

@@ -3,7 +3,9 @@
 # Long scenarios that do not belong in every push: the M2.5 fault scenarios (quorum loss, partitions,
 # latency, crash recovery on tmpfs and on a real filesystem, full node), the M2.8.3 storage exhaustion
 # scenarios (MAP_FULL of every validator, disk full of one), the M2.8.4c hybrid block production scenario
-# (idle, proof blocks, settlements, H-LOOP, quorum loss, restart), the distributed soak, and the
+# (idle, proof blocks, settlements, H-LOOP, quorum loss, restart), the M2.8.4d validator recovery scenarios
+# (storage loss and resync, signing-state refusals, floor restore, quorum loss and handover, single validator),
+# the distributed soak, and the
 # full test suite under GCC ASan+UBSan on aarch64 (moved out of ci.yml by M2.6.1a, docs/ci.md).
 # Manual only. A schedule (e.g. weekly: `schedule: - cron: "0 3 * * 1"`) is proposed in docs/ci.md and
 # is NOT enabled.
@@ -33,6 +35,7 @@ jobs:
       matrix:
         include:
           - { suite: fault-scenarios, select: "-L fault", expect: 10 }
+          - { suite: recovery, select: "-L recovery", expect: 4 }
           - { suite: soak, select: "-C soak -R integration:soak", expect: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

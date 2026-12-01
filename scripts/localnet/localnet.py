@@ -386,8 +386,8 @@ def init_network(d, yap, cometbft, n, chain_id=DEFAULT_CHAIN_ID, timeout_commit=
     fault_proxy: every directed P2P link i->j goes through its own port of the netfault proxy (M2.5);
     the proxy is started and stopped together with the network. extra_accounts: {address: yip} added
     to the genesis (accounts whose keys the caller holds, e.g. the soak test's senders)."""
-    if n < 2 or n > 16:
-        raise LocalnetError("--validators must be 1 or 2..16")
+    if n < 1 or n > 16:   # n = 1: a single validator in the network layout (full nodes can be added; M2.8.4d)
+        raise LocalnetError("--validators must be 1..16")
     d = os.path.abspath(d)
     if os.path.exists(os.path.join(d, "localnet.json")) or is_network(d):
         raise LocalnetError(f"{d} already holds a localnet")
