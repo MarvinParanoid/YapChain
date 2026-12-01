@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M2.8.2 E4 — deployment profiles under resource limits approximating a small VPS.
+"""E4 — deployment profiles under resource limits approximating a small VPS (M2.8.2; protocol v2 since M2.8.4e).
 
-    e4_profiles.py [--base build/m282/e4] [--only 1v-2g,...] [--idle 300] [--load 300]
+    e4_profiles.py [--base build/m284e/e4] [--only 1v-2g,...] [--idle 600] [--load 300]
 
-Profiles: 1v, 1v1f, 4v, 4v1f (validators + full node; production economics and the production consensus
-settings create_empty_blocks = true, timeout_commit = 1 s) under a systemd user scope with CPUQuota=200 %
-(2 vCPU) and MemoryMax 2 GiB or 4 GiB (swap off). Native release binaries (the same sources as the images);
-limits apply to the whole profile. The scope's cgroup gives aggregate CPU time, memory (anon / page cache),
-peak memory and OOM events.
+Profiles: 1v, 1v1f, 4v, 4v1f (validators + full node; production economics and the protocol v2 production
+cadence: hybrid production with heartbeat 5 min, timeout_commit 1 s, settlement period 1 h) under a systemd user
+scope with CPUQuota=200 % (2 vCPU) and MemoryMax 2 GiB or 4 GiB (swap off). Native release binaries (the same
+sources as the images); limits apply to the whole profile. The scope's cgroup gives aggregate CPU time, memory
+(anon / page cache), peak memory and OOM events; every process's VSZ, RSS, anonymous and file-backed RSS are
+sampled too.
 
-Phases: start-up (to height 2 on every running validator), idle, load at 5 tx/s, load at 30 tx/s, restart of
-validator 0 (10 s down), full-node sync from empty storage (profiles with a full node: it stays down until
-then), shutdown, offline backup (tar of one validator directory) and restore + verify-state.
-Approximations of a VPS, not capacity guarantees (no disk-latency limit, host NVMe).
+Phases: start-up (to height 1 on every running validator), idle, load at 5 tx/s, load at 30 tx/s, restart of
+validator 0 (10 s down: until its RPC serves the pre-restart height again, then the first transaction's inclusion),
+full-node sync from empty storage (profiles with a full node: it stays down until then), shutdown, offline backup
+(tar of one validator directory) and restore + verify-state. Disk usage per component at every phase start.
+Approximations of a VPS, not capacity guarantees (no disk-latency limit, host NVMe). The load rates are set by the
+single-threaded generator; they are not node maxima.
 """
 import argparse
 import json
@@ -36,6 +39,20 @@ from manifest import Manifest  # noqa: E402
 PROFILES = {"1v": (1, 0), "1v1f": (1, 1), "4v": (4, 0), "4v1f": (4, 1)}
 MEM = {"2g": "2G", "4g": "4G"}
 CG_ROOT = f"/sys/fs/cgroup/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
+
+
+def mem_detail(pid):
+    """VSZ and RSS split into anonymous / file-backed / shmem (bytes)."""
+    out = {}
+    try:
+        with open(f"/proc/{pid}/status") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k in ("VmSize", "RssAnon", "RssFile", "RssShmem"):
+                    out[k] = int(v.split()[0]) * 1024
+    except (FileNotFoundError, ProcessLookupError):
+        pass
+    return out
 
 
 def run_ids():
@@ -80,7 +97,7 @@ class Run:
         self.dir = os.path.join(base, rid)
         self.unit = f"yapbench-e4-{rid}-{int(time.time())}"
         self.cg = os.path.join(CG_ROOT, f"{self.unit}.scope")
-        self.samples, self.marks = [], {}
+        self.samples, self.marks, self.disk = [], {}, {}
         self.ctl_n = 0
         self.stop_sampler = threading.Event()
 
@@ -89,6 +106,7 @@ class Run:
 
     def mark(self, name):
         self.marks[name] = time.time()
+        self.disk[name] = {i: measure.node_usage(self.net.meta(i)) for i in self.net.nodes}
         self.log(name)
 
     def ctl(self, cmd, node=None, wait=True, timeout=120, **kw):
@@ -113,7 +131,8 @@ class Run:
             s = cg_sample(self.cg)
             s["phase"] = self.phase
             s["heights"] = {i: self.net.height(i) for i in self.net.nodes}
-            s["proc"] = {i: {k: measure.proc_stats(p) for k, p in self.net.pids(i).items()} for i in self.net.nodes}
+            s["proc"] = {i: {k: {**(measure.proc_stats(p) or {}), **mem_detail(p)} if p else None
+                             for k, p in self.net.pids(i).items()} for i in self.net.nodes}
             self.samples.append(s)
             with open(os.path.join(self.dir, "samples.jsonl"), "a") as f:
                 f.write(json.dumps(s) + "\n")
@@ -133,11 +152,15 @@ class Run:
         k = sent = rejected = 0
         interval = 1.0 / rate
         nxt = time.time()
+        exp, exp_t = None, 0.0
         while time.time() < t_end:
-            s = senders[k % len(senders)]
-            h = self.net.height(0) or 1
-            tx_hex, _ = txgen.sign(self.net, s, txgen.transfer(rcpt[k % len(rcpt)].id, 1), h + 200)
-            r = self.net.broadcast(tx_hex, k % self.validators)
+            j = k % len(senders)
+            s = senders[j]
+            if time.time() - exp_t > 5:   # the admission window from the node's last block time, refreshed every 5 s
+                exp, exp_t = txgen.chain_time_ms(self.net, 0) + txgen.TTL_MS, time.time()
+            tx_hex, _ = txgen.sign2(self.net, s, txgen.transfer(rcpt[k % len(rcpt)].id, 1), exp)
+            # one sender's consecutive nonces always go to the same node
+            r = self.net.broadcast(tx_hex, j % self.validators)
             if int(r.get("code", 0)) == 0:
                 s.nonce += 1
                 sent += 1
@@ -153,7 +176,7 @@ class Run:
         self.ctldir = os.path.join(self.dir, "ctl")
         os.makedirs(self.ctldir, exist_ok=True)
         self.net = benchnet.BenchNet.create(os.path.join(self.dir, "net"), validators=self.validators,
-                                            full_nodes=self.full, timeout_commit="1s",
+                                            full_nodes=self.full, timeout_commit="1s", heartbeat="5m",
                                             chain_id=f"yapbench-e4-{self.rid}")
         V = list(range(self.validators))
         F = self.validators if self.full else None
@@ -171,13 +194,15 @@ class Run:
         try:
             self.wait(lambda: os.path.exists(self.cg), 30, "scope cgroup")
             sampler.start()
-            result["startup_s"] = self.wait(lambda: all((self.net.height(i) or 0) >= 2 for i in V), 180, "height 2")
+            result["startup_s"] = self.wait(lambda: all((self.net.height(i) or 0) >= 1 for i in V), 180, "height 1")
             senders = [txgen.Key(f"e4-{self.rid}", f"s{k}") for k in range(10)]
             rcpt = [txgen.Key(f"e4-{self.rid}", f"r{k}") for k in range(20)]
-            txgen.fund(self.net, senders, 10_000 * 1_000_000, self.dir)
+            txgen.fund2(self.net, senders, 10_000 * 1_000_000, self.dir)
+            exp = txgen.chain_time_ms(self.net, 0) + txgen.TTL_MS
             for k, r in enumerate(rcpt):
                 s = senders[k % 10]
-                tx_hex, _ = txgen.sign(self.net, s, txgen.transfer(r.id, 1_000_000), (self.net.height(0) or 1) + 200)
+                tx_hex, _ = txgen.sign2(self.net, s, txgen.transfer(r.id, 1_000_000), exp,
+                                        fee=txgen.FEE + txgen.CREATION_FEE)
                 if int(self.net.broadcast(tx_hex).get("code", 0)) == 0:
                     s.nonce += 1
             time.sleep(5)
@@ -198,9 +223,29 @@ class Run:
             h_before = self.net.height(0) if self.validators == 1 else max(self.net.height(i) or 0 for i in V[1:])
             t0 = time.time()
             self.ctl("restart", 0, down_s=10)
-            ref = (lambda: self.net.height(1) or 0) if self.validators > 1 else (lambda: h_before + 1)
-            self.wait(lambda: (self.net.height(0) or 0) >= ref(), 180, "validator 0 caught up")
-            result["restart"] = {"down_s": 10, "caught_up_after_s": round(time.time() - t0, 2)}
+            t_up = time.time()
+            # at the 5-min heartbeat an idle network makes no new block: "caught up" = validator 0 serves the
+            # height the network had (single validator: its own pre-restart height) again
+            ref = (lambda: self.net.height(1) or 0) if self.validators > 1 else (lambda: h_before)
+            def caught_up():
+                try:
+                    return (self.net.height(0) or 0) >= ref() and not self.net.rpc("status", 0)["sync_info"]["catching_up"]
+                except Exception:  # noqa: BLE001 — still starting
+                    return False
+            self.wait(caught_up, 180, "validator 0 caught up (consensus, not blocksync)")
+            caught = time.time()
+            s = senders[0]
+            tx_hex, th = txgen.sign2(self.net, s, txgen.transfer(rcpt[0].id, 1),
+                                     txgen.chain_time_ms(self.net, 0) + txgen.TTL_MS)
+            h0 = self.net.height(0)
+            t_tx = time.time()
+            ok = int(self.net.broadcast(tx_hex, 0).get("code", 0)) == 0
+            if ok:
+                s.nonce += 1
+                self.wait(lambda: (self.net.height(0) or 0) > h0, 120, "first transaction after the restart")
+            result["restart"] = {"down_s": 10, "restart_command_s": round(t_up - t0, 2),
+                                 "caught_up_after_s": round(caught - t0, 2),
+                                 "first_tx_block_after_s": round(time.time() - t_tx, 2) if ok else None}
             if F is not None:
                 self.phase = "fullsync"
                 self.mark("fullsync")
@@ -226,6 +271,7 @@ class Run:
         result["memory_peak"] = max((s["memory_peak"] or 0) for s in self.samples) if self.samples else None
         result["oom_kill"] = max((s["memory_events"].get("oom_kill", 0) for s in self.samples), default=0)
         result["disk"] = {i: measure.node_usage(self.net.meta(i)) for i in self.net.nodes}
+        result["disk_by_phase"] = self.disk
         result["backup_restore"] = self.backup_restore()
         result["marks"] = self.marks
         result["host_suspended_s"] = self.guard.suspended()
@@ -274,15 +320,15 @@ class Run:
         r = subprocess.run([self.net.bin["yap"], "--home", os.path.join(rdir, "yapd"), "verify-state"],
                            capture_output=True, text=True)
         t_verify = time.time() - t0
-        return {"tar_bytes": size, "backup_s": round(t_backup, 2), "extract_s": round(t_extract, 2),
-                "verify_state_s": round(t_verify, 2), "verify_state_rc": r.returncode, "node_dir": node}
+        return {"tar_bytes": size, "backup_s": round(t_backup, 3), "extract_s": round(t_extract, 3),
+                "verify_state_s": round(t_verify, 3), "verify_state_rc": r.returncode, "node_dir": node}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default=os.path.join(ROOT, "build", "m282", "e4"))
+    ap.add_argument("--base", default=os.path.join(ROOT, "build", "m284e", "e4"))
     ap.add_argument("--only", default=",".join(run_ids()))
-    ap.add_argument("--idle", type=float, default=300)
+    ap.add_argument("--idle", type=float, default=600)
     ap.add_argument("--load", type=float, default=300)
     ap.add_argument("--sample-every", type=float, default=5)
     a = ap.parse_args()

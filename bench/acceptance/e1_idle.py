@@ -199,7 +199,7 @@ def main():
         result["status"] = "PASS"
         print(f"E1 {a.profile}: PASS", flush=True)
         return 0
-    except (Fail, ln.LocalnetError, AssertionError) as e:
+    except Exception as e:  # noqa: BLE001 — every failure is recorded in result.json
         result["status"] = "FAIL"
         result["error"] = f"{type(e).__name__}: {e}"[:2000]
         print(f"E1 {a.profile}: FAIL {e}", file=sys.stderr, flush=True)

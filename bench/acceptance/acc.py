@@ -139,8 +139,9 @@ class Scanner:
                     time.sleep(0.1)
             ev = {e["type"]: {a["key"]: a["value"] for a in e.get("attributes", [])}
                   for e in res.get("finalize_block_events") or []}
+            txs = [hashlib.sha256(base64.b64decode(t)).hexdigest().upper() for t in b["data"].get("txs") or []]
             self.blocks[k] = {"time": b["header"]["time"], "app_hash": b["header"]["app_hash"],
-                              "num_txs": len(b["data"].get("txs") or []), "settlement": ev.get("settlement"),
+                              "num_txs": len(txs), "txs": txs, "settlement": ev.get("settlement"),
                               "evidence": len(b["evidence"]["evidence"] or []), "observed_at": time.time()}
             self.top = k
         return h

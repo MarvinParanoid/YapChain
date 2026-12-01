@@ -66,3 +66,50 @@ def fund(net, keys, amount, workdir, i=0, timeout=120):
             return
         time.sleep(0.3)
     raise RuntimeError("keys not funded in time")
+
+
+# ---------------------------------------------------------------- protocol v2 (M2.8.4c+)
+# The functions above build v1 transactions (expires_at_height) for the M2.8.2 research tools and the R-idle
+# prototype. Protocol v2 networks use the ones below: expires_at_ms inside the 1-hour admission window, counted
+# from the node's last block time (never the host clock), and the account-creation fee (rule T8).
+CREATION_FEE = 1_000_000  # account_creation_fee of the testnet parameters (1 YAP)
+TTL_MS = 30 * 60 * 1000
+
+
+def chain_time_ms(net, i=0):
+    from datetime import datetime, timezone
+    s = net.rpc("status", i)["sync_info"]["latest_block_time"].rstrip("Z")
+    base, _, frac = s.partition(".")
+    secs = int(datetime.fromisoformat(base).replace(tzinfo=timezone.utc).timestamp())
+    return secs * 1000 + int((frac + "000000000")[:9]) // 1_000_000
+
+
+def sign2(net, s, payload, expires_ms, nonce=None, fee=FEE):
+    body = {"version": 2, "chain_id": net.spec["chain_id"], "sender_pubkey": s.pub,
+            "nonce": s.nonce if nonce is None else nonce, "fee": fee, "expires_at_ms": expires_ms, "memo": b"",
+            "payload": payload}
+    raw = tx_ref.sign_tx(body, s.seed)
+    return raw.hex(), hashlib.sha256(raw).hexdigest().upper()
+
+
+def fund2(net, keys, amount, workdir, i=0, timeout=120):
+    """alice (CLI wallet) -> every key (each a new account: the creation fee is paid); waits for the balances."""
+    m = net.meta(0)
+    nonce = account(net, m["addresses"]["alice"], i)["nonce"]
+    expires = chain_time_ms(net, i) + TTL_MS
+    for k, s in enumerate(keys):
+        out = os.path.join(workdir, f"fund-{nonce + k}.hex")
+        args = [net.bin["yap"], "--home", m["wallet_home"], "--password-file", m["password_file"], "tx", "transfer",
+                "--from", "alice", "--to", s.addr, "--amount", str(amount), "--fee", str(FEE + CREATION_FEE),
+                "--nonce", str(nonce + k), "--expires", str(expires), "--chain-id", net.spec["chain_id"],
+                "--out", out, "--yes"]
+        r = subprocess.run(args, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"funding transfer failed: {r.stdout}{r.stderr}")
+        net.broadcast(open(out).read().strip(), i)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if all(account(net, s.addr, i)["balance"] > 0 for s in keys):
+            return
+        time.sleep(0.3)
+    raise RuntimeError("keys not funded in time")
