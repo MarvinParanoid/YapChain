@@ -103,7 +103,8 @@ def main(yap, yapd, cometbft):
 
         def sent(kind, sender_addr, amount, to_addr, out):
             hx = open(out).read().strip()
-            model.register_raw(hx, kind, sender_addr, amount, FEE, to_addr)
+            fee = tx_ref.decode_tx(bytes.fromhex(hx))[0]["fee"]  # the signed fee (creation fee included, §6.5)
+            model.register_raw(hx, kind, sender_addr, amount, fee, to_addr)
             return hashlib.sha256(bytes.fromhex(hx)).hexdigest().upper()
 
         step("N1", "create local wallets")
@@ -129,6 +130,8 @@ def main(yap, yapd, cometbft):
         check(r.returncode == 0 and j["status"] == "accepted_mempool", f"transfer {r.stdout} {r.stderr}")
         h1 = sent("transfer", alice, 10 * YIP, w1, out)
         check(j["hash"] == h1, "hash computed locally")
+        check(tx_ref.decode_tx(bytes.fromhex(open(out).read().strip()))[0]["fee"] == FEE + CREATION_FEE,
+              "w1 did not exist: the default fee includes the account-creation fee (protocol v2 §6.5)")
         r, j = u.json("wait", h1, "--timeout", "60")
         check(r.returncode == 0 and j["status"] == "finalized" and j["result"] == "OK", f"wait {r.stdout}")
         hh = int(j["height"])
@@ -158,11 +161,13 @@ def main(yap, yapd, cometbft):
 
         step("N7", "offline sign, then broadcast")
         _, acc = u.json("query", "account", w1)
-        _, st = u.json("status")
-        tip = int(st["latest_height"])
+        _, ch = u.json("query", "chain")
+        t_chain = int(ch["last_block_time_ms"])  # consensus time from the chain, never the host clock (ADR-0034)
         off = os.path.join(base, "off.hex")
+        # An offline signer cannot know whether w2 exists: it signs the account-creation fee explicitly (§6.5).
         r = u("tx", "transfer", "--from", "w1", "--to", w2, "--amount", "2YAP", "--nonce", acc["nonce"],
-              "--expires", str(tip + 100), "--chain-id", CHAIN, "--out", off, "--yes", net=False)
+              "--fee", str(FEE + CREATION_FEE), "--expires", str(t_chain + 1_800_000), "--chain-id", CHAIN,
+              "--out", off, "--yes", net=False)
         check(r.returncode == 0, f"offline sign {r.stderr}")
         h7 = sent("transfer", w1, 2 * YIP, w2, off)
         r, j = u.json("send", off, "--wait")
@@ -181,8 +186,8 @@ def main(yap, yapd, cometbft):
 
         step("N9", "two conflicting transactions with the same nonce")
         _, acc = u.json("query", "account", w1)
-        _, st = u.json("status")
-        exp9 = int(st["latest_height"]) + 6
+        _, ch = u.json("query", "chain")
+        exp9 = int(ch["last_block_time_ms"]) + 6_000  # the window closes 6 s of consensus time later
         files = []
         for k, amt in enumerate(("1", "2")):
             f = os.path.join(base, f"c{k}.hex")
@@ -224,12 +229,12 @@ def main(yap, yapd, cometbft):
         check(r.returncode == 2 and j["result"] == "ERR_INSUFFICIENT_FUNDS", f"insufficient {r.stdout}")
         done(12, "CheckTx ERR_INSUFFICIENT_FUNDS -> exit 2")
 
-        step("N13", "expired expiry height")
+        step("N13", "admission window already closed (consensus time)")
         _, acc2 = u.json("query", "account", w2)
-        _, st = u.json("status")
+        _, ch = u.json("query", "chain")
         old = os.path.join(base, "old.hex")
         u("tx", "transfer", "--from", "w2", "--to", w1, "--amount", "1", "--nonce", acc2["nonce"], "--expires",
-          str(int(st["latest_height"]) - 1), "--chain-id", CHAIN, "--out", old, "--yes", net=False)
+          str(int(ch["last_block_time_ms"]) - 1), "--chain-id", CHAIN, "--out", old, "--yes", net=False)
         r, j = u.json("send", old)
         check(r.returncode == 2 and j["result"] == "ERR_EXPIRED", f"expired {r.stdout}")
         done(13, "CheckTx ERR_EXPIRED -> exit 2")

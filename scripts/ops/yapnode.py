@@ -437,7 +437,8 @@ def export(d, reward_address=None, power=DEFAULT_POWER, p2p_address=None):
 
 # ------------------------------------------------------------------ genesis
 
-def make_genesis(chain_id, validators, accounts, out, time_ms=None, uid=None, gid=None):
+def make_genesis(chain_id, validators, accounts, out, time_ms=None, uid=None, gid=None, testnet_allocation=None,
+                 params=None):
     """validators: export() dicts of role validator; accounts: {address: amount}. Writes the CometBFT
     genesis.json (YapChain genesis embedded as app_state) and returns (sha256, genesis_hash)."""
     if not validators:
@@ -456,6 +457,10 @@ def make_genesis(chain_id, validators, accounts, out, time_ms=None, uid=None, gi
             cmd += ["--validator", f"{v['validator_pubkey']}:{v['power']}:{v['reward_address']}:{v['moniker']}"]
         for addr, amount in accounts.items():
             cmd += ["--account", f"{addr}={amount}"]
+        if testnet_allocation:  # economics.md §3: Treasury, Rewards Pool, faucet, operators by power
+            cmd += ["--testnet-allocation", testnet_allocation]
+        for name, value in (params or {}).items():
+            cmd += ["--param", f"{name}={value}"]
         mounts = [(work, "/work", "rw")]
         yap(cmd, mounts, uid, gid)
         genesis_hash = localnet.kv(yap(["genesis", "hash", "/work/yap-genesis.json"], mounts, uid, gid).stdout)["genesis_hash"]
@@ -529,7 +534,8 @@ def validate_genesis(path, uid=None, gid=None):
 def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="", p2p_port=26656, rpc_port=26657,
               rpc_bind="127.0.0.1", p2p_bind="0.0.0.0", publish_p2p=True, timeout_commit="1s", metrics=False,
               metrics_port=26660, private_network=False, peer_dial_period=None, mem_limit_yapd="2g",
-              mem_limit_cometbft="2g", project=None, map_size_mib=None, storage_warn=80, storage_critical=90):
+              mem_limit_cometbft="2g", project=None, map_size_mib=None, storage_warn=80, storage_critical=90,
+              heartbeat=localnet.DEFAULT_HEARTBEAT):
     d = os.path.abspath(d)
     node = load_node(d)
     # Map size: an explicit value, else the one already configured (never lowered by re-running configure),
@@ -587,6 +593,7 @@ def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="
         ("statesync", "enable", "false"),
         ("consensus", "timeout_commit", f'"{timeout_commit}"'),
         ("consensus", "create_empty_blocks", "true"),
+        ("consensus", "create_empty_blocks_interval", f'"{heartbeat}"'),  # hybrid production (ADR-0033)
         ("tx_index", "indexer", '"kv"'),
         ("instrumentation", "prometheus", "true" if metrics else "false"),
         ("instrumentation", "prometheus_listen_addr", '":26660"'),
@@ -599,6 +606,9 @@ def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="
     new = old
     for section, key, value in settings:
         new = localnet.set_toml(new, section, key, value)
+    problems = localnet.profile_problems(new, int(g["app_state"]["params"]["max_tx_bytes"]))
+    if problems:  # C1/C2 and the hybrid profile (ADR-0033), before anything is written
+        raise OpsError("unsupported node configuration: " + "; ".join(problems))
     if new != old:
         shutil.copyfile(cpath, cpath + ".prev")
         write_atomic(cpath, new, 0o644)
@@ -625,7 +635,8 @@ LOCAL_ACCOUNTS = {"alice": "1000000YAP", "bob": "1000YAP", "carol": "1000YAP", "
 
 
 def localnet_init(d, validators=4, full_nodes=0, chain_id="yapchain-docker-1", timeout_commit="1s", uid=None,
-                  gid=None, rpc_port_base=26657, extra_accounts=None, project="yapnet", subnet_prefix="172.31.250"):
+                  gid=None, rpc_port_base=26657, extra_accounts=None, project="yapnet", subnet_prefix="172.31.250",
+                  heartbeat=localnet.DEFAULT_HEARTBEAT):
     """A containerised local network: N validators (+ K full nodes) on one Docker network, created
     with the same init/export/genesis/configure steps an operator uses on separate hosts. Test wallet
     keys (dev only) are created in D/wallet with a random password in D/wallet.password (0600)."""
@@ -673,7 +684,7 @@ def localnet_init(d, validators=4, full_nodes=0, chain_id="yapchain-docker-1", t
         peers = [f"{nodes[p]['node_id']}@{ips[p]}:26656" for p in names if p != n and p.startswith("validator")]
         configure(os.path.join(d, n), gpath, digest, peers, rpc_port=rpc_port_base + 10 * i, publish_p2p=False,
                   timeout_commit=timeout_commit, private_network=True, peer_dial_period="2s",
-                  project=project)
+                  project=project, heartbeat=heartbeat)
     net = {"chain_id": chain_id, "genesis_sha256": digest, "genesis_hash": ghash, "validators": validators,
            "full_nodes": full_nodes, "nodes": {n: {"dir": os.path.join(d, n), "node_id": nodes[n]["node_id"],
                                                   "role": nodes[n]["role"],
@@ -710,7 +721,20 @@ def parse_rfc3339(s):
     return datetime.datetime.fromisoformat(f"{m.group(1)}.{frac}+00:00")
 
 
-def node_status(d, rpc=None, stall_s=30):
+def heartbeat_seconds(text):
+    """create_empty_blocks_interval of a config.toml in seconds (a Go duration such as 5m, 3s, 1m30s)."""
+    m = re.search(r'(?m)^create_empty_blocks_interval\s*=\s*"([^"]*)"', text)
+    total, rest = 0.0, (m.group(1) if m else "0s")
+    for value, unit in re.findall(r"([0-9.]+)(ms|h|m|s)", rest):
+        total += float(value) * {"ms": 0.001, "s": 1, "m": 60, "h": 3600}[unit]
+    return total
+
+
+STALL_MARGIN_S = 60  # ADR-0033 / D13: no block for heartbeat + margin is a stall (an idle chain is not)
+AHEAD_WARN_S = 30    # block time ahead of the host clock: approaching CometBFT's block_time_tolerance (60 s)
+
+
+def node_status(d, rpc=None, stall_s=None):
     d = os.path.abspath(d)
     node = load_node(d)
     if rpc is None:
@@ -718,6 +742,19 @@ def node_status(d, rpc=None, stall_s=30):
         host = env.get("RPC_BIND", "127.0.0.1")
         rpc = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{env.get('RPC_PORT', '26657')}"
     row = {"node": node["moniker"], "role": node["role"], "dir": d, "rpc": rpc, "containers": {}}
+    # Configuration profile (ADR-0033): heartbeat, rules C1/C2. Reported, and the stall threshold follows it.
+    cfg_path = os.path.join(d, "cometbft", "config", "config.toml")
+    gen_path = os.path.join(d, "cometbft", "config", "genesis.json")
+    try:
+        cfg_text = open(cfg_path).read()
+        max_tx = int(json.load(open(gen_path))["app_state"]["params"]["max_tx_bytes"])
+        row["heartbeat_s"] = heartbeat_seconds(cfg_text)
+        row["profile_problems"] = localnet.profile_problems(cfg_text, max_tx)
+    except (OSError, ValueError, KeyError) as e:
+        row["heartbeat_s"] = None
+        row["profile_problems"] = [f"cannot read the node configuration: {e}"]
+    if stall_s is None:
+        stall_s = (row["heartbeat_s"] or 0) + STALL_MARGIN_S
     for c in containers_of(d):
         svc = c["Config"]["Labels"].get("io.yapchain.service", c["Name"])
         st = c["State"]
@@ -733,7 +770,22 @@ def node_status(d, rpc=None, stall_s=30):
         t = parse_rfc3339(si["latest_block_time"])
         age = (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds()
         row["last_block_age_s"] = round(age, 1)
-        row["progress"] = "catching_up" if si["catching_up"] else ("stalled" if age > stall_s else "advancing")
+        # Consensus step (F21): 2 = NewRound waiting for transactions (idle); >= 3 = a round in progress.
+        try:
+            hrs = rpc_get(rpc, "/consensus_state")["round_state"]["height/round/step"]
+            row["consensus_step"] = int(hrs.split("/")[2])
+        except (OSError, OpsError, ValueError, KeyError, IndexError, urllib.error.URLError):
+            row["consensus_step"] = None
+        if si["catching_up"]:
+            row["progress"] = "catching_up"
+        elif age > stall_s:
+            row["progress"] = "stalled"  # no block for heartbeat + margin: never normal for a hybrid chain
+        else:
+            row["progress"] = "advancing" if age <= (row["heartbeat_s"] or 0) + 5 else "idle"
+        row["timestamp_ahead_s"] = round(max(0.0, -age), 1)
+        if -age > AHEAD_WARN_S:
+            row["timestamp_warning"] = (f"the latest block time is {-age:.0f} s ahead of this host's clock: check the "
+                                        "host's and the validators' clocks (NTP)")
         ni = rpc_get(rpc, "/net_info")
         row["peers"] = int(ni["n_peers"])
         row["peer_monikers"] = sorted(p["node_info"]["moniker"] for p in ni["peers"])
@@ -747,6 +799,7 @@ def node_status(d, rpc=None, stall_s=30):
             chain = json.loads(base64.b64decode(q["response"]["value"]))
             row["state_root"] = chain.get("state_root")
             row["app_height"] = chain.get("height")
+            row["last_change_height"] = chain.get("last_change_height")
         row["rpc_ready"] = True
     except (OSError, OpsError, ValueError, KeyError, urllib.error.URLError) as e:
         row["rpc_ready"] = False
@@ -862,6 +915,11 @@ def print_status(rows):
               f" (last block {r['last_block_age_s']}s ago) peers={r['peers']} catching_up={r['catching_up']}"
               f" app_hash={r['app_hash'][:16]} state_root={str(r.get('state_root'))[:16]}"
               f" power={v['voting_power']}/{v['total_power']} [{cs}]")
+        print(f"{'':<12} heartbeat={r.get('heartbeat_s')}s step={r.get('consensus_step')} "
+              f"last_change_height={r.get('last_change_height')} block_time_ahead={r.get('timestamp_ahead_s')}s"
+              + (f" WARNING: {r['timestamp_warning']}" if r.get("timestamp_warning") else ""))
+        for problem in r.get("profile_problems") or []:
+            print(f"{'':<12} CONFIGURATION: {problem}")
         print(_storage_line(r))
 
 
@@ -1242,6 +1300,8 @@ def main(argv):
     g.add_argument("--validator", nargs="+", required=True, help="export JSON files")
     g.add_argument("--account", nargs="*", default=[], help="ADDR=AMOUNT (e.g. 100YAP)")
     g.add_argument("--time-ms", type=int)
+    g.add_argument("--testnet-allocation", metavar="FAUCET_ADDRESS",
+                   help="add the testnet allocation of economics.md §3 (operators' 10 M split by power)")
     g.add_argument("--out", required=True)
     c = sub.add_parser("configure")
     c.add_argument("--dir", required=True)
@@ -1254,6 +1314,8 @@ def main(argv):
     c.add_argument("--rpc-port", type=int, default=26657)
     c.add_argument("--rpc-bind", default="127.0.0.1", help="host address the RPC port is published on")
     c.add_argument("--timeout-commit", default="1s")
+    c.add_argument("--heartbeat", default=localnet.DEFAULT_HEARTBEAT,
+                   help="create_empty_blocks_interval (hybrid block production, ADR-0033; supported profile 5m)")
     c.add_argument("--metrics", action="store_true", help="enable CometBFT Prometheus metrics (deploy/compose/metrics.yml)")
     c.add_argument("--private-network", action="store_true", help="peers on private addresses (addr_book_strict = false)")
     c.add_argument("--yapd-mem-limit", default="2g")
@@ -1268,6 +1330,7 @@ def main(argv):
     ln.add_argument("--full-nodes", type=int, default=0)
     ln.add_argument("--chain-id", default="yapchain-docker-1")
     ln.add_argument("--timeout-commit", default="1s")
+    ln.add_argument("--heartbeat", default=localnet.DEFAULT_HEARTBEAT)
     ln.add_argument("--project", default="yapnet", help="compose project / network name")
     ln.add_argument("--rpc-port-base", type=int, default=26657)
     ln.add_argument("--subnet-prefix", default="172.31.250", help="the compose network's /24 (three octets)")
@@ -1309,17 +1372,19 @@ def main(argv):
             for x in a.account:
                 addr, _, amount = x.partition("=")
                 accounts[addr] = amount
-            digest, ghash = make_genesis(a.chain_id, vals, accounts, a.out, a.time_ms)
+            digest, ghash = make_genesis(a.chain_id, vals, accounts, a.out, a.time_ms,
+                                         testnet_allocation=a.testnet_allocation)
             print(json.dumps({"genesis": a.out, "sha256": digest, "genesis_hash": ghash}, indent=2))
         elif a.cmd == "configure":
             configure(a.dir, a.genesis, a.genesis_sha256, a.peer, a.external_address, a.p2p_port, a.rpc_port,
                       a.rpc_bind, a.p2p_bind, True, a.timeout_commit, a.metrics, 26660, a.private_network, None,
                       a.yapd_mem_limit, a.cometbft_mem_limit, None, a.map_size_mib, a.storage_warn_percent,
-                      a.storage_critical_percent)
+                      a.storage_critical_percent, a.heartbeat)
             print(json.dumps(load_node(a.dir), indent=2))
         elif a.cmd == "localnet":
             net = localnet_init(a.dir, a.validators, a.full_nodes, a.chain_id, a.timeout_commit,
-                                rpc_port_base=a.rpc_port_base, project=a.project, subnet_prefix=a.subnet_prefix)
+                                rpc_port_base=a.rpc_port_base, project=a.project, subnet_prefix=a.subnet_prefix,
+                                heartbeat=a.heartbeat)
             print(json.dumps({k: net[k] for k in ("chain_id", "genesis_sha256", "genesis_hash", "nodes")}, indent=2))
         elif a.cmd == "status":
             rows = status(a.dir)

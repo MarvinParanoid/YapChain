@@ -46,7 +46,8 @@ import tx_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
 
 SENDERS = 8
-SENDER_BALANCE = 1_000 * YIP
+SENDER_BALANCE = 100_000 * YIP  # every transfer creates an account: 0.001 YAP fee + 1 YAP creation fee (§6.5)
+CREATE_TX_FEE = FEE + CREATION_FEE
 PER_BLOCK = 250
 
 # yapd under a per-process file-size limit. The limit applies to every file the process writes, so its log goes
@@ -90,7 +91,7 @@ class Load:
     def __init__(self, net, model, senders):
         self.net, self.model, self.senders = net, model, senders
         self.counter = 0
-        self.accepted = {}  # hash -> expires_at_height
+        self.accepted = {}  # hash -> expires_at_ms
         self.meta = {}  # hash -> (sender address, nonce, tx hex, node index, accepted at monotonic time)
         self.losses = []  # (node index, monotonic time): that node's mempool was lost (CometBFT stopped)
         self.rejected = 0
@@ -100,11 +101,12 @@ class Load:
     def build(self, s, nonce, expires):
         self.counter += 1
         to = hashlib.sha256(b"storage-new/" + str(self.counter).encode()).digest()
-        body = {"version": 1, "chain_id": self.net.info["chain_id"], "sender_pubkey": s.pub, "nonce": nonce, "fee": FEE,
-                "expires_at_height": expires, "memo": b"", "payload": {"type": "transfer", "to": to, "amount": 1}}
+        body = {"version": 2, "chain_id": self.net.info["chain_id"], "sender_pubkey": s.pub, "nonce": nonce,
+                "fee": CREATE_TX_FEE, "expires_at_ms": expires, "memo": b"",
+                "payload": {"type": "transfer", "to": to, "amount": 1}}
         raw = tx_ref.sign_tx(body, s.seed)
         tx_hex = raw.hex()
-        h = self.model.register_raw(tx_hex, "transfer", s.addr, 1, FEE, bech32m_ref.encode_address("tyap", to))
+        h = self.model.register_raw(tx_hex, "transfer", s.addr, 1, CREATE_TX_FEE, bech32m_ref.encode_address("tyap", to))
         return tx_hex, h
 
     def resync(self, s, node):
@@ -115,20 +117,21 @@ class Load:
         if not up:
             return False
         try:
-            h = up[0].height()
+            # The admission window from the node's last block time (protocol v2, ADR-0034).
+            t_chain = reference_chain.time_ms(up[0].rpc("status")["sync_info"]["latest_block_time"])
         except (OSError, ln.LocalnetError):
             return False
         for k in range(n_txs):
             s = self.senders[k % len(self.senders)]
             node = up[k % len(up)]
-            tx_hex, th = self.build(s, s.next, h + 200)
+            tx_hex, th = self.build(s, s.next, t_chain + 1_800_000)
             try:
                 code = int(node.broadcast(tx_hex)["code"])
             except (OSError, ln.LocalnetError):
                 self.unreachable += 1
                 return True
             if code == 0:
-                self.accepted[th] = h + 200
+                self.accepted[th] = t_chain + 1_800_000
                 self.meta[th] = (s.addr, s.next, tx_hex, node.i, time.monotonic())
                 s.next += 1
             else:

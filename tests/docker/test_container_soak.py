@@ -60,8 +60,8 @@ class Sender:
 
 
 def build(chain_id, s, nonce, kind, amount, to=None, expires=0):
-    body = {"version": 1, "chain_id": chain_id, "sender_pubkey": s.pub, "nonce": nonce, "fee": FEE,
-            "expires_at_height": expires, "memo": b"",
+    body = {"version": 2, "chain_id": chain_id, "sender_pubkey": s.pub, "nonce": nonce, "fee": FEE,
+            "expires_at_ms": expires, "memo": b"",
             "payload": {"type": "transfer", "to": to.id, "amount": amount} if kind == "transfer"
             else {"type": "burn", "amount": amount}}
     raw = tx_ref.sign_tx(body, s.seed)
@@ -145,6 +145,8 @@ class Soak:
         q = self.rng.choice(up)
         try:
             h = q.height()
+            # The admission window from the node's last block time (protocol v2, ADR-0034), never the host clock.
+            t_chain = livenet.reference_chain.time_ms(q.rpc("status")["sync_info"]["latest_block_time"])
         except (OSError, livenet.ln.LocalnetError):
             return
         for s in self.senders:
@@ -160,7 +162,8 @@ class Soak:
                 kind = "burn" if self.rng.random() < 0.1 else "transfer"
                 amount = self.rng.randint(1, 1000) * 1000
                 to = self.rng.choice([x for x in self.senders if x is not s])   # S8: to != sender
-                tx_hex, th = build(self.chain_id, s, s.next, kind, amount, to if kind == "transfer" else None, h + 300)
+                tx_hex, th = build(self.chain_id, s, s.next, kind, amount, to if kind == "transfer" else None,
+                                   t_chain + 1_800_000)
                 if th not in self.model.txs:
                     self.model.register_raw(tx_hex, kind, s.addr, amount, to_addr=to.addr if kind == "transfer" else None)
                 # A sender's consecutive nonces go to one home node (another node's check-state has not

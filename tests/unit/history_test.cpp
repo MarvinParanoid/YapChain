@@ -246,7 +246,7 @@ TEST_CASE("level-1 history check against the block store (D16)", "[history][d16]
         INFO(k.name);
         FakeSource s(c);
         k.setup(s);
-        CHECK_THROWS_AS((void)chain::verify_history(c.store, s, 0, 0), std::runtime_error);
+        CHECK_THROWS_AS((void)chain::verify_history(c.store, s, 0, 0), chain::HistoryMismatch);
     }
     CHECK_THROWS_AS((void)chain::verify_history(c.store, ok, 5, 9), std::invalid_argument);
 }

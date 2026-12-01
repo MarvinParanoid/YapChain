@@ -52,8 +52,8 @@ class Sender:
 
 
 def build(net, s, nonce, kind, amount, to=None, expires=0):
-    body = {"version": 1, "chain_id": net.info["chain_id"], "sender_pubkey": s.pub, "nonce": nonce, "fee": FEE,
-            "expires_at_height": expires, "memo": b"",
+    body = {"version": 2, "chain_id": net.info["chain_id"], "sender_pubkey": s.pub, "nonce": nonce, "fee": FEE,
+            "expires_at_ms": expires, "memo": b"",
             "payload": {"type": "transfer", "to": to.id, "amount": amount} if kind == "transfer"
             else {"type": "burn", "amount": amount}}
     raw = tx_ref.sign_tx(body, s.seed)
@@ -114,6 +114,8 @@ class Soak:
         q = self.rng.choice(up)
         try:
             h = q.height()
+            # The admission window from the node's last block time (protocol v2, ADR-0034), never the host clock.
+            t_chain = reference_chain.time_ms(q.rpc("status")["sync_info"]["latest_block_time"])
         except (OSError, ln.LocalnetError):
             return
         for s in self.senders:
@@ -130,7 +132,7 @@ class Soak:
                 kind = "burn" if self.rng.random() < 0.1 else "transfer"
                 to = self.rng.choice([x for x in self.senders if x is not s])
                 amount = self.rng.randint(1, 5_000)
-                tx_hex, th = build(self.net, s, s.next, kind, amount, to, expires=h + 300)
+                tx_hex, th = build(self.net, s, s.next, kind, amount, to, expires=t_chain + 1_800_000)
                 self.model.register_raw(tx_hex, kind, s.addr, amount, FEE, to.addr if kind == "transfer" else None)
                 code = self.send(home, tx_hex, th, s, s.next, kind)
                 if code != 0 and code != "cache":
@@ -142,7 +144,7 @@ class Soak:
                 if r < 0.03 and len(up) > 1:
                     self.send(self.rng.choice([n for n in up if n is not home]), tx_hex, th, s, s.next, kind)
                 elif r < 0.05 and len(up) > 1:
-                    c_hex, ch = build(self.net, s, s.next, "transfer", amount + 1, to, expires=h + 300)
+                    c_hex, ch = build(self.net, s, s.next, "transfer", amount + 1, to, expires=t_chain + 1_800_000)
                     self.model.register_raw(c_hex, "transfer", s.addr, amount + 1, FEE, to.addr)
                     self.send(self.rng.choice([n for n in up if n is not home]), c_hex, ch, s, s.next, "conflict")
                 s.next += 1

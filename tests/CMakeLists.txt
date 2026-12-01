@@ -177,6 +177,13 @@ if(YAP_BUILD_TESTS)
                   $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
         set_tests_properties(integration:storage_${scenario} PROPERTIES TIMEOUT 2400 RUN_SERIAL TRUE LABELS "live;fault")
       endforeach()
+      # Hybrid block production on four live validators (M2.8.4c, ADR-0033, ADR-0035): idle at the heartbeat,
+      # proof blocks, settlements by consensus time, H-LOOP eviction, quorum loss with stale timestamps, rule C1,
+      # restart after inactivity. Long-running: with the fault scenarios (extended workflow).
+      add_test(NAME integration:hybrid_production
+        COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_hybrid.py
+                $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
+      set_tests_properties(integration:hybrid_production PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE LABELS "live;fault")
       # Distributed soak (M2.5g): >= 1000 blocks, >= 10 000 executed transactions, random faults, fixed
       # seed. Too long for the regular suite: runs only with `ctest -C soak -R integration:soak`.
       add_test(NAME integration:soak CONFIGURATIONS soak

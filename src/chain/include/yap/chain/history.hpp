@@ -8,12 +8,19 @@
 
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "yap/storage/store.hpp"
 
 namespace yap::chain {
+
+/// The database and the block store disagree (never thrown for transport or storage failures).
+class HistoryMismatch : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 /// One block as the block store holds it (only the fields the check needs).
 struct HistoryBlock {
@@ -57,8 +64,8 @@ struct HistoryReport {
 /// Compares heights [from, to] (to = 0: the database's durable height A) of `store` with `source`: chain id, block
 /// time, AppHash(h) == state root of h - 1, transaction ids and count, result codes (and data/gas empty, as protocol
 /// v2 produces), last_results_hash(h + 1) recomputed both from the node's results and from the database's codes.
-/// Read-only. Throws StoreCorruption (database side) or std::runtime_error (mismatch with the block store) on the
-/// first difference.
+/// Read-only. Throws StoreCorruption (database side) or HistoryMismatch (difference with the block store) on the
+/// first difference; errors of the source (e.g. transport) propagate unchanged.
 HistoryReport verify_history(const storage::KvStore& store, HistorySource& source, std::uint64_t from, std::uint64_t to);
 
 }  // namespace yap::chain

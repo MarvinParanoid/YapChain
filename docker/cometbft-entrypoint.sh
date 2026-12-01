@@ -44,6 +44,28 @@ fi
 grep -Eq "^proxy_app = \"unix://${socket}\"\$" "$home/config/config.toml" \
     || die "config.toml proxy_app is not unix://${socket}"
 
+# ADR-0033 configuration rules (also checked by yapnode.py configure): C1 mempool recheck on and a flood
+# mempool, C2 mempool limits >= the chain's max_tx_bytes, and hybrid block production (a positive heartbeat).
+# Values are read per [section] so that equally named keys of other sections do not match.
+value() {  # value <section> <key>
+    awk -v want="$1" -v key="$2" '
+        /^[[:space:]]*\[/ { gsub(/[][[:space:]]/, ""); section = $0; next }
+        section == want && $1 == key && $2 == "=" { v = $3; gsub(/"/, "", v); print v; exit }
+    ' "$home/config/config.toml"
+}
+[ "$(value mempool recheck)" = "true" ] || die "mempool.recheck must be true (rule C1, ADR-0033)"
+[ "$(value mempool type)" = "flood" ] || die "mempool.type must be \"flood\" (ADR-0033)"
+app_max_tx=$(sed -n 's/.*"max_tx_bytes": *\([0-9][0-9]*\).*/\1/p' "$home/config/genesis.json" | head -n 1)
+[ -n "$app_max_tx" ] || die "config/genesis.json has no app_state params.max_tx_bytes"
+for k in max_tx_bytes max_txs_bytes; do
+    v=$(value mempool "$k")
+    case "$v" in ''|*[!0-9]*) die "mempool.$k is not an integer";; esac
+    [ "$v" -ge "$app_max_tx" ] || die "mempool.$k $v is below the chain's max_tx_bytes $app_max_tx (rule C2, ADR-0033)"
+done
+case "$(value consensus create_empty_blocks_interval)" in
+    ''|0|0s|0ms|-*) die "consensus.create_empty_blocks_interval must be positive (hybrid block production, ADR-0033)";;
+esac
+
 echo "cometbft-entrypoint: waiting for yapd on ${socket} (up to ${wait_ms} ms)" >&2
 /usr/local/bin/yap-abci-probe --socket "$socket" --wait-ms "$wait_ms" \
     || die "yapd does not answer on ${socket}; not starting CometBFT"

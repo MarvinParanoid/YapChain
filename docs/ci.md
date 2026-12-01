@@ -301,9 +301,10 @@ python3 -I tools/cxx23-probes/run_probes.py --tc "GCC 14=g++-14" \
 информационным до решения владельца. aarch64 проверен только на раннере GitHub `ubuntu-24.04-arm`.
 
 ## Долгие сценарии (`.github/workflows/extended.yml`)
-Только ручной запуск (`workflow_dispatch`): сценарии отказов M2.5 и исчерпания хранилища M2.8.3 (`-L fault`, 9 тестов: infra,
-quorum, partition, latency, crash, crash_disk, fullnode, storage_mapfull, storage_diskfull) и soak (`-C soak`),
-x86_64, GCC 14 Debug, по 180 минут. Перед запуском проверяется регистрация (9 и 1 тест). Обязательный `ci` эти
+Только ручной запуск (`workflow_dispatch`): сценарии отказов M2.5, исчерпания хранилища M2.8.3 и гибридного производства
+блоков M2.8.4c (`-L fault`, 10 тестов: infra, quorum, partition, latency, crash, crash_disk, fullnode, storage_mapfull,
+storage_diskfull, hybrid_production) и soak (`-C soak`), x86_64, GCC 14 Debug, по 180 минут. Перед запуском проверяется
+регистрация (10 и 1 тест). Обязательный `ci` эти
 сценарии не запускает (`live` выбирает три теста, `tsan` идёт с `-LE fault`). Логи и отчёт soak (без ключей) сохраняются как артефакты.
 Задание `arm64-gcc-asan` — весь набор тестов с GCC 14 ASan+UBSan на `ubuntu-24.04-arm` (см. выше), таймаут
 330 минут; логи тестов сохраняются всегда.

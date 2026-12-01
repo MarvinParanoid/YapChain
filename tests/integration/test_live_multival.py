@@ -49,7 +49,7 @@ def phase_consensus(net, model):
         check(m.group(1) == net.info["genesis_hash"], f"{n}: genesis hash {m.group(1)}")
         req = re.search(r"ABCI InitChain chain_id=(\S+) initial_height=(\d+) validators=(\d+) app_version=(\d+) "
                         r"vote_ext_height=(\d+)", n.log())
-        check(req and req.groups() == (net.info["chain_id"], "1", str(N), "1", "0"), f"{n}: InitChain {req}")
+        check(req and req.groups() == (net.info["chain_id"], "1", str(N), "2", "0"), f"{n}: InitChain {req}")
         inits.add(m.group(2))
     check(len(inits) == 1, f"InitChain app_hash differs: {inits}")
     root0 = inits.pop()
@@ -163,10 +163,12 @@ def phase_transactions(net, model):
     poor_hex, _ = net.make_tx("transfer", "carol", nonce_of(n2, "carol", net), 10_000 * YAP, to="bob", node=n2)
     check(broadcast_result(n2, poor_hex) == ERR_INSUFFICIENT_FUNDS, "insufficient balance")
     tip = n3.height()
-    old_hex, _ = net.make_tx("transfer", "alice", nonce_of(n3, "alice", net), 1, to="bob", expires=tip - 1, node=n3)
-    check(broadcast_result(n3, old_hex) == ERR_EXPIRED, "expired transaction")
-    far_hex, _ = net.make_tx("transfer", "alice", nonce_of(n3, "alice", net), 1, to="bob", expires=tip + 5_000, node=n3)
-    check(broadcast_result(n3, far_hex) == ERR_TTL_TOO_LONG, "TTL above max_tx_ttl_blocks")
+    t_node = reference_chain.time_ms(n3.rpc("status")["sync_info"]["latest_block_time"])
+    old_hex, _ = net.make_tx("transfer", "alice", nonce_of(n3, "alice", net), 1, to="bob", expires=t_node - 1, node=n3)
+    check(broadcast_result(n3, old_hex) == ERR_EXPIRED, "expired transaction (window closed in consensus time)")
+    far = t_node + 3_600_000 + 600_000  # the admission window opens in 10 min (future-dated): refused for now
+    far_hex, _ = net.make_tx("transfer", "alice", nonce_of(n3, "alice", net), 1, to="bob", expires=far, node=n3)
+    check(broadcast_result(n3, far_hex) == ERR_TTL_TOO_LONG, "admission window not open yet (T2)")
 
     step("C10", "competing spends of dave's whole balance through validators 1 and 2")
     k = nonce_of(n1, "dave", net)
@@ -248,18 +250,25 @@ def phase_transactions(net, model):
 
 
 def phase_rewards(net, model):
+    """Protocol v2 (ADR-0035): issuance settles per period of consensus time (60 s in this network's genesis)
+    and is shared by total voting power — the LastCommit flags (COMMIT, NIL, ABSENT) change nobody's reward."""
     n0, n3 = net.nodes[0], net.nodes[3]
-    step("D1", "scenario A, all four running: decided_last_commit, powers, rewards by actual COMMIT votes")
+    step("D1", "all four running: decided_last_commit, powers, settlements by time and total power")
+    tip = net.wait_height(net.min_height() + 1)
+    wait_until(lambda: (model.extend(net.min_height(), n0), model.settlements)[1] and True, 180,
+               "a settlement at a period boundary")
     tip = net.wait_height(net.min_height() + 1)
     for n in net.nodes:
         counts = check_rewards(net, model, n, 1, tip - 1)
-    full = sum(1 for h in range(2, tip) if len(model.signers[h]) == N)
-    note(f"heights 1..{tip - 1}: flags {counts} (ABSENT {counts[ABSENT]}, NIL {counts[NIL]}); "
-         f"{full} heights signed by all {N}; height 1: no votes, validators' share {V_SHARE} to treasury")
-    note(f"per signer: {V_SHARE * POWER // (POWER * N)} yip with 4 signers, "
-         f"{V_SHARE * POWER // (POWER * 3)} with 3; pool {POOL_SHARE}, treasury {T_SHARE} + remainder")
+    settled = sorted(h for h in model.settlements if h < tip)
+    check(settled, "no settlement observed")
+    for h in settled:
+        check(len(model.rewards[h]) == N and len(set(model.rewards[h].values())) == 1,
+              f"height {h}: rewards {model.rewards[h]} not equal for four equal powers")
+    note(f"heights 1..{tip - 1}: flags {counts}; settlements at heights {settled[:6]}"
+         f"{'…' if len(settled) > 6 else ''}, each paying the four validators equally")
 
-    step("D2", "scenario B: stop CometBFT and yapd of validator-3; the other three keep producing blocks")
+    step("D2", "stop CometBFT and yapd of validator-3; the other three keep producing blocks")
     codes = n3.stop()
     check(codes == {"cometbft": 0, "yapd": 0}, f"validator-3 exit codes {codes}")
     stopped = int(re.findall(r"stopped at height (\d+)", n3.log())[-1])
@@ -268,31 +277,22 @@ def phase_rewards(net, model):
     net.wait_height(start + 5, live, timeout=120)
     note(f"validator-3 stopped at height {stopped}; the other three went from {start} to {net.min_height(live)}")
 
-    step("D3", "ABSENT observed for validator-3; it gets nothing for a missing vote")
-    def absent_heights():
+    step("D3", "validator-3 ABSENT: a settlement still pays it its power share (no exclusion incentive, M4)")
+    def absent_settlement():
         tip = net.min_height(live)
         model.extend(tip, live[0])
-        return [h for h in range(stopped + 1, tip + 1) if model.flags[h].get(n3.address) == ABSENT]
-    absent = wait_until(lambda: (lambda a: a if len(a) >= 3 else None)(absent_heights()), 120,
-                        "three blocks with validator-3 ABSENT")
+        hs = [h for h in range(stopped + 1, tip + 1)
+              if model.flags[h].get(n3.address) == ABSENT and h in model.settlements]
+        return hs or None
+    hs = wait_until(absent_settlement, 180, "a settlement while validator-3 is ABSENT")
     tip = net.wait_height(net.min_height(live) + 1, live)
     for n in live:
         check_rewards(net, model, n, stopped, tip - 1)
         check_node_state(net, model, n, all_accounts(net))
-    for h in absent:
-        check(n3.reward not in model.rewards[h], f"validator-3 rewarded at height {h} without a vote")
-    three = [h for h in absent if len(model.signers[h]) == 3]
-    check(three, "no height with exactly the three live signers")
-    h = three[0]
-    note(f"ABSENT at heights {absent[:8]}{'…' if len(absent) > 8 else ''}; e.g. height {h}: signers "
-         f"{[str(net.by_address[a]) for a in model.signers[h]]} get {model.rewards[h][live[0].reward]} each, "
-         f"validator-3 0, treasury {T_SHARE} + {V_SHARE - 3 * (V_SHARE // 3)}")
-    nils = [(hh, a) for hh in sorted(model.flags) for a, f in model.flags[hh].items() if f == NIL]
-    for hh, a in nils:  # observed live: the validator precommitted nil; it must not be paid for that height
-        check(model.reward_of[a] not in model.rewards[hh], f"NIL validator {net.by_address[a]} rewarded at {hh}")
-    note("NIL observed live: " + (", ".join(f"height {hh} {net.by_address[a]} (not rewarded; signers "
-                                            f"{len(model.signers[hh])})" for hh, a in nils) if nils else
-                                  "none in this run (NIL is covered by the adapter test with an exact message)"))
+    h = hs[0]
+    check(model.rewards[h].get(n3.reward, 0) > 0 and len(set(model.rewards[h].values())) == 1,
+          f"height {h}: rewards {model.rewards[h]} — validator-3 must be paid like the others")
+    note(f"height {h}: validator-3 ABSENT, every validator paid {model.rewards[h][n3.reward]} yip (total power)")
     return stopped
 
 
@@ -367,7 +367,7 @@ def main(yap, yapd, cometbft):
     net = None
     ok = False
     try:
-        net = Net(d, yap, yapd, cometbft)
+        net = Net(d, yap, yapd, cometbft, genesis_params={"settlement_period_ms": "60000"})
         model = Model(net)
         phase_consensus(net, model)
         phase_transactions(net, model)

@@ -167,7 +167,7 @@ class DockerNet:
     """N validators (+ full nodes) from yapnode.localnet_init, run with deploy/compose."""
 
     def __init__(self, base, validators=4, full_nodes=0, project="yaptest", timeout_commit="1s",
-                 extra_accounts=None, rpc_port_base=36657, subnet_prefix="172.31.250"):
+                 extra_accounts=None, rpc_port_base=36657, subnet_prefix="172.31.250", heartbeat="1s"):
         self.base = os.path.abspath(base)
         r = sh([DOCKER, "compose", "ls", "-a", "-q"], check_rc=False)
         check(project not in r.stdout.split(), f"compose project {project} already exists: remove it first "
@@ -178,7 +178,7 @@ class DockerNet:
         self.files = ["devnet.yml"] if validators == 1 else ["localnet.yml"] + (["fullnode.yml"] if full_nodes else [])
         self.info = yapnode.localnet_init(self.d, validators, full_nodes, f"yapchain-{project}-1", timeout_commit,
                                           rpc_port_base=rpc_port_base, extra_accounts=extra_accounts, project=project,
-                                          subnet_prefix=subnet_prefix)
+                                          subnet_prefix=subnet_prefix, heartbeat=heartbeat)
         self.addresses = self.info["addresses"]
         self.extra_accounts = dict(extra_accounts or {})
         self.nodes = [CNode(self, name, x, i) for i, (name, x) in enumerate(self.info["nodes"].items())]
@@ -247,7 +247,9 @@ class DockerNet:
         os.makedirs(out_dir, exist_ok=True)
         os.chmod(out_dir, 0o777)
         name = f"tx-{self.tx_counter}.hex"
-        expires = expires if expires is not None else (node or self.running()[0]).height() + 100
+        if expires is None:  # protocol v2: the admission window from the node's last block time (ADR-0034)
+            st = (node or self.running()[0]).rpc("status")["sync_info"]
+            expires = livenet.reference_chain.time_ms(st["latest_block_time"]) + 1_800_000
         args = ["tx", kind, "--from", sender, "--amount", str(amount), "--fee", str(fee), "--nonce", str(nonce),
                 "--expires", str(expires), "--chain-id", self.info["chain_id"], "--out", f"/txs/{name}", "--yes"]
         if kind == "transfer":

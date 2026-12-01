@@ -36,6 +36,9 @@ POWER = 10
 YIP = 1_000_000
 GENESIS = {"alice": 1_000_000 * YIP, "bob": 1_000 * YIP, "carol": 1_000 * YIP, "dave": 10 * YIP}
 CREATION_FEE = 1_000_000  # account_creation_fee, economics.md §8 (protocol v2)
+# Hybrid block production (ADR-0033) with a short heartbeat: the suites that wait for heights keep a steady block
+# flow; the supported deployment profile (5 min) and idle behaviour are exercised by test_live_hybrid.py.
+TEST_HEARTBEAT = "1s"
 FEE = 1_000
 FEE_BURN_BPS = 5_000
 ABSENT, COMMIT, NIL = 1, 2, 3
@@ -223,10 +226,11 @@ def durable_of(node, text):
 
 class Net:
     def __init__(self, d, yap, yapd, cometbft, fault_proxy=False, extra_accounts=None, timeout_commit="1s",
-                 proxy_seed=None):
+                 proxy_seed=None, heartbeat=TEST_HEARTBEAT, genesis_params=None):
         self.d, self.yap, self.yapd, self.cometbft = d, yap, yapd, cometbft
+        self.heartbeat = heartbeat
         self.info = ln.init_network(d, yap, cometbft, N, timeout_commit=timeout_commit, fault_proxy=fault_proxy,
-                                    extra_accounts=extra_accounts)
+                                    extra_accounts=extra_accounts, heartbeat=heartbeat, genesis_params=genesis_params)
         self.extra_accounts = dict(extra_accounts or {})
         self.nodes = [Node(self, x) for x in self.info["nodes"]]
         self.validators = list(self.nodes)
@@ -369,6 +373,7 @@ class Model:
                            "closed": 0, "skipped": 0}}
         self.genesis_supply = self.states[0]["minted"]
         self.rewards = {}  # height -> {reward address: amount}
+        self.settlements = {}  # height -> {"minted", "validators", "rewards_pool", "treasury", "paid", "skipped"}
         self.signers = {}  # height -> [validator addresses with COMMIT in decided_last_commit]
         self.flags = {}    # height -> {validator address: flag}
         self.included = {}  # tx hash -> height
@@ -469,6 +474,8 @@ class Model:
                 t += v - sum(rewards.values())
                 credit(POOL, pool)
                 credit(TREASURY, t)
+                self.settlements[h] = {"minted": amount, "validators": v, "rewards_pool": pool, "treasury": t,
+                                       "paid": k, "skipped": n_periods - k}
                 st["minted"] += amount
                 st["closed"], st["skipped"] = done, st["skipped"] + (n_periods - k)
             self.rewards[h] = rewards
@@ -662,9 +669,9 @@ def app_votes(node, since=0):
 
 
 def check_rewards(net, model, node, lo, hi):
-    """For every height lo..hi: the application received exactly CometBFT's last commit (addresses,
-    powers, flags), and the emitted rewards (block events) equal the normative split over the
-    COMMIT signers — to the last yip. Returns flag counts."""
+    """For every height lo..hi: the application received exactly CometBFT's last commit (addresses, powers,
+    flags), and the settlement events (protocol v2 §9.5: by consensus time, by total power, independent of the
+    flags) equal the model's — to the last yip; heights without a due settlement emit none. Returns flag counts."""
     model.extend(hi, node)
     votes = app_votes(node)
     counts = {ABSENT: 0, COMMIT: 0, NIL: 0}
@@ -679,19 +686,27 @@ def check_rewards(net, model, node, lo, hi):
             counts[f] += 1
         events = node.rpc("block_results", height=h)["finalize_block_events"] or []
         paid = {}
-        block_reward = None
+        settlement = None
         for e in events:
             attrs = {a["key"]: a["value"] for a in e["attributes"]}
             if e["type"] == "validator_reward":
                 paid[attrs["account"]] = int(attrs["amount"])
-            elif e["type"] == "block_reward":
-                block_reward = attrs
+            elif e["type"] == "settlement":
+                settlement = attrs
+            check(e["type"] != "block_reward", f"height {h}: a protocol v1 block_reward event")
         want = {account_hex(addr): amount for addr, amount in model.rewards[h].items()}
         check(paid == want, f"height {h}: rewards paid {paid} != expected {want}")
-        t = T_SHARE + V_SHARE - sum(want.values())
-        check(block_reward is not None and int(block_reward["minted"]) == REWARD
-              and int(block_reward["validators"]) == V_SHARE and int(block_reward["rewards_pool"]) == POOL_SHARE
-              and int(block_reward["treasury"]) == t, f"height {h}: block_reward {block_reward}, treasury {t}")
+        exp = model.settlements.get(h)
+        if exp is None:
+            check(settlement is None, f"height {h}: settlement {settlement} where none is due")
+        else:
+            check(settlement is not None and int(settlement["minted"]) == exp["minted"]
+                  and int(settlement["validators"]) == exp["validators"]
+                  and int(settlement["rewards_pool"]) == exp["rewards_pool"]
+                  and int(settlement["treasury"]) == exp["treasury"]
+                  and int(settlement["periods_paid"]) == exp["paid"]
+                  and int(settlement["periods_skipped"]) == exp["skipped"],
+                  f"height {h}: settlement {settlement} != model {exp}")
     return counts
 
 

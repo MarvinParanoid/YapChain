@@ -598,6 +598,9 @@ struct NewTxArgs {
     std::string nonce;
     std::string expires;
     std::uint64_t ttl_s = 600;  ///< admission window when --expires is not given (capped by max_tx_ttl_ms)
+    /// Local limit of the account-creation part of the fee (protocol v2 §6.5). The node's account_creation_fee and its
+    /// "recipient absent" answer are untrusted input, like its min_fee (audit M8): nothing above this is signed.
+    std::string max_creation_fee = "1YAP";
     std::string memo;
     std::string out;
     bool yes = false;
@@ -669,9 +672,20 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     // Audit M8: the node's min_fee is untrusted input. Nothing above the local limit is signed, whether
     // the fee came from the node or from --fee, and --yes changes nothing; only an explicit --max-fee
     // (or max_fee in network.json) raises the limit.
-    if (b.fee > s.cfg.max_fee.value) {
+    // Protocol v2: when the node says the recipient does not exist, the fee carries the account-creation part,
+    // which has its own local limit; the rest of the fee stays under max_fee as before.
+    const std::uint64_t creation_part = new_recipient ? creation_fee : 0;
+    const std::uint64_t max_creation = parse_yip(a.max_creation_fee, "--max-creation-fee");
+    if (creation_part > max_creation) {
+        throw CliError(kExitRejected, "account_creation_fee " + wallet::format_amount(creation_part) + " reported by " +
+                                          s.cfg.rpc.value + " exceeds the local limit " +
+                                          wallet::format_amount(max_creation) +
+                                          " (--max-creation-fee); nothing was signed");
+    }
+    if (b.fee < creation_part) throw CliError(kExitRejected, "--fee does not cover the account-creation fee; nothing was signed");
+    if (b.fee - creation_part > s.cfg.max_fee.value) {
         throw CliError(kExitRejected,
-                       "fee " + wallet::format_amount(b.fee) +
+                       "fee " + wallet::format_amount(b.fee - creation_part) +
                            (a.fee.empty() ? " (min_fee reported by " + s.cfg.rpc.value + ")" : std::string(" (--fee)")) +
                            " exceeds the local fee limit " + wallet::format_amount(s.cfg.max_fee.value) + " (" +
                            s.cfg.max_fee.source + "); nothing was signed. If this fee is intended, allow it explicitly "
@@ -905,21 +919,26 @@ private:
 
 void cmd_verify_history(const Context& ctx, const NetState& st, const std::string& data_dir, std::uint64_t from,
                         std::uint64_t to) {
+    // No /status call: `cometbft inspect` serves only the block-store routes. The network identity is checked by
+    // the database's chain id against the expected one, and by every block's chain id against the database's.
     auto s = open_session(ctx, st);
-    (void)check_identity(s, true);
+    if (!s.cfg.has_chain_id()) throw CliError(kExitUsage, "verify-history needs the expected --chain-id");
     storage::LmdbStore::Options o{data_dir};
     o.read_only = true;
     o.create = false;
     storage::LmdbStore store(o);
+    const auto meta = chain::read_meta(store);
+    if (!meta) throw CliError(kExitRejected, data_dir + " holds no chain");
+    if (meta->chain_id != s.cfg.chain_id.value) {
+        throw CliError(kExitChainMismatch, "the database is chain " + meta->chain_id + ", expected " + s.cfg.chain_id.value);
+    }
     RpcHistorySource source(*s.client);
     chain::HistoryReport rep;
     try {
         rep = chain::verify_history(store, source, from, to);
     } catch (const std::invalid_argument& e) {
         throw CliError(kExitUsage, e.what());
-    } catch (const chain::StoreCorruption&) {
-        throw;
-    } catch (const std::runtime_error& e) {
+    } catch (const chain::HistoryMismatch& e) {
         throw CliError(kExitRejected, std::string("history mismatch with the block store: ") + e.what());
     }
     Report r(st.flags.json);
@@ -1046,6 +1065,10 @@ void register_network(CLI::App& app, Context& ctx) {
         c->add_option("--expires", a->expires,
                       "expires_at_ms: end of the admission window in consensus time, Unix ms (default: the node's "
                       "last block time + --ttl-s); the window does not prove when the transaction was signed");
+        c->add_option("--max-creation-fee", a->max_creation_fee,
+                      "Local limit for the account-creation part of the fee (default 1YAP; the node's value is "
+                      "untrusted)")
+            ->capture_default_str();
         c->add_option("--ttl-s", a->ttl_s, "Admission window in seconds when --expires is not given (capped by "
                                            "max_tx_ttl_ms)")
             ->capture_default_str();

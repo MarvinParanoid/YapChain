@@ -21,7 +21,7 @@ void varint(Bytes& out, std::uint64_t v) {
 }
 
 [[noreturn]] void mismatch(std::uint64_t h, const std::string& what) {
-    throw std::runtime_error("height " + std::to_string(h) + ": " + what);
+    throw HistoryMismatch("height " + std::to_string(h) + ": " + what);
 }
 
 }  // namespace

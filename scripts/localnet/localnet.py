@@ -45,7 +45,10 @@ COMETBFT_TARBALL = "cometbft-v0.40.0.tar.gz"
 COMETBFT_SHA256 = "c458c51a452318a849905cdeb1eb1c4437cff0b5412bb6ca5d948c7c37d77a8a"
 COMETBFT_URL = "https://github.com/cometbft/cometbft/archive/refs/tags/v0.40.0.tar.gz"
 
-APP_VERSION = "1"  # yapd Info.app_version; genesis consensus_params.version.app must match (ADR-0028)
+APP_VERSION = "2"  # yapd Info.app_version (protocol v2); genesis consensus_params.version.app must match (ADR-0028)
+# Hybrid block production (ADR-0033): CometBFT waits for transactions and proposes an empty block after this
+# interval. The supported deployment profile is 5 minutes; test networks pass a shorter one explicitly.
+DEFAULT_HEARTBEAT = "5m"
 DEFAULT_CHAIN_ID = "yapchain-localnet-1"
 GENESIS_ACCOUNTS = {"alice": "1000000YAP", "bob": "1000YAP"}
 # The multi-validator network: more senders, and "dave" with a small balance for competing spends.
@@ -238,9 +241,9 @@ def patch_config(cfg_path, settings):
         f.write(cfg)
 
 
-def common_settings(socket_path, moniker, rpc_port, p2p_port, timeout_commit):
+def common_settings(socket_path, moniker, rpc_port, p2p_port, timeout_commit, heartbeat=DEFAULT_HEARTBEAT):
     """config.toml for every node: Unix socket to its yapd, loopback only, no peer exchange, flood mempool
-    with recheck, no state sync."""
+    with recheck (C1), no state sync, hybrid block production with the given heartbeat (ADR-0033)."""
     return [
         (None, "proxy_app", f'"unix://{socket_path}"'),
         (None, "abci", '"socket"'),
@@ -253,7 +256,40 @@ def common_settings(socket_path, moniker, rpc_port, p2p_port, timeout_commit):
         ("statesync", "enable", "false"),
         ("consensus", "timeout_commit", f'"{timeout_commit}"'),
         ("consensus", "create_empty_blocks", "true"),
+        ("consensus", "create_empty_blocks_interval", f'"{heartbeat}"'),
     ]
+
+
+def profile_problems(config_text, app_max_tx_bytes=4096):
+    """ADR-0033 configuration rules checked on every supported start-up path: C1 (mempool recheck on, flood
+    mempool), C2 (the app's max_tx_bytes fits the mempool limits) and the hybrid profile (a positive heartbeat).
+    Returns a list of problems (empty = valid). A minimal TOML reader: section headers and `key = value` lines."""
+    section, values = "", {}
+    for raw in config_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            continue
+        if "=" in line:
+            k, _, v = line.partition("=")
+            values[(section, k.strip())] = v.strip().strip('"')
+    problems = []
+    if values.get(("mempool", "recheck")) != "true":
+        problems.append("mempool.recheck must be true (C1: otherwise expired or invalid transactions are never evicted)")
+    if values.get(("mempool", "type")) != "flood":
+        problems.append('mempool.type must be "flood"')
+    for key in ("max_tx_bytes", "max_txs_bytes"):
+        try:
+            if int(values.get(("mempool", key), "0")) < app_max_tx_bytes:
+                problems.append(f"mempool.{key} must be >= the chain's max_tx_bytes {app_max_tx_bytes} (C2)")
+        except ValueError:
+            problems.append(f"mempool.{key} is not an integer")
+    hb = values.get(("consensus", "create_empty_blocks_interval"), "0s")
+    if hb in ("", "0", "0s", "0ms") or hb.startswith("-"):
+        problems.append("consensus.create_empty_blocks_interval must be positive (hybrid block production, ADR-0033)")
+    return problems
 
 
 def embed_app_state(g, chain_id, genesis_ms, yap_genesis):
@@ -270,9 +306,11 @@ def embed_app_state(g, chain_id, genesis_ms, yap_genesis):
     return g
 
 
-def init(d, yap, cometbft, chain_id=DEFAULT_CHAIN_ID, timeout_commit="1s", validators=1):
+def init(d, yap, cometbft, chain_id=DEFAULT_CHAIN_ID, timeout_commit="1s", validators=1, heartbeat=DEFAULT_HEARTBEAT,
+         genesis_params=None):
     if validators != 1:
-        return init_network(d, yap, cometbft, validators, chain_id, timeout_commit)
+        return init_network(d, yap, cometbft, validators, chain_id, timeout_commit, heartbeat=heartbeat,
+                            genesis_params=genesis_params)
     d = os.path.abspath(d)
     if os.path.exists(os.path.join(d, "localnet.json")) or is_network(d):
         raise LocalnetError(f"{d} already holds a localnet")
@@ -299,6 +337,8 @@ def init(d, yap, cometbft, chain_id=DEFAULT_CHAIN_ID, timeout_commit="1s", valid
            "--validator", f"{val_pubkey}:{VALIDATOR_POWER}:{addrs['validator-reward']}:validator-1"]
     for name, amount in GENESIS_ACCOUNTS.items():
         cmd += ["--account", f"{addrs[name]}={amount}"]
+    for name, value in (genesis_params or {}).items():
+        cmd += ["--param", f"{name}={value}"]
     run(cmd)
     genesis_hash = kv(run([yap, "genesis", "hash", yap_genesis])).get("genesis_hash", "")
 
@@ -316,7 +356,7 @@ def init(d, yap, cometbft, chain_id=DEFAULT_CHAIN_ID, timeout_commit="1s", valid
     # 5. config.toml.
     rpc_port, p2p_port = free_ports(2)
     patch_config(os.path.join(cmt_home, "config", "config.toml"),
-                 common_settings(socket_path, "yap-localnet", rpc_port, p2p_port, timeout_commit))
+                 common_settings(socket_path, "yap-localnet", rpc_port, p2p_port, timeout_commit, heartbeat))
 
     meta = {
         "chain_id": chain_id,
@@ -340,7 +380,7 @@ def init(d, yap, cometbft, chain_id=DEFAULT_CHAIN_ID, timeout_commit="1s", valid
 
 
 def init_network(d, yap, cometbft, n, chain_id=DEFAULT_CHAIN_ID, timeout_commit="1s", fault_proxy=False,
-                 extra_accounts=None):
+                 extra_accounts=None, heartbeat=DEFAULT_HEARTBEAT, genesis_params=None):
     """N independent validators of equal power sharing one byte-identical genesis (M2.4).
 
     fault_proxy: every directed P2P link i->j goes through its own port of the netfault proxy (M2.5);
@@ -387,6 +427,8 @@ def init_network(d, yap, cometbft, n, chain_id=DEFAULT_CHAIN_ID, timeout_commit=
         cmd += ["--account", f"{addrs[name]}={amount}"]
     for addr, amount in (extra_accounts or {}).items():
         cmd += ["--account", f"{addr}={amount}"]
+    for name, value in (genesis_params or {}).items():
+        cmd += ["--param", f"{name}={value}"]
     run(cmd)
     genesis_hash = kv(run([yap, "genesis", "hash", yap_genesis])).get("genesis_hash", "")
 
@@ -414,7 +456,7 @@ def init_network(d, yap, cometbft, n, chain_id=DEFAULT_CHAIN_ID, timeout_commit=
                 if x is not y:
                     links.append({"src": x["index"], "dst": y["index"], "port": next(spare), "target": y["p2p_port"]})
     for x in nodes:
-        write_node_config(x, nodes, links, timeout_commit)
+        write_node_config(x, nodes, links, timeout_commit, heartbeat)
 
     # 6. Metadata: per node (same keys as a single-validator localnet) and for the network.
     for x in nodes:
@@ -449,13 +491,13 @@ def init_network(d, yap, cometbft, n, chain_id=DEFAULT_CHAIN_ID, timeout_commit=
            "genesis_sha256": hashlib.sha256(genesis_bytes).hexdigest(), "validators": n,
            "wallet_home": wallet, "password_file": password, "yap_genesis": yap_genesis,
            "addresses": addrs, "nodes": nodes, "fault_proxy": fault_proxy, "links": links,
-           "timeout_commit": timeout_commit}
+           "timeout_commit": timeout_commit, "heartbeat": heartbeat}
     with open(os.path.join(d, "network.json"), "w") as f:
         json.dump(net, f, indent=2)
     return net
 
 
-def write_node_config(x, peers_from, links, timeout_commit):
+def write_node_config(x, peers_from, links, timeout_commit, heartbeat=DEFAULT_HEARTBEAT):
     """config.toml of a network node: loopback ports, persistent peers (through the fault proxy when
     `links` is not empty). Several nodes share 127.0.0.1, so allow_duplicate_ip and a non-strict
     address book are required."""
@@ -466,7 +508,7 @@ def write_node_config(x, peers_from, links, timeout_commit):
             continue
         port = by_link.get((x["index"], y["index"]), y["p2p_port"])
         peers.append(f"{y['node_id']}@127.0.0.1:{port}")
-    settings = common_settings(x["socket"], x["moniker"], x["rpc_port"], x["p2p_port"], timeout_commit) + [
+    settings = common_settings(x["socket"], x["moniker"], x["rpc_port"], x["p2p_port"], timeout_commit, heartbeat) + [
         ("p2p", "persistent_peers", f'"{",".join(peers)}"'),
         ("p2p", "allow_duplicate_ip", "true"),
         ("p2p", "addr_book_strict", "false"),
@@ -508,7 +550,7 @@ def add_full_node(d, cometbft):
     if net.get("fault_proxy"):
         for k, y in enumerate(validators):
             new_links.append({"src": i, "dst": y["index"], "port": ports[2 + k], "target": y["p2p_port"]})
-    write_node_config(x, validators, new_links, net.get("timeout_commit", "1s"))
+    write_node_config(x, validators, new_links, net.get("timeout_commit", "1s"), net.get("heartbeat", DEFAULT_HEARTBEAT))
     meta = {"chain_id": net["chain_id"], "genesis_time_ms": net["genesis_time_ms"],
             "genesis_hash": net["genesis_hash"], "rpc": f"http://127.0.0.1:{x['rpc_port']}",
             "p2p_port": x["p2p_port"], "socket": x["socket"], "cometbft_home": cmt_home, "yapd_home": yapd_home,
@@ -608,8 +650,20 @@ def start_yapd(d, yapd, extra_env=None, trace=True, die_with_parent=False):
     return p
 
 
+def check_profile(cometbft_home):
+    """Refuses to start a node whose configuration breaks the ADR-0033 rules C1/C2 or the hybrid profile."""
+    with open(os.path.join(cometbft_home, "config", "config.toml")) as f:
+        cfg = f.read()
+    with open(os.path.join(cometbft_home, "config", "genesis.json")) as f:
+        max_tx = int(json.load(f)["app_state"]["params"]["max_tx_bytes"])
+    problems = profile_problems(cfg, max_tx)
+    if problems:
+        raise LocalnetError(f"{cometbft_home}: unsupported node configuration: " + "; ".join(problems))
+
+
 def start_cometbft(d, cometbft, die_with_parent=False):
     meta = load_meta(d)
+    check_profile(meta["cometbft_home"])
     return _spawn(d, "cometbft", [cometbft, "start", "--home", meta["cometbft_home"]], None, die_with_parent)
 
 
@@ -756,6 +810,8 @@ def main(argv):
     i.add_argument("--chain-id", default=DEFAULT_CHAIN_ID)
     i.add_argument("--validators", type=int, default=1, help="1 (default) or 2..16 independent validators")
     i.add_argument("--timeout-commit", default="1s")
+    i.add_argument("--heartbeat", default=DEFAULT_HEARTBEAT,
+                   help="create_empty_blocks_interval: hybrid block production (ADR-0033; supported profile 5m)")
     i.add_argument("--fault-proxy", action="store_true", help="route every P2P link through the netfault proxy")
     s = sub.add_parser("start")
     s.add_argument("--dir", required=True)
@@ -781,8 +837,10 @@ def main(argv):
         elif a.cmd == "init":
             if a.fault_proxy and a.validators < 2:
                 raise LocalnetError("--fault-proxy needs --validators >= 2")
-            meta = (init_network(a.dir, a.yap, a.cometbft, a.validators, a.chain_id, a.timeout_commit, True)
-                    if a.fault_proxy else init(a.dir, a.yap, a.cometbft, a.chain_id, a.timeout_commit, a.validators))
+            meta = (init_network(a.dir, a.yap, a.cometbft, a.validators, a.chain_id, a.timeout_commit, True,
+                                 heartbeat=a.heartbeat)
+                    if a.fault_proxy else init(a.dir, a.yap, a.cometbft, a.chain_id, a.timeout_commit, a.validators,
+                                               heartbeat=a.heartbeat))
             if a.validators == 1:
                 print(json.dumps({k: meta[k] for k in ("chain_id", "rpc", "socket", "addresses")}, indent=2))
             else:

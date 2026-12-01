@@ -48,7 +48,7 @@ import durable_log  # noqa: E402
 YIP = 1_000_000
 GENESIS = {"alice": 1_000_000 * YIP, "bob": 1_000 * YIP}
 G_SUPPLY = sum(GENESIS.values())
-REWARD, V_SHARE, POOL_SHARE, T_SHARE = 2_000_000, 1_200_000, 600_000, 200_000  # economics.md §8
+CREATE_FEE = 1_000_000  # account_creation_fee (protocol v2 §6.5); bob exists, so these transfers never pay it
 FEE = 1_000
 AMOUNT = 1_500_000  # 1.5 YAP
 ERR_DECODE, ERR_NONCE, ERR_INSUFFICIENT_FUNDS = 1, 10, 11
@@ -146,16 +146,17 @@ class Net:
 
 
 def expected(h, burned, alice_out, bob_in):
-    """Committed state at height h (one validator that signs every block from height 2)."""
+    """Committed state at height h. Protocol v2 (ADR-0035): producing blocks mints nothing; issuance settles per
+    hour of consensus time, and this suite runs for minutes, so the supply is the genesis supply minus burns."""
     return {
-        "total_minted": G_SUPPLY + REWARD * h,
+        "total_minted": G_SUPPLY,
         "total_burned": burned,
-        "total_supply": G_SUPPLY + REWARD * h - burned,
+        "total_supply": G_SUPPLY - burned,
         "alice": GENESIS["alice"] - alice_out,
         "bob": GENESIS["bob"] + bob_in,
-        "validator-reward": V_SHARE * (h - 1),  # height 1: empty last_commit, share goes to treasury
-        POOL: POOL_SHARE * h,
-        TREASURY: T_SHARE * h + V_SHARE + (burned and FEE - burned),
+        "validator-reward": 0,
+        POOL: 0,
+        TREASURY: burned and FEE - burned,
     }
 
 
@@ -196,8 +197,17 @@ def check_app_hashes(net):
     return checked
 
 
+def ln_time_ms(rfc3339):
+    """CometBFT RFC 3339 time -> Unix ms, truncated like the ABCI adapter."""
+    import calendar
+    main, _, frac = rfc3339.rstrip("Z").partition(".")
+    secs = calendar.timegm(time.strptime(main, "%Y-%m-%dT%H:%M:%S"))
+    return secs * 1000 + (int((frac + "000000000")[:9]) // 1_000_000 if frac else 0)
+
+
 def make_transfer(net, nonce, amount, out, sender="alice", to="bob", expires=None):
-    expires = expires or net.height() + 100
+    if expires is None:  # the admission window from the chain's last block time, never the host clock (ADR-0034)
+        expires = ln_time_ms(net.rpc("status")["sync_info"]["latest_block_time"]) + 1_800_000
     r = net.cli("tx", "transfer", "--from", sender, "--to", net.meta["addresses"][to], "--amount", str(amount),
                 "--fee", str(FEE), "--nonce", str(nonce), "--expires", str(expires),
                 "--chain-id", net.meta["chain_id"], "--out", out, "--yes")
@@ -310,7 +320,7 @@ def main(yap, yapd, cometbft, yapd_hooks):
     net = Net(d, yap, yapd, cometbft, yapd_hooks)
     ok = False
     try:
-        net.meta = ln.init(d, yap, cometbft)
+        net.meta = ln.init(d, yap, cometbft, heartbeat="1s")  # short heartbeat: steady blocks for this suite
         a = net.meta["addresses"]
 
         step(1, "start yapd")
@@ -323,7 +333,7 @@ def main(yap, yapd, cometbft, yapd_hooks):
         ylog = open(os.path.join(d, "yapd.log")).read()
         m = re.search(r"ABCI InitChain chain_id=(\S+) initial_height=(\d+) validators=(\d+) app_version=(\d+) "
                       r"vote_ext_height=(\d+)", ylog)
-        check(m and m.groups() == (net.meta["chain_id"], "1", "1", "1", "0"), f"InitChain request: {m and m.groups()}")
+        check(m and m.groups() == (net.meta["chain_id"], "1", "1", "2", "0"), f"InitChain request: {m and m.groups()}")
         root0 = re.search(r"InitChain: genesis ([0-9a-f]{64}), app_hash ([0-9a-f]{64})", ylog)
         check(root0 is not None, "InitChain was not logged")
         check(root0.group(1) == net.meta["genesis_hash"], "genesis hash differs from `yap genesis hash`")
@@ -333,14 +343,20 @@ def main(yap, yapd, cometbft, yapd_hooks):
         dev_root = ln.kv(net.cli("query", "chain", home=scratch).stdout)["state_root"]
         check(dev_root == root0.group(2), f"InitChain app_hash {root0.group(2)} != CLI genesis root {dev_root}")
         check(net.header(1)["app_hash"].lower() == root0.group(2), "header(1).app_hash != InitChain app_hash")
-        check(net.header(1)["version"]["app"] == "1", "block version.app != 1")
+        check(net.header(1)["version"]["app"] == "2", "block version.app != 2 (protocol v2)")
         g_time = ln.rfc3339_ms(net.meta["genesis_time_ms"]).replace(".000Z", "Z")
         check(net.header(1)["time"] == g_time, f"block 1 time {net.header(1)['time']} != genesis time {g_time}")
 
         step(4, "several blocks")
         h = ln.wait_height(d, 4)
         info = net.rpc("abci_info")["response"]
-        check(info["data"] == "yapchain" and info["app_version"] == "1", f"abci_info {info}")
+        check(info["data"] == "yapchain" and info["app_version"] == "2", f"abci_info {info}")
+        # Hybrid production (ADR-0033): blocks without transactions write nothing, so their AppHash repeats
+        # and the state version stays at genesis.
+        hashes = {net.header(k)["app_hash"].lower() for k in range(2, h + 1)}
+        check(len(hashes) == 1, f"empty blocks changed the AppHash: {hashes}")
+        _, _, chain0 = net.query("/chain")
+        check(chain0["last_change_height"] == "0", f"state version moved without a change: {chain0}")
 
         step(5, "create and sign a Transfer with the real CLI (nonce from abci_query)")
         _, _, acc = net.query("/account/" + a["alice"])
@@ -451,6 +467,30 @@ def main(yap, yapd, cometbft, yapd_hooks):
         check(int(vs["height"]) == last_h and vs["state_root"] == last_root,
               f"verify-state {vs} vs last durable height {last_h} {last_root}")
         print(f"    verify-state OK at height {vs['height']}")
+
+        step(18, "verify-history: the stopped database against the block store through `cometbft inspect` (D16)")
+        port = ln.free_ports(1)[0]
+        insp = subprocess.Popen([cometbft, "inspect", "--home", net.meta["cometbft_home"],
+                                 "--rpc.laddr", f"tcp://127.0.0.1:{port}"],
+                                stdout=open(os.path.join(d, "inspect.log"), "w"), stderr=subprocess.STDOUT)
+        try:
+            vh = None
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                r = net.cli("network", "--rpc", f"http://127.0.0.1:{port}", "--chain-id", net.meta["chain_id"],
+                            "verify-history", "--data-dir", net.meta["yapd_home"] + "/data", check_rc=False)
+                if r.returncode == 0:
+                    vh = ln.kv(r.stdout)
+                    break
+                if r.returncode != 6:  # 6: inspect not listening yet
+                    raise Fail(f"verify-history -> {r.returncode}\n{r.stdout}{r.stderr}")
+                time.sleep(0.5)
+            check(vh is not None and vh["status"] == "consistent" and int(vh["to"]) == last_h,
+                  f"verify-history {vh}")
+            print(f"    verify-history consistent for heights 1..{vh and vh['to']} ({vh and vh['transactions']} txs)")
+        finally:
+            insp.terminate()
+            insp.wait(timeout=30)
         ok = True
         print("LIVE E2E PASSED")
         return 0
