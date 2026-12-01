@@ -215,3 +215,48 @@ TEST_CASE("block execution: P1, version stamp and invariants in every build (aud
         CHECK(std::string(e.what()).find("invariant 5") != std::string::npos);
     }
 }
+
+TEST_CASE("property: random time sequences with repeated jumps never pay a period twice or exceed K per settlement",
+          "[economics][property]") {
+    // Reference-model time sequences (never the host clock): pauses, bursts inside one period, forward jumps of
+    // days, repeated jumps. Checks EI1, EI2, EI4, EI5 after every block and the schedule bound at the end.
+    for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+        INFO("seed " << seed);
+        std::uint64_t x = seed * 0x9E3779B97F4A7C15ULL;
+        const auto rnd = [&x](std::uint64_t n) {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            return x % n;
+        };
+        auto p = tx::testnet_params();
+        if (seed % 4 == 0) p.max_issuance = 50 * p.issuance_per_period;  // reach the cap with a partial payment
+        Net net(p);
+        std::uint64_t t = kG;
+        std::uint64_t prev_closed = 0;
+        for (int b = 0; b < 300; ++b) {
+            const auto kind = rnd(10);
+            const std::uint64_t step = kind < 5 ? rnd(2'000) + 1                     // inside a period
+                                     : kind < 8 ? rnd(3 * kHour)                       // pauses
+                                     : kind < 9 ? rnd(30 * 24) * kHour + rnd(kHour)   // multi-day jumps
+                                                : 0;                                   // same millisecond
+            t += step;
+            const auto before = cs_of(net);
+            const auto minted = settle_at(net, t);
+            const auto after = cs_of(net);
+            const auto& prm = p;
+            CHECK(minted <= prm.max_catchup_periods * prm.issuance_per_period);                 // EI4
+            CHECK(after.closed_periods >= prev_closed);                                          // EI5: monotone
+            if (minted > 0) CHECK(after.closed_periods == state::completed_periods(prm, kG, t)); // EI5
+            CHECK(after.skipped_periods <= after.closed_periods);                                // EI2
+            CHECK(after.closed_periods <= state::completed_periods(prm, kG, t));                 // EI2
+            CHECK_NOTHROW(state::check_schedule_invariant(after, prm, 0));                       // EI1
+            CHECK(after.total_minted - before.total_minted == minted);
+            prev_closed = after.closed_periods;
+        }
+        const auto end = cs_of(net);
+        // Never more than the schedule of the consensus time reached, whatever the jumps.
+        CHECK(end.total_minted <=
+              std::min<std::uint64_t>(p.max_issuance, state::completed_periods(p, kG, t) * p.issuance_per_period));
+    }
+}

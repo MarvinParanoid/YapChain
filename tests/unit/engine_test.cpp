@@ -364,3 +364,39 @@ TEST_CASE("a damaged SMT node on the update path is detected, not used", "[engin
     CHECK_FALSE(e.has_pending());
     CHECK(e.info().last_height == 0);
 }
+
+TEST_CASE("differential: CheckTx and block execution give the same code at the same consensus time (V6e)",
+          "[engine][progress]") {
+    // P8 / progress property: a transaction admitted by CheckTx at T(A) is never dropped by the proposal for a
+    // reason CheckTx did not see. Random transactions, each judged by CheckTx and by a block at the same time.
+    const auto g = genesis();
+    std::uint64_t x = 0xC0FFEE;
+    const auto rnd = [&x](std::uint64_t n) {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        return x % n;
+    };
+    const auto p = g.params;
+    for (int i = 0; i < 300; ++i) {
+        storage::MemoryStore store;
+        chain::Engine e(store);
+        e.init_chain(g);
+        const std::uint64_t t = e.meta().last_block_time_ms;  // T(A): the genesis time at A = 0
+        const auto to = rnd(3) == 0 ? id_of(key_of(static_cast<Byte>(90 + rnd(5)))) : id_of(kBob);  // new or existing
+        const std::uint64_t fee = std::vector<std::uint64_t>{999, 1'000, p.min_fee + p.account_creation_fee,
+                                                             p.min_fee + p.account_creation_fee - 1}[rnd(4)];
+        const std::uint64_t expires = t + std::vector<std::uint64_t>{0, 1, 600'000, p.max_tx_ttl_ms,
+                                                                     p.max_tx_ttl_ms + 1}[rnd(5)] - (rnd(4) == 0 ? 2 : 0);
+        const std::uint64_t nonce = rnd(4) == 0 ? 1 : 0;
+        const std::uint64_t amount = rnd(5) == 0 ? 10'000'000 : 1 + rnd(1'000);
+        const auto tx = transfer_tx(kAlice, to, amount, nonce, fee, expires);
+        const auto checked = e.check_tx(tx).code;
+        auto c = ctx(g, 1, {tx});
+        c.time_ms = t;
+        const auto executed = e.finalize_block(c).tx_results.at(0).code;
+        e.abort_pending();
+        INFO("fee " << fee << " expires " << expires << " nonce " << nonce << " amount " << amount);
+        CHECK(checked == executed);
+    }
+}
