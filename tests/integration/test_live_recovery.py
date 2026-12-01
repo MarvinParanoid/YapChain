@@ -15,11 +15,14 @@ storage (S1-S6) — validator-3: SIGKILL restart; application database lost (rep
 signing (S7-S9) — validator-3: signing state missing (CometBFT exits; the tool refuses); corrupt or hand-written
   states (refused by the tool; `{}` is never handed to CometBFT, which would accept it as "nothing signed"); a stale
   copy (refused from the peers' commits; with double_sign_check_height CometBFT refuses to start too).
-restore (S11, S12, S15-S17) — validator-3's host lost, restored from an old offline copy with a floor above the
-  peers' tip while the network keeps going; the returning original refused as stale; validator-1 and validator-2
-  stop (quorum lost): a floor restore is refused (H3), validator-2's handover snapshot restores quorum.
-single (P1) — one validator and two full nodes: restart; a floor restore is refused (no quorum without the only
-  validator); a CometBFT data loss is repaired by resync from the full nodes; a handover move continues the chain.
+restore (S11, S12, S16, S17) — validator-3's host lost: its identity is not restored from the ordinary backup (no
+  trusted signing-state evidence; the backup's state is provably stale) and 3 of 4 continue; its salvaged disk is
+  handed over and the identity signs again above its own last state; the retired original and an old copy are
+  refused; validator-1 and validator-2 stop (quorum lost): validator-1 is not restored from a backup (H3),
+  validator-2's handover snapshot restores quorum.
+single (P1) — one validator and two full nodes: restart; without its own last signing state the identity is not
+  restored (the chain stays halted); a CometBFT data loss is repaired by resync from the full nodes; a handover
+  move continues the chain.
 
 Checks on every scenario: the subject's signing state never goes backwards (recorded at every stop); no evidence
 and no second signature of a key at a height; every refusal leaves no new signature; identical blocks, results and
@@ -199,22 +202,6 @@ def end(net, model, load, senders, subject_nodes):
     for n in subject_nodes:
         vh = verify_history_offline(net, n)
         note(f"{n}: verify-history consistent 1..{vh['to']} ({vh['transactions']} transactions) against its block store")
-
-
-def restart_policy(n, until, timeout=420):
-    """Like `restart: unless-stopped`: restarts CometBFT whenever it exits (a refusal at start-up) until `until()`."""
-    restarts = 0
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if until():
-            return restarts
-        if not n.alive("cometbft"):
-            n.reap("cometbft")
-            restarts += 1
-            time.sleep(2)
-            n.start_cometbft()
-        time.sleep(1)
-    raise Fail(f"{n}: condition not reached within {timeout}s ({restarts} restarts)")
 
 
 # ------------------------------------------------------------------ scenarios
@@ -423,66 +410,67 @@ def scenario_restore(net, model, load, senders):
     stop(S, load)
     led.record("backup", pvs_path(S))
     backup = snapshot(S, os.path.join(work, "v3-backup"))
-    backup_db = S.durable().tip[0]
     S.start()
     load.batch(PER_BATCH)
     net.wait_height(v0.height() + 8)
 
-    step("S11/S15", "validator-3's host lost; restored from the old copy with a floor while the network goes on")
+    step("S11", "validator-3's host lost: its identity is NOT restored from the ordinary backup; 3 of 4 continue")
     stop(S, load)
     lost = led.record("host lost", pvs_path(S))
-    os.rename(S.dir, S.dir + ".lost")               # decommissioned: never started again
-    shutil.copytree(backup, S.dir, symlinks=True)
-    old = recovery.read_signing_state(pvs_path(S))
-    peers = peers_of([v0, v1])
-    facts = recovery.observe_peers(peers, S.address, WINDOW, observe_s=60)
+    os.rename(S.dir, S.dir + ".lost")          # the host is gone; its disk may or may not be salvaged later
     try:
-        recovery.check_floor_restore(facts["tip"] + 3, [backup_db, old.height], facts)
-        raise Fail("a floor below tip + margin was accepted")
+        recovery.check_identity_reuse("backup")
+        raise Fail("identity reuse from an ordinary backup was accepted")
     except recovery.Refusal as e:
-        check("margin" in str(e), f"unexpected refusal {e}")
-    if facts["signed_in_window"]:   # the original's last signatures are still inside the window: wait them out
-        net.wait_height(max(facts["signed_in_window"]) + WINDOW + 1, nodes=[v0, v1, v2], timeout=240)
-        facts = recovery.observe_peers(peers, S.address, WINDOW, observe_s=60)
-    F = facts["tip"] + recovery.DEFAULT_MARGIN + 2
-    recovery.check_floor_restore(F, [backup_db, old.height], facts)
-    check(F > lost.height, f"floor {F} not above the original's last signing state {lost.height}")
-    with open(pvs_path(S), "w") as f:
-        json.dump(recovery.floor_state(F), f)
-    set_double_sign_check(S, 5)
-    led.record("floor", pvs_path(S))
-    S.start()
-    def synced_above_floor():
-        try:
-            return S.alive("cometbft") and S.height() > F
-        except (OSError, ln.LocalnetError):
-            return False
-    restarts = restart_policy(S, synced_above_floor)
-    first = wait_signs(net, v0, S, lost.height, timeout=240)
-    check(first > F, f"restored validator signed {first} at or below the floor {F}")
-    check(not [x for x in signed_heights(v0, S.address, lost.height + 1, F)], "a signature at or below the floor")
-    note(f"original's last state {lost.height}; floor {F} (tip {facts['tip']} + margin); first signature {first}; "
-         f"{restarts} CometBFT restarts")
-
-    step("S17", "the original comes back: refused as stale (the peers show the key above its signing state)")
-    orig_pvs = os.path.join(S.dir + ".lost", "cometbft", "data", recovery.PVS)
+        check("no trusted signing-state evidence" in str(e), f"unexpected refusal {e}")
+    # The backup's own signing state is provably stale against the peers' commits (supplementary refusal).
+    facts = recovery.observe_peers(peers_of([v0, v1]), S.address, WINDOW)
+    backup_pvs = os.path.join(backup, "cometbft", "data", recovery.PVS)
     try:
-        recovery.check_start("validator", orig_pvs, os.path.dirname(orig_pvs),
-                             peer_facts=recovery.observe_peers(peers, S.address, WINDOW))
-        raise Fail("the returning original was accepted")
+        recovery.check_start("validator", backup_pvs, os.path.dirname(backup_pvs), peer_facts=facts)
+        raise Fail("the backup's stale signing state was accepted")
     except recovery.Refusal as e:
         check("stale" in str(e), f"unexpected refusal {e}")
-        note("returning original refused (stale signing state)")
+    h_lost = v0.height()
+    load.batch(PER_BATCH)
+    h = net.wait_height(h_lost + 6, nodes=[v0, v1, v2], timeout=180)
+    check(not signed_heights(v0, S.address, lost.height + 1, h - 1), "the lost identity signed while offline")
+    note(f"refused (no trusted evidence; the backup's state is stale at peers' {facts['signed_in_window'][-3:]}); "
+         f"30 of 40 power continue {h_lost} -> {h}")
 
-    step("R1", "double_sign_check_height cleared after the first signature above the floor: a normal restart")
-    stop(S, load)
-    led.record("before clearing", pvs_path(S))
-    set_double_sign_check(S, 0)
+    step("S16a", "the lost host's disk is salvaged: handover from its stopped directory restores the identity")
+    salvaged = S.dir + ".lost"
+    snap = shutil.copytree(salvaged, os.path.join(work, "v3-salvaged-handover"), symlinks=True)
+    recovery.write_retired(os.path.join(salvaged, "cometbft", "data"), "handover", {"snapshot": snap})
+    recovery.check_identity_reuse("handover")
+    shutil.copytree(snap, S.dir, symlinks=True)
+    hs = recovery.read_signing_state(pvs_path(S))
+    check(hs.as_dict() == lost.as_dict(), f"salvaged state {hs.as_dict()} != the lost instance's {lost.as_dict()}")
+    recovery.check_handover_restore(hs, recovery.observe_peers(peers_of([v0, v1]), S.address, WINDOW))
+    led.record("salvaged handover", pvs_path(S))
     h = v0.height()
     S.start()
-    note(f"normal restart; signs at {wait_signs(net, v0, S, h)}")
+    first = wait_signs(net, v0, S, h, timeout=240)
+    check(first > lost.height, f"{S} signed {first} <= its own last state {lost.height}")
+    note(f"identity restored from its own last signing state ({lost.height}); signs again at {first}")
 
-    step("S12", "validator-1 and validator-2 stop: 20 of 40 power, halted; a floor restore of validator-1 is refused")
+    step("S17", "the original directory comes back: refused (retired); an old copy started as validator: stale")
+    orig_pvs = os.path.join(salvaged, "cometbft", "data", recovery.PVS)
+    try:
+        recovery.check_start("validator", orig_pvs, os.path.dirname(orig_pvs))
+        raise Fail("the retired original was accepted")
+    except recovery.Refusal as e:
+        check("retired" in str(e), f"unexpected refusal {e}")
+    try:
+        recovery.check_start("validator", backup_pvs, os.path.dirname(backup_pvs),
+                             peer_facts=recovery.observe_peers(peers_of([v0, v1]), S.address, WINDOW))
+        raise Fail("an old copy was accepted")
+    except recovery.Refusal as e:
+        check("stale" in str(e), f"unexpected refusal {e}")
+    note("retired original refused; old copy refused as stale (both refusals local or inferred: fencing of a "
+         "returning host stays an operator duty)")
+
+    step("S12", "validator-1 and validator-2 stop: 20 of 40 power, halted; validator-1's identity is not restored from a backup")
     load.batch(PER_BATCH)
     net.wait_height(v0.height() + 3)
     stop(v1, load)
@@ -490,13 +478,12 @@ def scenario_restore(net, model, load, senders):
     h_halt = frozen([v0, S])
     led2 = Ledger(v2)
     led2.record("stop", pvs_path(v2))
-    facts = recovery.observe_peers(peers_of([v0, S]), v1.address, WINDOW, observe_s=20)
     try:
-        recovery.check_floor_restore(h_halt + 20, [0], facts)
-        raise Fail("a floor restore on a halted network was accepted")
+        recovery.check_identity_reuse("backup")
+        raise Fail("identity reuse from a backup on a halted network was accepted")
     except recovery.Refusal as e:
-        check("halted or idle" in str(e), f"unexpected refusal {e}")
-        note(f"halted at {h_halt}: floor restore of validator-1 refused (H3)")
+        check("no trusted signing-state evidence" in str(e), f"unexpected refusal {e}")
+        note(f"halted at {h_halt}: validator-1 from a backup refused (no trusted evidence; H3)")
 
     step("S16", "validator-2 handed over: snapshot, source retired, new instance keeps the signing state")
     handover = snapshot(v2, os.path.join(work, "v2-handover"))
@@ -543,16 +530,16 @@ def scenario_single(net, model, load, senders):
     V.start()
     net.wait_height(h + 3)
 
-    step("P1-S13", "the only validator lost: a floor restore can never be checked safe (no quorum without it)")
+    step("P1-S13", "the only validator lost without a salvaged disk: its identity is not restored from a backup")
     stop(V, load)
     led.record("stop", pvs_path(V))
     try:
-        recovery.check_floor_restore(f1.height() + 20, [0],
-                                     recovery.observe_peers(peers_of([f1, f2]), V.address, WINDOW, observe_s=15))
-        raise Fail("a floor restore of the only validator was accepted")
+        recovery.check_identity_reuse("backup")
+        raise Fail("identity reuse of the only validator from a backup was accepted")
     except recovery.Refusal as e:
-        check("halted or idle" in str(e) and "may still be signing" in str(e), f"unexpected refusal {e}")
-        note("refused: no commit without the only validator can ever be observed; its key is in every recent commit")
+        check("no trusted signing-state evidence" in str(e), f"unexpected refusal {e}")
+    frozen([f1, f2], seconds=4)
+    note("refused: without its own last signing state the chain stays halted (OWNER: fresh network)")
 
     step("P1-S4", "CometBFT data lost on the validator: resync from the full nodes keeps the signing state (OP)")
     before = recovery.read_signing_state(pvs_path(V))

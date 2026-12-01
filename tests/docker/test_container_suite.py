@@ -601,72 +601,63 @@ def run_network(base, keep):
                            "archive_bytes": os.path.getsize(arch)})
         REPORT["scenarios"]["15"] = "ok"
 
-        step("15b", "validator disaster recovery: decommission the original, restore with a signing floor")
+        step("15b", "validator host lost: no identity reuse from a backup; the salvaged disk is handed over")
         v3.stop()
         h_decom = net.min_height([v0, v1, v2])   # the original can have signed nothing above this
+        pvs_lost = yapnode.recovery.read_signing_state(os.path.join(v3.dir, "cometbft", "data", "priv_validator_state.json"))
         karch = os.path.join(bdir, "validator3-keys.tar")
         yapnode.backup(v3.dir, karch, include_keys=True)
         check(oct(os.stat(karch).st_mode & 0o777) == "0o600", "key backup is not 0600")
         v3.archive_logs()   # before the containers (and their logs) are removed
         net.compose("rm", "-f", "validator3", "validator3-yapd")
-        decom = v3.dir + ".decommissioned"
+        decom = v3.dir + ".decommissioned"     # the lost host's disk, salvaged (or not)
         os.rename(v3.dir, decom)
         keyfile = os.path.join(bdir, "pv.json")
         with tarfile.open(karch) as t:
             open(keyfile, "wb").write(t.extractfile("node/cometbft/config/priv_validator_key.json").read())
         os.chmod(keyfile, 0o600)
-        try:
-            yapnode.restore(karch, v3.dir, "validator")
-            raise Fail("validator restore without floor/confirmation accepted")
-        except yapnode.OpsError:
-            pass
-        # M2.8.4d: a floor restore needs >= 2 independent peers, a floor above their tip + margin (10), the key absent
-        # from their recent commits and a new commit without it (quorum without this validator).
-        peers = [v0.meta["rpc"], v1.meta["rpc"]]
-        try:
-            yapnode.restore(karch, v3.dir, "validator", validator_key=keyfile, original_decommissioned=True,
-                            signing_floor=net.min_height([v0, v1, v2]) + 3, peers=peers)
-            raise Fail("a floor below the peers' tip + margin was accepted")
-        except yapnode.OpsError as e:
-            check("margin" in str(e) and not os.path.exists(v3.dir), f"low floor: unexpected refusal {e}")
-        # The original's last signatures must leave the peers' last `window` commits first (it may still be signing).
+        # M2.8.4d Phase 0: an ordinary backup is never trusted signing-state evidence. Every form of the former
+        # floor restore is refused, even with peers that show the key absent from the last window of commits.
         net.wait_height(h_decom + yapnode.recovery.DEFAULT_WINDOW + 2, nodes=[v0, v1, v2], timeout=240)
-        floor = net.min_height([v0, v1, v2]) + 25
-        yapnode.restore(karch, v3.dir, "validator", validator_key=keyfile, signing_floor=floor, original_decommissioned=True,
-                        peers=peers)
+        peers = [v0.meta["rpc"], v1.meta["rpc"]]
+        for kw in ({}, {"validator_key": keyfile, "original_decommissioned": True,
+                        "signing_floor": net.min_height([v0, v1, v2]) + 25, "peers": peers}):
+            try:
+                yapnode.restore(karch, v3.dir, "validator", **kw)
+                raise Fail(f"validator restore of an ordinary backup accepted ({sorted(kw)})")
+            except yapnode.OpsError as e:
+                check("no trusted signing-state evidence" in str(e) and not os.path.exists(v3.dir),
+                      f"ordinary backup as validator: unexpected refusal {e}")
         os.remove(keyfile)
-        dsc = yapnode.configured_double_sign_check(os.path.join(v3.dir, "cometbft", "config", "config.toml"))
-        check(dsc == yapnode.recovery.RESTORE_DOUBLE_SIGN_CHECK, f"double_sign_check_height after a floor restore: {dsc}")
+        note("validator restore from an ordinary backup refused (with and without floor and peers); 3 of 4 continue")
+        # The salvaged disk holds the identity's own last signing state: handover from it (the source is retired).
+        sarch = os.path.join(bdir, "validator3-salvaged-handover.tar")
+        m = yapnode.backup(decom, sarch, handover=True)
+        check(m["handover"]["signing_state"] == pvs_lost.as_dict(), f"salvaged state {m['handover']} != {pvs_lost.as_dict()}")
+        yapnode.restore(sarch, v3.dir, "validator", handover=True, peers=peers)
+        floor = pvs_lost.height                # not a floor any more: the identity's own last signing height
         yapnode.configure(v3.dir, os.path.join(net.d, "genesis.json"), net.info["genesis_sha256"],
                           peers=[f"{net.info['nodes'][x.name]['node_id']}@{net.info['nodes'][x.name]['ip']}:26656" for x in (v0, v1, v2)],
                           rpc_port=36687, publish_p2p=False, private_network=True, peer_dial_period="2s",
                           project="yapnet4")
-        # Not --wait: with double_sign_check_height CometBFT may refuse to start (and be restarted) until the original's
-        # signatures leave the last N commits (design §1.2); the floor keeps it from signing until then anyway.
-        net.up(services=["validator3-yapd", "validator3"], wait=False)
-        net.wait_height(floor + 8, nodes=[v0, v1, v2, v3], timeout=420)
-        # The operator clears the check once the validator signs above its floor: a normal restart then works.
-        v3.stop()
-        yapnode.double_sign_check(v3.dir, 0)
-        v3.start()
-        net.wait_height(net.min_height([v0, v1, v2]) + 3, nodes=[v0, v1, v2, v3], timeout=240)
+        net.up(services=["validator3-yapd", "validator3"])
+        net.wait_height(net.min_height([v0, v1, v2]) + 8, nodes=[v0, v1, v2, v3], timeout=420)
         signed = []
         for h in range(2, net.min_height() + 1):
             sigs = v0.block(h)["block"]["last_commit"]["signatures"]
             if any(s["validator_address"].upper() == v3.address and int(s["block_id_flag"]) == livenet.COMMIT for s in sigs):
                 signed.append(h - 1)
         after_restore = [h for h in signed if h > h_decom]
-        check(after_restore and min(after_restore) > floor,
-              f"restored validator signed at/below the floor {floor} (original stopped at {h_decom}): {after_restore[:5]}")
+        check(after_restore and min(after_restore) > h_decom,
+              f"restored validator: signatures {after_restore[:5]} (its own last state {floor}, stopped at {h_decom})")
         ev = [h for h in range(1, net.min_height() + 1) if v0.block(h)["block"]["evidence"]["evidence"]]
         check(not ev, f"evidence (double signing) at heights {ev}")
-        observe("validator_recovery", {"original_last_possible_height": h_decom, "floor": floor,
+        observe("validator_recovery", {"original_last_possible_height": h_decom, "own_last_signing_height": floor,
                                        "first_signed_after_restore": min(after_restore), "evidence": 0,
-                                       "double_sign_check_refusals": v3.current_log("cometbft").count(
-                                           "found signature from the same key")})
+                                       "backup_restore_refused": True})
         REPORT["scenarios"]["15b"] = "ok"
 
-        step("15c", "quorum lost (H3): floor restore refused; handover of a stopped validator restores quorum")
+        step("15c", "quorum lost (H3): restore from a backup refused; handover of a stopped validator restores quorum")
         scenario_15c(net, bdir)
         REPORT["scenarios"]["15c"] = "ok"
 
@@ -686,8 +677,8 @@ def run_network(base, keep):
 
 def scenario_15c(net, bdir):
     """M2.8.4d (docs/plans/m2.8.4d-validator-recovery.md S12, S16). validator1 and validator2 stop: 20 of 40 power,
-    the network halts. A floor restore of validator1 is refused (its power is needed; no floor can sign the stuck
-    height). validator2 is handed over: `backup --handover` retires the source (the entrypoint then refuses it) and
+    the network halts. validator1's identity is not restored from an ordinary backup (no trusted signing-state
+    evidence). validator2 is handed over: `backup --handover` retires the source (the entrypoint then refuses it) and
     `restore --handover` keeps its signing state, which is trusted evidence; with validator2 back the network has
     30 of 40 and resumes, then validator1 returns with its own signing state. No evidence; validator2 signs nothing
     at or below the height of its handover state."""
@@ -699,21 +690,16 @@ def scenario_15c(net, bdir):
     check(max(n.height() for n in (v0, v3)) <= h_halt + 1, "network advanced with 20 of 40 power")
     h_halt = max(n.height() for n in (v0, v3))
     peers = [v0.meta["rpc"], v3.meta["rpc"]]
-    # Floor restore of validator1 from a key backup: refused, nothing written.
+    # validator1 from an ordinary key backup: refused (no trusted signing-state evidence), nothing written.
     k1 = os.path.join(bdir, "validator1-keys.tar")
     yapnode.backup(v1.dir, k1, include_keys=True)
-    key1 = os.path.join(bdir, "pv1.json")
-    with tarfile.open(k1) as t:
-        open(key1, "wb").write(t.extractfile("node/cometbft/config/priv_validator_key.json").read())
-    target = os.path.join(net.base, "validator1-floor")
+    target = os.path.join(net.base, "validator1-from-backup")
     try:
-        yapnode.restore(k1, target, "validator", validator_key=key1, signing_floor=h_halt + 20,
-                        original_decommissioned=True, peers=peers, observe_s=20)
-        raise Fail("floor restore accepted on a halted network")
+        yapnode.restore(k1, target, "validator", peers=peers)
+        raise Fail("validator restore from a backup accepted on a halted network")
     except yapnode.OpsError as e:
-        check("halted or idle" in str(e) and not os.path.exists(target), f"halted: unexpected refusal {e}")
-        note(f"halted at {h_halt}: floor restore refused ({str(e)[:100]})")
-    os.remove(key1)
+        check("no trusted signing-state evidence" in str(e) and not os.path.exists(target), f"halted: unexpected refusal {e}")
+        note(f"halted at {h_halt}: validator1 from a backup refused ({str(e)[:90]})")
     # Handover of validator2.
     pvs2 = yapnode.recovery.read_signing_state(os.path.join(v2.dir, "cometbft", "data", "priv_validator_state.json"))
     harch = os.path.join(bdir, "validator2-handover.tar")
