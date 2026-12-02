@@ -93,6 +93,16 @@ def main():
         check(st["map"]["reusable_free_pages"] == 4, "reusable free pages reported")
         st = yapnode.storage_section(d, yapd_running=False)
         check(st["map"]["stale"] and st["map"]["level"] == "unknown", "status of a stopped yapd is stale")
+        # at the production heartbeat an idle node rewrites the file only every 5 min (M2.8.5 ST-2)
+        with open(os.path.join(d, "cometbft", "config", "config.toml"), "a") as f:
+            f.write('[consensus]\ncreate_empty_blocks_interval = "5m"\n')
+        status_file(d, unix_ms=int((time.time() - 290) * 1000), map_level="ok")
+        st = yapnode.storage_section(d, yapd_running=True)
+        check(not st["map"]["stale"] and st["map"]["stale_after_s"] == 480 and st["map"]["level"] == "ok",
+              f"a 290 s old status at the 5 min heartbeat is not stale: {st['map'].get('stale_after_s')}")
+        status_file(d, unix_ms=int((time.time() - 500) * 1000), map_level="ok")
+        st = yapnode.storage_section(d, yapd_running=True)
+        check(st["map"]["stale"], "older than heartbeat + 180 s: stale")
         status_file(d, unix_ms=int((time.time() - 3600) * 1000), map_level="ok")
         st = yapnode.storage_section(d, yapd_running=True)
         check(st["map"]["stale"] and st["level"] == "unknown", "an hour-old status is stale, not 'ok'")

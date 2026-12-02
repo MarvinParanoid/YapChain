@@ -74,6 +74,9 @@ MAX_ROUND = 2147483647         # int32 max: a signing floor at height H blocks e
 DEFAULT_POWER = 10
 MAP_MIN_MIB, MAP_MAX_MIB, MAP_DEFAULT_MIB = 16, 1 << 20, 16384   # yapd LMDB map (ADR-0032 §2-3)
 STORAGE_STATUS_STALE_S = 180   # yapd rewrites storage-status.json at most once a minute after a commit
+# An idle chain commits only once per heartbeat (5 min), and so rewrites the status file only then: the file
+# counts as stale after heartbeat + STORAGE_STATUS_STALE_S (M2.8.5 ST-2: with 180 s alone a healthy idle node
+# showed 'unknown' about 40 % of the time).
 SPACE_MARGIN = 64 << 20        # free space kept beyond a backup or restore's own size
 
 
@@ -904,8 +907,14 @@ def storage_section(d, yapd_running=None):
         if st.get("format") != "yap-storage-status/1":
             raise ValueError("unknown status format")
         age = time.time() - st["unix_ms"] / 1000
-        stale = age > STORAGE_STATUS_STALE_S or yapd_running is False
-        mp = {"source": "yapd storage-status.json", "age_s": round(age, 1), "stale": stale, "height": st.get("height"),
+        try:
+            hb = heartbeat_seconds(open(os.path.join(d, "cometbft", "config", "config.toml")).read())
+        except OSError:
+            hb = 0
+        stale_after = (hb or 0) + STORAGE_STATUS_STALE_S
+        stale = age > stale_after or yapd_running is False
+        mp = {"source": "yapd storage-status.json", "age_s": round(age, 1), "stale_after_s": stale_after,
+              "stale": stale, "height": st.get("height"),
               "capacity_bytes": st["capacity_bytes"], "map_utilization": st["map_utilization"],
               "projected_utilization": st.get("projected_utilization", st["map_utilization"]),
               "headroom_bytes": st["headroom_bytes"], "free_pages": st["free_pages"],
