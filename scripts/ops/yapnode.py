@@ -354,11 +354,25 @@ class LmdbLock:
 
 # ------------------------------------------------------------------ build
 
+def source_commit():
+    """The commit the images are built from (embedded in yap/yapd and labelled), "-dirty" with local changes;
+    "" outside a git checkout (then recorded as not recorded)."""
+    r = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True)
+    if r.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", r.stdout.strip()):
+        return ""
+    dirty = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"],
+                           capture_output=True, text=True).stdout.strip()
+    return r.stdout.strip() + ("-dirty" if dirty else "")
+
+
 def build(tag_suffix="local", platform=None, out=None, no_cache=False):
     images = {"yapchain": f"yapchain:{tag_suffix}", "cometbft": f"yapchain-cometbft:{tag_suffix}"}
     report = {"images": {}, "platform": platform or "native"}
+    commit = source_commit()
+    report["source_commit"] = commit
     for target, tag in images.items():
-        cmd = [DOCKER, "build", "-f", os.path.join(ROOT, "docker", "Dockerfile"), "--target", target, "-t", tag]
+        cmd = [DOCKER, "build", "-f", os.path.join(ROOT, "docker", "Dockerfile"), "--target", target, "-t", tag,
+               "--build-arg", f"YAP_SOURCE_COMMIT={commit}", "--label", f"org.opencontainers.image.revision={commit}"]
         if platform:
             cmd += ["--platform", platform]
         if no_cache:

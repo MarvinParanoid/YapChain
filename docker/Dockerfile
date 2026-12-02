@@ -70,7 +70,9 @@ COPY src src
 COPY tools/ci/check_cxx_standard.py tools/ci/check_cxx_standard.py
 # The release preset (Release, -Werror, the project's warning flags and the GCC 14 ICE workaround from
 # cmake/Warnings.cmake); tests are not built into images, they run in CI and the container tests.
-RUN cmake --preset release -DYAP_BUILD_TESTS=OFF -DYAP_DEPS_DIR=/deps \
+# The source commit embedded in yap/yapd (`yap version`, `yapd --version`); passed by `yapnode.py build`.
+ARG YAP_SOURCE_COMMIT=""
+RUN cmake --preset release -DYAP_BUILD_TESTS=OFF -DYAP_DEPS_DIR=/deps "-DYAP_GIT_COMMIT=${YAP_SOURCE_COMMIT}" \
       -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 \
  && cmake --build --preset release --target yap yapd yap_abci_probe \
  && python3 -I tools/ci/check_cxx_standard.py build/release . \
