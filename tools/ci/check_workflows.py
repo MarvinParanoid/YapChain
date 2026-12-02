@@ -162,7 +162,7 @@ def main(root):
             finding(f"ci.yml: no '{job}' job")
             continue
         steps = " ".join(s.get("run", "") for s in ci["jobs"][job]["steps"])
-        if "test \"$n\" -eq 3" not in steps:
+        if "test \"$n\" -eq 4" not in steps or "live_contract" not in steps + json.dumps(ci["jobs"][job].get("env", {})):
             finding(f"ci.yml {job}: the registration of the live tests is not checked")
     ext = docs.get("extended.yml")
     if ext is None:

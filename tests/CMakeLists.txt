@@ -156,6 +156,12 @@ if(YAP_BUILD_TESTS)
           COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_netcli.py
                   $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
         set_tests_properties(integration:live_netcli PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE LABELS "live")
+        # Downstream conformance of integration contract v1 (M2.8.5): only the documented CLI/query surface,
+        # expected values from the independent Python reference.
+        add_test(NAME integration:live_contract
+          COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_contract.py
+                  $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
+        set_tests_properties(integration:live_contract PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live")
       endif()
       # Fault tolerance of the four-validator network through the netfault P2P proxy (M2.5).
       set(YAP_FAULT_SCENARIOS infra quorum partition latency crash fullnode)
