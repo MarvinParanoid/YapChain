@@ -219,17 +219,26 @@ TEST_CASE("LMDB readers see consistent snapshots while one writer commits", "[st
     std::atomic<bool> stop{false};
     std::atomic<int> bad{0};
     std::atomic<int> scans{0};
+    std::atomic<int> readers_running{0};
     std::vector<std::thread> readers;
     for (int r = 0; r < 3; ++r) {
         readers.emplace_back([&] {
+            bool first = true;
             while (!stop.load()) {
                 std::uint64_t total = 0;
                 s.for_each(Table::State, [&](const Bytes&, const Bytes& v) { total += decode(v); });
                 if (total != kKeys * kEach) bad.fetch_add(1);
                 scans.fetch_add(1);
+                if (first) {
+                    readers_running.fetch_add(1);
+                    first = false;
+                }
             }
         });
     }
+    // The writer starts only once every reader is scanning, so the commits below always overlap with reads
+    // (on a loaded host the readers could otherwise be scheduled only after the last commit).
+    while (readers_running.load() < 3) std::this_thread::yield();
     for (std::uint32_t i = 0; i < 300; ++i) {
         const Byte from = static_cast<Byte>(1 + i % kKeys);
         const Byte to = static_cast<Byte>(1 + (i * 7 + 3) % kKeys);
