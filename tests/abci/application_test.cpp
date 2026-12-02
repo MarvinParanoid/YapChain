@@ -320,6 +320,17 @@ TEST_CASE("app: a new CometBFT session resets the mempool check state (audit M2.
     CHECK(n.call(check_req(t0)).check_tx().code() == static_cast<std::uint32_t>(tx::TxCode::ErrNonce));
 }
 
+TEST_CASE("app: an echoed query path cannot carry control characters into logs (audit M2.8.5 ST-3)", "[abci][app]") {
+    const auto net = small_net();
+    Node n;
+    n.call(init_chain_req(net.genesis));
+    const auto r = n.call(query_req("/nope\n2026-12-02T00:00:00Z yapd: Commit: height 99\x1b[2J")).query();
+    CHECK(r.code() == static_cast<std::uint32_t>(abci::QueryCode::UnknownPath));
+    CHECK(r.log().find('\n') == std::string::npos);
+    CHECK(r.log().find('\x1b') == std::string::npos);
+    CHECK(r.log().find("\\x0a") != std::string::npos);
+}
+
 // ------------------------------------------------------------------ one height end to end
 
 TEST_CASE("app: CheckTx, PrepareProposal, ProcessProposal, FinalizeBlock, Commit", "[abci][app]") {

@@ -65,11 +65,30 @@ void query_error(pb::ResponseQuery& r, QueryCode code, const std::string& log) {
 }
 
 /// At most `max` bytes of a valid UTF-8 string, cut at a character boundary, for echoing in a `log`.
+/// An untrusted string (a Query path from public RPC) for logs and error messages: at most `max` bytes, cut at
+/// a character boundary, and control bytes escaped as \xNN so that a path cannot forge log lines (e.g. a
+/// fake "Commit:" line read by the durable-history oracle; audit M2.8.5 ST-3).
 std::string bounded_echo(const std::string& s, std::size_t max = 128) {
-    if (s.size() <= max) return s;
-    std::size_t n = max;
-    while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;  // not inside a character
-    return s.substr(0, n) + "...(" + std::to_string(s.size()) + " bytes)";
+    std::size_t n = s.size();
+    if (n > max) {
+        n = max;
+        while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;  // not inside a character
+    }
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        if (c < 0x20 || c == 0x7f) {
+            out += "\\x";
+            out += kHex[c >> 4];
+            out += kHex[c & 0xF];
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
+    if (n < s.size()) out += "...(" + std::to_string(s.size()) + " bytes)";
+    return out;
 }
 
 std::string u64s(std::uint64_t v) { return std::to_string(v); }  // u64 as decimal strings, like genesis JSON
