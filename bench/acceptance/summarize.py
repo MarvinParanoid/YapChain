@@ -22,9 +22,14 @@ DAY = 86400
 GIB = 1 << 30
 COMPS = ("yapd.data.mdb", "cometbft.blockstore.db", "cometbft.state.db", "cometbft.tx_index.db")
 WAL = "cometbft.cs.wal"
-WAL_RESERVE = GIB            # CometBFT autofile group total size limit (1 GiB per node), reserved from day one
+# CometBFT v0.40.0 consensus WAL (libs/autofile/group.go, defaults used by consensus/wal.go): the head file rotates at
+# 10 MiB, the group total is held below 1 GiB by deleting the oldest files (<= 4 per check), both checked every 5 s.
+# The total can exceed 1 GiB by what is written between two checks; one head file (10 MiB) bounds that overshoot
+# with a wide margin (measured overshoot of a rotated file in E2: 156 KB). Reserved in full from day one.
+WAL_RESERVE = GIB + 10 * (1 << 20)
 MAP_DEFAULT = 16 * GIB       # yapd default map size (yap storage status: capacity_mib 16384), expandable offline
-HEADROOM = 0.30              # ASSUMPTION: LevelDB compaction, logs, an archive in flight
+FREE_FRACTION = 0.30         # ASSUMPTION: at the projected point at least 30 % of the disk stays free (compaction,
+                             # logs, an archive in flight): needed disk = everything stored / (1 - 0.30)
 RESERVE_GB = 10.0            # ASSUMPTION: OS, binaries, logs outside the data directories
 DISK_GB = 80.0
 BACKUPS_ON_HOST = 1          # ASSUMPTION: one local archive of a node's data; further copies off the host
@@ -197,8 +202,26 @@ def per_tx_isolated(c4c, blocks_per_tx, per_block):
 
 def projections(s1, s2, s4, c4c, m282):
     inputs = {"wal_reserve_bytes_per_node": WAL_RESERVE, "lmdb_map_default_bytes": MAP_DEFAULT,
-              "ASSUMPTION": {"headroom": HEADROOM, "reserve_gb": RESERVE_GB, "disk_gb": DISK_GB,
-                             "backups_on_host": BACKUPS_ON_HOST, "mix": MIX},
+              "ASSUMPTION": {"free_fraction": FREE_FRACTION, "reserve_gb": RESERVE_GB, "disk_gb": DISK_GB,
+                             "backups_on_host": BACKUPS_ON_HOST, "mix": MIX,
+                             "formula": "vps_needed = (data + WAL reserve + local backups + reserve_gb) / (1 - free_fraction)"},
+              "assumption_direction": {
+                  "conservative (overstate the need)": [
+                      "the WAL reserve (1 GiB + 10 MiB) is counted in full from day one; at the measured rates the "
+                      "ring fills only after about 1.4-5.6 years",
+                      "isolated arrival adds 2 blocks per transaction on top of every idle heartbeat block (heartbeats "
+                      "are not reduced while transactions keep the chain busy)",
+                      "per-block yapd LMDB growth is taken from file growth in whole pages (page steps, 172-225 B per "
+                      "idle block) rather than live data",
+                      "a full local backup copy of each node's data and WAL is budgeted"],
+                  "optimistic (understate the need)": [
+                      "growth is linear in time; LevelDB compaction and LMDB page reuse were observed for 24 h only",
+                      "the transaction mix is the E2 mix (15 % new accounts, no memos); a higher share of new accounts "
+                      "(about 0.7 KB more LMDB each) or larger transactions grow faster",
+                      "4 validators; a larger validator set makes every commit, and so every block, larger",
+                      "only one backup on the host; logs outside the data directories fit in reserve_gb (needs log "
+                      "rotation)",
+                      "no history retention is needed operationally (no snapshots or exports kept on the node)"]},
               "sources": {"idle": "E1 24 h idle (MEASURED)", "bursty": "E2 mixed workload, gross growth per executed "
                           "transaction on node 0 excluding the WAL (MEASURED)", "isolated": "E1 per-idle-block cost x "
                           "blocks per isolated transaction (E1 first transaction) + M2.8.4c per-transaction increments "
@@ -242,20 +265,25 @@ def projections(s1, s2, s4, c4c, m282):
                     for h, days in HORIZONS.items():
                         data = sum(day.values()) * days
                         backup = BACKUPS_ON_HOST * (data + WAL_RESERVE)
-                        need = (data + WAL_RESERVE + backup) * (1 + HEADROOM) / 1e9 + RESERVE_GB
+                        stored = (data + WAL_RESERVE + backup) / 1e9 + RESERVE_GB
+                        need = stored / (1 - FREE_FRACTION)
                         node[h] = {"data_gb": round(data / 1e9, 3), "with_wal_and_backup_gb": round((data + WAL_RESERVE + backup) / 1e9, 2),
-                                   "vps_needed_gb": round(need, 1), "fits_80gb_vps": need <= DISK_GB}
+                                   "vps_needed_gb": round(need, 1), "fits_80gb_vps": need <= DISK_GB,
+                                   "free_fraction_on_80gb": round(1 - stored / DISK_GB, 3)}
                     rec["per_node"][n] = node
                 # all nodes of the profile on one VPS (the tested layout: logical redundancy only)
                 rec["one_host"] = {}
                 for h, days in HORIZONS.items():
                     data = sum(sum(v["bytes_per_day"].values()) * days for v in rec["per_node"].values())
                     allw = data + nodes * WAL_RESERVE
-                    need = (allw + BACKUPS_ON_HOST * allw) * (1 + HEADROOM) / 1e9 + RESERVE_GB
+                    stored = (allw + BACKUPS_ON_HOST * allw) / 1e9 + RESERVE_GB
+                    need = stored / (1 - FREE_FRACTION)
                     rec["one_host"][h] = {"data_gb": round(data / 1e9, 3), "vps_needed_gb": round(need, 1),
-                                          "fits_80gb_vps": need <= DISK_GB}
+                                          "fits_80gb_vps": need <= DISK_GB,
+                                          "free_fraction_on_80gb": round(1 - stored / DISK_GB, 3)}
                 worst = max(sum(v["bytes_per_day"].values()) for v in rec["per_node"].values())
-                free = (DISK_GB - RESERVE_GB) * 1e9 / (1 + HEADROOM) / (1 + BACKUPS_ON_HOST) - WAL_RESERVE
+                # data one node may hold on an 80 GB disk while 30 % of the disk stays free
+                free = (DISK_GB * (1 - FREE_FRACTION) - RESERVE_GB) * 1e9 / (1 + BACKUPS_ON_HOST) - WAL_RESERVE
                 rec["years_until_80gb_per_node"] = round(free / worst / 365, 1) if worst else None
                 out[f"{prof} | {wname} | {arrival}"] = rec
     # earlier milestones, for comparison (their own files)
