@@ -40,6 +40,12 @@ from livenet import note  # noqa: E402
 REPORT = {"scenarios": {}, "observations": {}}
 
 
+# The suite's three compose networks (/24). Override only when these collide with other networks on the host,
+# e.g. YAP_DOCKER_SUBNETS=172.31.230,172.31.231,172.31.232 (another project's network on 172.31.241).
+SUBNETS = (os.environ.get("YAP_DOCKER_SUBNETS") or "172.31.241,172.31.242,172.31.243").split(",")
+if len(SUBNETS) != 3:
+    raise SystemExit("YAP_DOCKER_SUBNETS needs three /24 prefixes")
+
 def scenario(key, title):
     def deco(fn):
         fn.key, fn.title = key, title
@@ -225,7 +231,7 @@ def scenario_18b(net, v, h_a):
 
 def run_single(base, keep):
     net = dn.DockerNet(os.path.join(base, "single"), validators=1, project="yapsingle", rpc_port_base=36557,
-                        subnet_prefix="172.31.241")
+                        subnet_prefix=SUBNETS[0])
     v = net.nodes[0]
     try:
         step("1", "single-validator network (compose A): startup and block production")
@@ -387,7 +393,7 @@ def run_single(base, keep):
 
 def run_network(base, keep):
     net = dn.DockerNet(os.path.join(base, "net4"), validators=4, full_nodes=1, project="yapnet4", rpc_port_base=36657,
-                        subnet_prefix="172.31.242")
+                        subnet_prefix=SUBNETS[1])
     net.files = ["localnet.yml"]  # B first; the full node joins later (C)
     v0, v1, v2, v3, fn = net.nodes
     model = livenet.Model(net)
@@ -750,7 +756,7 @@ def run_final(base, keep, shutdown_delay):
     """The final verification alone, on a fresh four-validator network with a full node and transactions
     (repeatable; --shutdown-delay stops the remaining nodes slowly)."""
     net = dn.DockerNet(os.path.join(base, "final"), validators=4, full_nodes=1, project="yapfinal",
-                       rpc_port_base=36757, subnet_prefix="172.31.243")
+                       rpc_port_base=36757, subnet_prefix=SUBNETS[2])
     model = livenet.Model(net)
     try:
         step("end*", f"final verification on a fresh network (shutdown delay {shutdown_delay}s)")
