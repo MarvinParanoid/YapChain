@@ -6,7 +6,13 @@
 #   start (default)  check the node home, wait until this node's yapd answers on the ABCI socket
 #                    (readiness, no fixed sleep), then exec `cometbft start` (it becomes PID 1 and handles
 #                    SIGTERM itself: graceful shutdown, nothing half-written)
-#   <anything else>  passed to cometbft unchanged (e.g. `show-node-id`, `version`)
+#   version | show-node-id | show-validator | inspect | help
+#                    read-only commands, passed to cometbft unchanged
+#   init             only on a fresh home (no validator key, no signing state): never touches an existing identity
+#   <anything else>  refused (M2.8.5 OPS-3): `node` and `run` are CometBFT's aliases of `start` and would skip the
+#                    checks below; `unsafe-reset-all` / `reset ...` / `rollback` would zero or rewind the signing
+#                    state or delete the RETIRED marker. Maintenance goes through scripts/ops/yapnode.py.
+#   A --home other than $CMTHOME is refused for every command.
 #
 # Environment: CMTHOME (default /var/lib/cometbft), YAP_ABCI_SOCKET (default /run/yap/abci/yapd.sock),
 # YAP_ABCI_WAIT_MS (default 120000). It never creates, modifies or deletes keys, genesis or data: an
@@ -22,9 +28,30 @@ die() {
     exit 1
 }
 
-if [ "${1:-start}" != "start" ]; then
-    exec /usr/local/bin/cometbft "$@"
-fi
+# Every --home must be this home: the checks below look at $home only.
+prev=""
+for a in "$@"; do
+    case "$a" in
+        --home=*) [ "${a#--home=}" = "$home" ] || die "--home ${a#--home=} differs from CMTHOME $home; refused";;
+    esac
+    if [ "$prev" = "--home" ] && [ "$a" != "$home" ]; then
+        die "--home $a differs from CMTHOME $home; refused"
+    fi
+    prev="$a"
+done
+
+cmd="${1:-start}"
+case "$cmd" in
+    start) ;;
+    version|show-node-id|show-validator|inspect|help|--help|-h)
+        exec /usr/local/bin/cometbft "$@";;
+    init)
+        [ ! -e "$home/config/priv_validator_key.json" ] && [ ! -e "$home/data/priv_validator_state.json" ] \
+            || die "init refused: $home already has a validator key or signing state (an identity is never re-initialised)"
+        exec /usr/local/bin/cometbft "$@";;
+    *)
+        die "command '$cmd' refused: this image runs only start, init (fresh home), version, show-node-id, show-validator, inspect; node maintenance goes through scripts/ops/yapnode.py (docs/operations.md §18)";;
+esac
 
 for f in config/config.toml config/genesis.json config/node_key.json config/priv_validator_key.json; do
     [ -f "$home/$f" ] || die "$home/$f is missing: the node home is not initialised (scripts/ops/yapnode.py init)"
