@@ -166,8 +166,8 @@ def main(yap, yapd, cometbft):
         off = os.path.join(base, "off.hex")
         # An offline signer cannot know whether w2 exists: it signs the account-creation fee explicitly (§6.5).
         r = u("tx", "transfer", "--yes", "--from", "w1", "--to", w2, "--amount", "2YAP", "--nonce", acc["nonce"],
-              "--fee", str(FEE + CREATION_FEE), "--expires", str(t_chain + 1_800_000), "--chain-id", CHAIN,
-              "--out", off, "--yes", net=False)
+              "--fee", str(FEE + CREATION_FEE), "--max-fee", "2YAP", "--expires", str(t_chain + 1_800_000),
+              "--chain-id", CHAIN, "--out", off, net=False)  # the creation fee is above the 0.1 YAP default limit
         check(r.returncode == 0, f"offline sign {r.stderr}")
         h7 = sent("transfer", w1, 2 * YIP, w2, off)
         r, j = u.json("send", off, "--wait")

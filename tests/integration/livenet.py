@@ -193,8 +193,10 @@ class Node:
 
     # logs
     def log(self, name="yapd", since=0):
-        with open(os.path.join(self.dir, f"{name}.log"), errors="replace") as f:
-            return f.read()[since:]
+        # `since` is a byte offset (log_size): slice the bytes, then decode. Slicing decoded text by a byte offset
+        # skipped characters after any multi-byte character (a cut-off "Error reading ..." in recovery_signing).
+        with open(os.path.join(self.dir, f"{name}.log"), "rb") as f:
+            return f.read()[since:].decode("utf-8", errors="replace")
 
     def log_size(self, name="yapd"):
         return os.path.getsize(os.path.join(self.dir, f"{name}.log"))

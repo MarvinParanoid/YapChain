@@ -56,8 +56,13 @@ add_compile_options(${YAP_PREFIX_MAP_FLAGS})
 # `yapnode.py build` passes it to the image build). It is never guessed at configure time, where it would go stale
 # with later commits; a build without it reports "not recorded".
 set(YAP_GIT_COMMIT "" CACHE STRING "Source commit embedded in yapd and yap (release artifacts); empty = not recorded")
-if(YAP_GIT_COMMIT AND NOT YAP_GIT_COMMIT MATCHES "^[0-9a-f]{40}(-dirty)?$")
-  message(FATAL_ERROR "YAP_GIT_COMMIT must be a full 40-hex commit id, optionally with -dirty")
+if(YAP_GIT_COMMIT)
+  # CMake regular expressions have no {n} repetition: check the length separately.
+  string(REGEX REPLACE "-dirty$" "" _yap_commit_hex "${YAP_GIT_COMMIT}")
+  string(LENGTH "${_yap_commit_hex}" _yap_commit_len)
+  if(NOT _yap_commit_hex MATCHES "^[0-9a-f]+$" OR NOT _yap_commit_len EQUAL 40)
+    message(FATAL_ERROR "YAP_GIT_COMMIT must be a full 40-hex commit id, optionally with -dirty")
+  endif()
 endif()
 include(Warnings)
 include(Sanitizers)
