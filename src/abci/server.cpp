@@ -101,10 +101,31 @@ void Server::accept_loop() {
             ::close(fd);
             continue;
         }
+        reap_finished_locked();
         ++active_;
         conn_fds_.push_back(fd);
         conn_threads_.emplace_back([this, fd] { serve(fd); });
     }
+}
+
+// Joins the connection threads that have finished. Without this every closed connection (one per container
+// healthcheck probe, every 10 s) kept a joinable thread and its stack until shutdown (audit M2.8.5 C-1).
+// A finished thread only closes its fd and returns after recording itself, so joining here is short and
+// never waits for conns_mu_.
+void Server::reap_finished_locked() {
+    for (const auto id : finished_) {
+        const auto it = std::find_if(conn_threads_.begin(), conn_threads_.end(),
+                                     [id](const std::thread& t) { return t.get_id() == id; });
+        if (it == conn_threads_.end()) continue;
+        it->join();
+        conn_threads_.erase(it);
+    }
+    finished_.clear();
+}
+
+std::size_t Server::tracked_threads() {
+    std::lock_guard<std::mutex> lock(conns_mu_);
+    return conn_threads_.size();
 }
 
 void Server::serve(int fd) {
@@ -171,11 +192,13 @@ void Server::serve(int fd) {
         }
     }
     {
-        std::lock_guard<std::mutex> lock(conns_mu_);
+        std::lock_guard<std::mutex> lock(conns_mu_);  // out of the list before the fd number can be reused
         conn_fds_.erase(std::remove(conn_fds_.begin(), conn_fds_.end(), fd), conn_fds_.end());
     }
     ::close(fd);
     --active_;
+    std::lock_guard<std::mutex> lock(conns_mu_);
+    finished_.push_back(std::this_thread::get_id());  // last action: the acceptor may join this thread now
 }
 
 void Server::stop() {
@@ -190,6 +213,7 @@ void Server::stop() {
         std::lock_guard<std::mutex> lock(conns_mu_);
         for (const int fd : conn_fds_) ::shutdown(fd, SHUT_RDWR);  // unblocks recv in serve()
         threads.swap(conn_threads_);
+        finished_.clear();
     }
     for (auto& t : threads) t.join();
     if (listen_fd_ >= 0) {

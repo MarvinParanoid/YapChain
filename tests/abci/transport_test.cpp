@@ -65,6 +65,24 @@ struct Fixture {
 
 }  // namespace
 
+TEST_CASE("server: finished connection threads are joined, not kept until shutdown (audit M2.8.5 C-1)",
+          "[abci][server]") {
+    Fixture fx;
+    abci::Server server(fx.opts(), fx.handler);
+    server.start();
+    const std::string path = fx.opts().socket_path.string();
+    for (int i = 0; i < 200; ++i) {  // like the container healthcheck: connect, ask, close
+        test::AbciClient c(path);
+        CHECK(c.call(echo("probe")).echo().message() == "probe");
+    }
+    for (int i = 0; i < 500 && server.active_connections() != 0; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    test::AbciClient last(path);  // the next accept joins every finished thread
+    CHECK(last.call(echo("x")).echo().message() == "x");
+    CHECK(server.tracked_threads() <= 2);  // the live one, and at most one that finished meanwhile
+    server.stop();
+}
+
 TEST_CASE("framing: fragmented, multiple and boundary frames", "[abci][framing]") {
     std::string stream;
     for (const std::string& m : {std::string(""), std::string("a"), std::string(300, 'x'), std::string(70000, 'y')}) {

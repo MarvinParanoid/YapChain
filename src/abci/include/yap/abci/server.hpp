@@ -65,6 +65,9 @@ public:
 
     [[nodiscard]] std::size_t active_connections() const noexcept { return active_.load(); }
     [[nodiscard]] bool failed() const noexcept { return failed_.load(); }
+    /// Connection threads not joined yet (finished ones are joined at the next accept): bounded by
+    /// max_connections plus the connections that ended since the last accept.
+    [[nodiscard]] std::size_t tracked_threads();
 
 private:
     void accept_loop();
@@ -81,6 +84,8 @@ private:
     std::mutex conns_mu_;
     std::vector<int> conn_fds_;
     std::vector<std::thread> conn_threads_;
+    std::vector<std::thread::id> finished_;  ///< threads whose serve() returned, joined by the acceptor
+    void reap_finished_locked();
 };
 
 }  // namespace yap::abci
