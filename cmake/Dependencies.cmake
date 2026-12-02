@@ -40,6 +40,7 @@ ExternalProject_Add(yap_libsodium_build
     --disable-shared --enable-static --with-pic
     --disable-dependency-tracking
     "CC=${CMAKE_C_COMPILER}"
+    "CPPFLAGS=-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
   BUILD_COMMAND ${YAP_MAKE_PROGRAM} -j${_yap_jobs}
   INSTALL_COMMAND ${YAP_MAKE_PROGRAM} install
   BUILD_BYPRODUCTS "${_yap_sodium_prefix}/lib/libsodium.a"

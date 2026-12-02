@@ -33,7 +33,13 @@ elseif(YAP_TSAN)
 else()
   set(_yap_pb_san_tag "plain")
 endif()
-set(_yap_pb_stamp "${_yap_pb_prefix}/.yap-built-absl-${YAP_ABSEIL_VERSION}-pb-${YAP_PROTOBUF_VERSION}-nozlib-${_yap_pb_san_tag}")
+# Compile flags of abseil/protobuf: the sanitizer, and no absolute build path in the objects (M2.8.5 B-2).
+set(_yap_pb_cflags "${_yap_pb_san} -ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
+# The stamp names everything the installed libraries depend on, so a reconfigure with another compiler or other
+# flags rebuilds them instead of reusing stale ones (M2.8.5 B-8).
+string(SHA256 _yap_pb_flags_hash "${CMAKE_C_COMPILER}|${CMAKE_CXX_COMPILER}|${CMAKE_CXX_COMPILER_VERSION}|${_yap_pb_cflags}")
+string(SUBSTRING "${_yap_pb_flags_hash}" 0 12 _yap_pb_flags_hash)
+set(_yap_pb_stamp "${_yap_pb_prefix}/.yap-built-absl-${YAP_ABSEIL_VERSION}-pb-${YAP_PROTOBUF_VERSION}-nozlib-${_yap_pb_san_tag}-${_yap_pb_flags_hash}")
 # An instrumented protoc runs at build time; its exit-time allocations are not ours to police.
 set(_yap_pb_env ASAN_OPTIONS=detect_leaks=0)
 
@@ -66,7 +72,7 @@ function(_yap_build name src_dir)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${src_dir}" -B "${_bld}" -G Ninja
             -DCMAKE_BUILD_TYPE=Release
-            "-DCMAKE_C_FLAGS=${_yap_pb_san}" "-DCMAKE_CXX_FLAGS=${_yap_pb_san}"
+            "-DCMAKE_C_FLAGS=${_yap_pb_cflags}" "-DCMAKE_CXX_FLAGS=${_yap_pb_cflags}"
             "-DCMAKE_EXE_LINKER_FLAGS=${_yap_pb_san}" "-DCMAKE_SHARED_LINKER_FLAGS=${_yap_pb_san}"
             -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
             -DCMAKE_CXX_STANDARD=20 -DCMAKE_POSITION_INDEPENDENT_CODE=ON

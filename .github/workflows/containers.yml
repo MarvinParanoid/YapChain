@@ -20,11 +20,16 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ["docker/**", "deploy/**", "scripts/ops/**", "tools/deps/**", "tests/docker/**", ".dockerignore",
-            "src/**", "cmake/**", "CMakeLists.txt", ".github/workflows/containers.yml"]
+    # every input of the image build (Dockerfile COPY lines and .dockerignore), M2.8.5 B-5
+    paths: ["docker/**", "deploy/**", "scripts/ops/**", "scripts/localnet/**", "tools/deps/**", "tests/docker/**",
+            ".dockerignore", "src/**", "cmake/**", "CMakeLists.txt", "CMakePresets.json", "third_party/**", "LICENSE",
+            "tools/ci/check_cxx_standard.py",
+            ".github/workflows/containers.yml"]
   pull_request:
-    paths: ["docker/**", "deploy/**", "scripts/ops/**", "tools/deps/**", "tests/docker/**", ".dockerignore",
-            "src/**", "cmake/**", "CMakeLists.txt", ".github/workflows/containers.yml"]
+    paths: ["docker/**", "deploy/**", "scripts/ops/**", "scripts/localnet/**", "tools/deps/**", "tests/docker/**",
+            ".dockerignore", "src/**", "cmake/**", "CMakeLists.txt", "CMakePresets.json", "third_party/**", "LICENSE",
+            "tools/ci/check_cxx_standard.py",
+            ".github/workflows/containers.yml"]
 
 permissions:
   contents: read

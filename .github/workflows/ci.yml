@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# The workflow policy check (ctest ci:workflows) must run in CI, never be skipped for a missing PyYAML.
+env:
+  YAP_REQUIRE_PYYAML: "1"
+
 # One run per branch/PR at a time; a newer push cancels the older run, except on main, where every
 # commit keeps its own complete result.
 concurrency:

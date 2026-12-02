@@ -47,6 +47,11 @@ elseif(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
 endif()
 
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+# Reproducible binaries (M2.8.5 B-2): no absolute source or build path (__FILE__, debug info) in any output, so
+# two builders of one commit at different paths get identical binaries. The build-dir map comes last (more
+# specific when the build tree lies inside the source tree).
+set(YAP_PREFIX_MAP_FLAGS "-ffile-prefix-map=${PROJECT_SOURCE_DIR}=." "-ffile-prefix-map=${PROJECT_BINARY_DIR}=build")
+add_compile_options(${YAP_PREFIX_MAP_FLAGS})
 include(Warnings)
 include(Sanitizers)
 include(Dependencies)

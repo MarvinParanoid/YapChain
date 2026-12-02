@@ -44,6 +44,7 @@ COMETBFT_COMMIT = "0880b4d378f347ab16e54ec677ff50d803f37d62"
 COMETBFT_TARBALL = "cometbft-v0.40.0.tar.gz"
 COMETBFT_SHA256 = "c458c51a452318a849905cdeb1eb1c4437cff0b5412bb6ca5d948c7c37d77a8a"
 COMETBFT_URL = "https://github.com/cometbft/cometbft/archive/refs/tags/v0.40.0.tar.gz"
+GO_VERSION = "go1.27.4"     # the toolchain of CI (actions/setup-go) and of the images
 
 APP_VERSION = "2"  # yapd Info.app_version (protocol v2); genesis consensus_params.version.app must match (ADR-0028)
 # Hybrid block production (ADR-0033): CometBFT waits for transactions and proposes an empty block after this
@@ -175,7 +176,14 @@ def build_cometbft(deps_dir, download, out_dir, cache_dir=None):
             raise LocalnetError("unexpected archive layout")
         src = os.path.join(work, src[0])
         binary = os.path.abspath(os.path.join(out_dir, "cometbft"))
-        env = dict(os.environ, GOFLAGS="-mod=readonly", CGO_ENABLED="0")
+        # -buildvcs=false: the work directory lies inside the YapChain checkout, and Go would otherwise stamp
+        # YapChain's git revision into the binary (wrong provenance, a different hash per YapChain commit;
+        # M2.8.5 B-1). GOTOOLCHAIN=local: never download another toolchain (M2.8.5 B-6; as in the Dockerfile).
+        env = dict(os.environ, GOFLAGS="-mod=readonly -buildvcs=false", CGO_ENABLED="0", GOTOOLCHAIN="local")
+        go_ver = run(["go", "env", "GOVERSION"], env=env).strip()
+        if not go_ver.startswith(GO_VERSION):
+            print(f"warning: building CometBFT with {go_ver}, not the pinned {GO_VERSION} (CI and images use "
+                  f"{GO_VERSION}); the binary will not be bit-identical to theirs", file=sys.stderr)
         ldflags = f"-X github.com/cometbft/cometbft/version.TMGitCommitHash={COMETBFT_COMMIT[:8]}"
         run(["go", "mod", "verify"], cwd=src, env=env)
         run(["go", "build", "-trimpath", "-ldflags", ldflags, "-o", binary, "./cmd/cometbft"], cwd=src, env=env)

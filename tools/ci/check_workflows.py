@@ -32,6 +32,9 @@ import sys
 try:
     import yaml
 except ImportError:  # reported as "skipped" by CTest (SKIP_RETURN_CODE 77), never as a pass
+    if os.environ.get("YAP_REQUIRE_PYYAML") == "1":   # CI: a missing PyYAML must fail, not skip (M2.8.5 B-4)
+        print("PyYAML is not installed but YAP_REQUIRE_PYYAML=1: workflow checks cannot run", file=sys.stderr)
+        sys.exit(1)
     print("PyYAML is not installed: workflow checks skipped", file=sys.stderr)
     sys.exit(77)
 
