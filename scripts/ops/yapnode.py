@@ -1016,6 +1016,9 @@ def backup(d, out, include_keys=False, handover=False):
         if node["role"] != "validator":
             raise OpsError("--handover is for validators (a full node has no signing state to hand over)")
         include_keys = True
+        if not os.access(cdata, os.W_OK):   # the source is retired after the archive: it must be writable
+            raise OpsError(f"handover refused: {cdata} is not writable, so the source could not be retired "
+                           "(a read-only salvaged disk: mount it read-write, or copy the node directory first)")
         try:   # before anything is written; checked again with the database height under the lock below
             handover_state = recovery.check_start("validator", os.path.join(cdata, recovery.PVS), cdata)
         except recovery.Refusal as e:
@@ -1073,11 +1076,23 @@ def backup(d, out, include_keys=False, handover=False):
                 pass
             raise
     # The archive must match what was hashed under the lock.
-    verify_backup(out)
-    if handover:
-        # Only after the archive is verified: from here on the archive holds the only valid signing state.
-        recovery.write_retired(cdata, "handover", {"archive": os.path.basename(out), "archive_sha256": sha256_file(out),
-                                                   "signing_state": handover_state.as_dict()})
+    if not handover:
+        verify_backup(out)
+    else:
+        # A verified handover archive must never exist while its source can still start: the source is retired
+        # right after verification, and if verifying or retiring fails the archive is removed (M2.8.5 OPS-2).
+        try:
+            verify_backup(out)
+            recovery.write_retired(cdata, "handover", {"archive": os.path.basename(out),
+                                                       "archive_sha256": sha256_file(out),
+                                                       "signing_state": handover_state.as_dict()})
+        except BaseException as e:
+            try:
+                os.remove(out)
+            except FileNotFoundError:
+                pass
+            raise OpsError(f"handover failed and its archive was removed ({e}); the source is not retired and "
+                           "keeps its signing state") from e
         log(f"handover: {d} is RETIRED (cometbft/data/{recovery.RETIRED}); it must never start again")
     log(f"backup {out}: height {vs.get('height')} state root {vs.get('state_root')}, {len(files)} files, "
         f"private keys {'INCLUDED' if include_keys else 'excluded'}{', HANDOVER' if handover else ''}")

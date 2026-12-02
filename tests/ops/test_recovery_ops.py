@@ -291,6 +291,29 @@ def test_yapnode(tmp):
     check(ok and not os.path.exists(os.path.join(tmp, "zero.tar")) and recovery.retired(
         os.path.join(zero, "cometbft", "data")) is None, f"handover of a zero state with history refused: {msg[:80]}")
 
+    # a handover archive never exists while its source is not retired (M2.8.5 OPS-2)
+    ro = os.path.join(tmp, "vro")
+    tb.make_node(ro)
+    ro_data = os.path.join(ro, "cometbft", "data")
+    os.chmod(ro_data, 0o555)
+    try:
+        ok, msg = refused(lambda: yapnode.backup(ro, os.path.join(tmp, "ro.tar"), handover=True), "not writable")
+    finally:
+        os.chmod(ro_data, 0o700)
+    check(ok and not os.path.exists(os.path.join(tmp, "ro.tar")) and recovery.retired(ro_data) is None,
+          f"handover of a read-only source refused before any archive: {msg[:70]}")
+    real_retire = recovery.write_retired
+
+    def failing_retire(*a, **k):
+        raise OSError(28, "No space left on device")
+    recovery.write_retired = failing_retire
+    try:
+        ok, msg = refused(lambda: yapnode.backup(ro, os.path.join(tmp, "ro2.tar"), handover=True), "archive was removed")
+    finally:
+        recovery.write_retired = real_retire
+    check(ok and not os.path.exists(os.path.join(tmp, "ro2.tar")) and recovery.retired(ro_data) is None,
+          f"retiring failed: the archive is removed, the source keeps its state: {msg[:80]}")
+
     arch = os.path.join(tmp, "v0-handover.tar")
     m = yapnode.backup(src, arch, handover=True)
     marker = recovery.retired(os.path.join(src, "cometbft", "data"))
