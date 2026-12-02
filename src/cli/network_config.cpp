@@ -166,7 +166,11 @@ void save_network_config(const Context& ctx, const NetworkFlags& v) {
     }
     std::filesystem::create_directories(ctx.home);
     const std::string text = j.dump(2) + "\n";
-    write_file_bytes(path, as_bytes(text), /*overwrite=*/true);
+    // Atomic replacement (audit M2.8.5 CLI-10): a crash never leaves a truncated network.json.
+    const auto tmp = std::filesystem::path(path.string() + ".tmp");
+    std::filesystem::remove(tmp);
+    write_file_bytes(tmp, as_bytes(text), /*overwrite=*/false);
+    std::filesystem::rename(tmp, path);
     // Validate the merged result exactly as it will be read.
     (void)resolve_network_config(ctx, NetworkFlags{});
 }

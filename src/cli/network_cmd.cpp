@@ -212,7 +212,8 @@ void add_network_flags(CLI::App* app, NetState& st) {
     app->add_option("--read-timeout-ms", st.flags.read_timeout_ms, "Abort when no data arrives for this long");
     app->add_option("--timeout-ms", st.flags.timeout_ms, "Timeout of one RPC request");
     app->add_option("--max-response-bytes", st.flags.max_response_bytes, "Largest accepted RPC response");
-    app->add_option("--ca-file", st.flags.ca_file, "Extra trusted CA certificate (PEM) for https endpoints");
+    app->add_option("--ca-file", st.flags.ca_file,
+                    "Trusted CA certificate(s) (PEM) for https endpoints; replaces the system CA store for these calls");
     app->add_option("--max-fee", st.flags.max_fee,
                     "Local fee limit: never sign a fee above it, --yes included (integer yip or e.g. 0.5YAP; default: "
                     "config, then " + wallet::format_amount(kDefaultMaxFee) + ")");
