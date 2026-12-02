@@ -112,9 +112,27 @@ struct Session {
     std::unique_ptr<rpc::Client> client;
 };
 
+/// Plain http to a host that is not this machine: anyone on the path can read and forge every answer (audit
+/// M2.8.1 L12). Allowed (a private network may be trusted), but never silently.
+void warn_plain_http(const std::string& url) {
+    if (!url.starts_with("http://")) return;
+    std::string host = url.substr(7, url.find_first_of("/?#", 7) - 7);
+    if (host.starts_with('[')) {
+        host = host.substr(1, host.find(']') - 1);
+    } else if (const auto colon = host.rfind(':'); colon != std::string::npos) {
+        host = host.substr(0, colon);
+    }
+    const bool loopback = host == "localhost" || host == "::1" || host.starts_with("127.");
+    if (!loopback) {
+        std::cerr << "warning: " << terminal_safe(url) << " is plain http to another host: answers can be read and "
+                  << "forged in transit (use https, or a node on this machine)\n";
+    }
+}
+
 Session open_session(const Context& ctx, const NetState& st) {
     Session s;
     s.cfg = resolve_network_config(ctx, st.flags);
+    warn_plain_http(s.cfg.rpc.value);
     s.client = std::make_unique<rpc::Client>(s.cfg.rpc.value, s.cfg.http());
     return s;
 }

@@ -136,6 +136,12 @@ def main(yap):
         check(r.returncode == 6 and "indexing is disabled" in r.stderr, f"no indexer -> 6 {r.returncode}")
         r = run("tx", "abc")
         check(r.returncode == 2, f"bad hash -> 2, got {r.returncode}")
+        # plain http to another host is never silent (audit L12); a node on this machine is not warned about
+        r = subprocess.run([yap, "--home", home, "network", "--rpc", "http://192.0.2.1:26657", "--chain-id", CHAIN,
+                            "--connect-timeout-ms", "300", "status"], capture_output=True, text=True, timeout=60)
+        check(r.returncode == 6 and "plain http to another host" in r.stderr, f"plain http warning: {r.stderr[-200:]}")
+        r = run("status")
+        check("plain http" not in r.stderr, "no warning for a loopback node")
         # a deeply nested answer is refused, not a crash (M2.8.5 CLI-2)
         mode["status"] = "deep"
         r = run("status")
