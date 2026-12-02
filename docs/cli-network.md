@@ -58,7 +58,10 @@ yap network send tx.hex --wait
   комиссия (возвратов нет; больше подписанного не списывается никогда).
 - **Срок — окно допуска по консенсусному времени** (протокол v2, ADR-0034): транзакция допустима, пока время блока
   лежит в `[expires_at_ms − max_tx_ttl_ms, expires_at_ms]`. По умолчанию срок = время последнего блока узла +
-  `--ttl-s` (600 с, не больше `max_tx_ttl_ms`), а не часы этой машины. Окно **не доказывает возраст подписи**. Перед подписью показываются сумма, комиссия, предел и общее списание
+  `--ttl-s` (600 с, не меньше 360 с и не больше `max_tx_ttl_ms`), а не часы этой машины: короче heartbeat + 60 с окно
+  может закрыться до следующего блока после простоя (M2.8.5; [integration-contract.md](integration-contract.md) §5).
+  Узел, чьё время цепочки опережает часы этой машины больше чем на 2 мин, срок не задаёт (отказ, код 2). Окно **не
+  доказывает возраст подписи**. Перед подписью показываются сумма, комиссия, предел и общее списание
   (`total debit`; в JSON — `total_debit_yip`). Аудит M2.8.1, M8.
 - **Ответы RPC не проверяются** криптографически: light client и доказательства состояния ещё не реализованы.
   Узел может скрыть транзакцию, не передать её дальше, показать ложный баланс, высоту или «финализацию».
@@ -92,14 +95,16 @@ yap network send tx.hex --wait
 ## Команды
 | Команда | Что делает |
 |---|---|
-| `network config show` / `config set --rpc … --chain-id … [таймауты] [--ca-file]` | настройки и их источник / записать в `<home>/network.json` |
+| `network config show` / `config set --rpc … --chain-id … [--genesis-hash …] [таймауты] [--ca-file]` | настройки и их источник / записать в `<home>/network.json` |
 | `network status` | chain id (проверен), node id, высота, block hash, app hash, время, `catching_up`, voting power |
 | `network info` | пиры узла |
 | `network query chain` | высота, state root, genesis hash, supply, minted, burned |
 | `network query params` | комиссии, эмиссия, лимиты |
 | `network query balance ADDR` / `query account ADDR` | баланс (yip и YAP), nonce; отсутствующий счёт — `exists: no` |
 | `network query block [H]` | блок: hash, app hash (= state root после H−1), proposer, хеши транзакций |
-| `network query tx HASH` / `network tx HASH` | результат транзакции: высота, индекс, код, разбор полей |
+| `network query tx HASH` / `network tx HASH` | результат транзакции по хешу CometBFT: высота, индекс, код, разбор полей |
+| `network query tx-id TX_ID` | история по YapChain tx_id (индекс приложения): все включения с кодами, `executed` |
+| `network query executed ADDR NONCE` | какая транзакция исполнила nonce отправителя (`tx_id`, высота, индекс) |
 | `network transfer --from KEY --to ADDR --amount A` | nonce, комиссия (с надбавкой за новый аккаунт), срок — от узла (или `--nonce`, `--fee`, `--expires`/`--ttl-s`); подпись локально; одна отправка; `--out` сохраняет подписанную tx |
 | `network burn --from KEY --amount A` | то же для Burn |
 | `network send FILE` | отправить подписанную tx (hex) один раз |
@@ -186,8 +191,9 @@ Linux x86_64, CometBFT v0.40.0, libcurl 8.23 (TLS — OpenSSL системы). �
 прокси из окружения не поддерживаются, libcurl не закреплён хешем (ADR-0029). Открытые пункты M2.5 перенесены в
 чек-лист M2.8 ([roadmap.md](roadmap.md)).
 
-## История транзакций (протокол v2, внутренний интерфейс)
+## История транзакций (протокол v2; публичный интерфейс — контракт интеграции v1, M2.8.5)
 Узел хранит историю включений (схема хранилища 2, ADR-0036) и отвечает на ABCI-запросы `/tx/<tx_id>` (все
 включения YapChain tx_id с кодами, `executed`) и `/executed/<адрес>/<nonce>` (единственное успешное исполнение пары).
-Это внутренний интерфейс; публичный контракт SDK/RPC — M2.8.5. Ответ «включений нет» не доказывает неисполнение;
+CLI: `network query tx-id TX_ID` и `network query executed ADDR NONCE`. Это часть контракта интеграции v1
+([integration-contract.md](integration-contract.md)); `/chain` сообщает `query_api: "1"`. Ответ «включений нет» не доказывает неисполнение;
 доказательство неисполнения — закрытое окно и доверенное согласованное состояние с `nonce ≤ n` (protocol.md §6.4).
