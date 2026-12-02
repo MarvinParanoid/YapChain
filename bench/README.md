@@ -22,7 +22,13 @@ The research report is [docs/research/m2.8.2-resource-report.md](../docs/researc
 | `resource/e4_profiles.py`, `resource/holder.py` | E4: deployment profiles under systemd user-scope limits (2 vCPU, 2 / 4 GiB) |
 | `recovery/h3_double_sign_check.py` | `consensus.double_sign_check_height` and a peer-based duplicate-signer check in validator restores |
 | `analysis/project.py` | Measured costs, block rates, EXTRAPOLATED projections (30 d / 1 y / 5 y), issuance |
-| `results/` | Committed summaries (`m2.8.2-*.json`) |
+| `acceptance/acc.py` | M2.8.4e: protocol v2 helpers on the live-test harness (profiles p1 / p1f / p4 / p4f, reference-signed v2 transactions registered with the independent model, block scanner, resource samples, final verification: same chain, reference roots, verify-state, D16) |
+| `acceptance/e1_idle.py` | M2.8.4e E1: 24 h idle at heartbeat 5 min / settlement 1 h; first-transaction latency; settlement schedule; growth per component |
+| `acceptance/e2_mixed.py` | M2.8.4e E2: mixed workload (idle, isolated, bursts, stream, settlement boundaries, conflicts, expiry, resends) checked against the model |
+| `acceptance/e3_recovery.py` | M2.8.4e E3: the live recovery and full-node scenarios at the 5 min heartbeat (longer waits only; no step or check changed) |
+| `acceptance/e5_integrated.py` | M2.8.4e E5: integrated acceptance on 4 validators + 1 full node (identity, v1 rejection, CLI, crashes, D17, storage expansion) |
+| `acceptance/summarize.py` | M2.8.4e MEASURED summary and EXTRAPOLATED projections (`results/m2.8.4e-*.json`) |
+| `results/` | Committed summaries (`m2.8.2-*.json`, `m2.8.4c-costs.json`, `m2.8.4e-*.json`) |
 
 ## Requirements
 
@@ -53,6 +59,20 @@ python3 -I bench/block-production/e5_idle_correctness.py --base build/m282/e5-v1
 python3 -I bench/recovery/h3_double_sign_check.py --base build/m282/h3
 # Analysis
 python3 -I bench/analysis/project.py --m282 build/m282 --out bench/results
+```
+
+M2.8.4e acceptance (protocol v2, production cadence; report
+[docs/research/m2.8.4e-integration-report.md](../docs/research/m2.8.4e-integration-report.md)):
+
+```sh
+inh() { systemd-inhibit --what=sleep:idle --who=yapchain-m284e --why=m284e --mode=block "$@"; }
+for p in p1 p1f p4 p4f; do inh python3 -I bench/acceptance/e1_idle.py --profile $p --base build/m284e/e1 & done
+for p in p1f p4f; do inh python3 -I bench/acceptance/e2_mixed.py --profile $p --base build/m284e/e2 --duration 11700 --seed 1 & done
+for s in storage signing restore single; do inh python3 -I bench/acceptance/e3_recovery.py $s --base build/m284e/e3; done
+inh python3 -I bench/acceptance/e3_recovery.py fullnode --base build/m284e/e3 --floor 1800
+inh python3 -I bench/resource/e4_profiles.py --base build/m284e/e4
+inh python3 -I bench/acceptance/e5_integrated.py --base build/m284e/e5
+python3 -I bench/acceptance/summarize.py --base build/m284e --out bench/results
 ```
 
 Re-running a command resumes: completed configurations are skipped (see `manifest.json` in each base).
