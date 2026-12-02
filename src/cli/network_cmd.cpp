@@ -704,7 +704,11 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
                                    " of the sender was used by another transaction (executed_tx_id) signed with the "
                                    "same key — if that is an earlier attempt of the same payment, the payment is done");
             r.finish();
-            throw ReportedError(kExitRejected, "superseded: the sender's nonce was used by transaction " + executed_id);
+            // Exit 8, not 2: known for this transaction (never executes), ambiguous for the payment (the executing
+            // one may be an earlier attempt of it). Nothing here may read as "rejected, sign again" (M2.8.5, CLI-1).
+            throw ReportedError(kExitUnknown, "superseded: the sender's nonce was used by transaction " + executed_id +
+                                                  "; if that was an earlier attempt of this payment it is done — do not "
+                                                  "sign a replacement before checking");
         }
         r.str("status", "unknown");
         r.u64("check_tx_code", br.code);

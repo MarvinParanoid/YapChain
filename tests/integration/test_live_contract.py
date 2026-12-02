@@ -16,7 +16,7 @@ C2 fee-bounded withdrawal: a fee above the local limit is never signed; transfer
 C3 history by tx_id and by (sender, nonce); the CometBFT hash is not a tx_id
 C4 deposit signed by the reference, detected through `query executed`
 C5 identical-byte resubmission executes once
-C6 a re-signed transaction with a used nonce is "superseded" (exit 2) and never executes
+C6 a re-signed transaction with a used nonce is "superseded" (exit 8: ambiguous for the payment) and never executes
 C7 consensus-time expiry after an idle heartbeat (the YapBet M1.5 regression, scaled to the 3 s heartbeat): a window
    of one heartbeat expires before the next block; its non-execution is proven by the application's history at a
    block time past expires_at_ms; a heartbeat + 60 s window executes
@@ -151,7 +151,7 @@ def main(yap, yapd, cometbft):
         step("C6", "a re-signed transaction with a used nonce is superseded and never executes")
         replacement, rpath = ref_tx(0, 3 * YIP, t_a + 600_000)
         rc, s, err = jcli("send", rpath)
-        check(rc == 2 and s["status"] == "superseded" and s["executed_tx_id"] == tx_ref.tx_id(deposit).hex(),
+        check(rc == 8 and s["status"] == "superseded" and s["executed_tx_id"] == tx_ref.tx_id(deposit).hex(),
               f"superseded: {rc} {s} {err}")
         rc, h, _ = jcli("query", "tx-id", tx_ref.tx_id(replacement).hex())
         check(h["executed"] is False, "the replacement never executes")

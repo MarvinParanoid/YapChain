@@ -189,7 +189,7 @@ def main(yap):
         mode["executed"] = "other"
         r = run("send", good, "--json")
         j = json.loads(r.stdout)
-        check(r.returncode == 2 and j["status"] == "superseded" and j["executed_tx_id"] == "ab" * 32,
+        check(r.returncode == 8 and j["status"] == "superseded" and j["executed_tx_id"] == "ab" * 32,
               f"ERR_NONCE, superseded: {r.returncode} {r.stdout}")
         mode["executed"] = "missing"
         mode["tx"] = "found"

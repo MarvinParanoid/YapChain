@@ -134,7 +134,9 @@ the sender's nonce there:
 - `N ≤ n`: no transaction of `s` with nonce `n` has executed, and this one never will (T1; block time never
   decreases). **Final non-execution.**
 - `N > n`: exactly one transaction of `s` with nonce `n` executed. `network query executed s n` names it: this
-  tx_id means executed; another tx_id means this one is **superseded** and never executes.
+  tx_id means executed; another tx_id means this one is **superseded** and never executes. Whether the *payment* is
+  done then depends on whether that other transaction was an earlier attempt of it, so the CLI reports `superseded`
+  with exit 8 and `executed_tx_id`, never as a rejection.
 
 `network query tx-id` (`executed: false`, with the inclusions and their codes) is the application's history for the
 same question. An empty answer of the CometBFT index (exit 7) proves nothing.
@@ -153,6 +155,10 @@ executing transaction), the report keeps the locally computed `hash`, `tx_id` an
 - A deliberate replacement must reuse the **same nonce**. Then at most one of the two executes, and the other is
   reported `superseded`.
 
+**No exit code authorizes a replacement with a new nonce.** Only exit 6 proves that the request never left the
+machine. After any other outcome, replace a payment only with the **same nonce** (at most one of the two executes), or
+after the proof of non-execution above.
+
 **Identical-byte resubmission** is always safe: a transaction executes at most once (its nonce), and a mempool
 that already holds the bytes answers `already_known`. Verified live in `integration:live_contract` C5.
 
@@ -168,20 +174,20 @@ that already holds the bytes answers `already_known`. Verified live in `integrat
 |---|---|
 | 0 | success: final success, or a query answered |
 | 1 | usage |
-| 2 | rejected or invalid, including `superseded`; nothing executed by this transaction |
+| 2 | rejected or invalid: the node refused this broadcast. **Not** a proof of non-execution: the signed bytes stay valid until `expires_at_ms` |
 | 3 | storage |
 | 4 | authentication: keystore password |
 | 5 | internal error before any broadcast |
 | 6 | network error **before** sending ("not sent"), or a malformed or refused answer to a query |
 | 7 | not found in the node's CometBFT index; this is **not** proof of non-execution |
-| 8 | **unknown outcome** after a possible broadcast (§6) |
+| 8 | **unknown outcome** after a possible broadcast, or `superseded` (§6). Resolve before any replacement |
 | 9 | executed with an error code (`finalized_failed`); not final while the window is open |
 | 10 | chain identity mismatch: chain id or genesis hash |
 
 **Statuses** of `transfer|burn|send|tx|wait`:
 - `accepted_mempool`, `already_known`, `finalized`, `finalized_failed`;
-- `rejected`, `not_accepted`, `superseded`;
-- `unknown`, and `unknown` + `inclusion_window: closed`.
+- `rejected`, `not_accepted` (exit 2);
+- `unknown`, `superseded`, and `unknown` + `inclusion_window: closed` (exit 8).
 
 Their exact meaning is in [cli-network.md](cli-network.md). CheckTx and execution codes are protocol.md §13; they
 are stable and never reused.
