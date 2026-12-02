@@ -208,7 +208,7 @@ def ln_time_ms(rfc3339):
 def make_transfer(net, nonce, amount, out, sender="alice", to="bob", expires=None):
     if expires is None:  # the admission window from the chain's last block time, never the host clock (ADR-0034)
         expires = ln_time_ms(net.rpc("status")["sync_info"]["latest_block_time"]) + 1_800_000
-    r = net.cli("tx", "transfer", "--from", sender, "--to", net.meta["addresses"][to], "--amount", str(amount),
+    r = net.cli("tx", "transfer", "--yes", "--from", sender, "--to", net.meta["addresses"][to], "--amount", str(amount),
                 "--fee", str(FEE), "--nonce", str(nonce), "--expires", str(expires),
                 "--chain-id", net.meta["chain_id"], "--out", out, "--yes")
     return open(out).read().strip(), ln.kv(r.stdout)["tx_id"]

@@ -47,6 +47,14 @@ def main(yap):
             path = p["path"]
             if path == "/chain":
                 return ("result", query_result(chain_answer(CHAIN, 77), 77))
+            if path.startswith("/tx/"):
+                return ("result", query_result({"tx_id": path[4:], "executed": True, "inclusions": [
+                    {"height": "60", "index": 0, "code": 10, "code_name": "ERR_NONCE"},
+                    {"height": "61", "index": 2, "code": 0, "code_name": "OK"}]}, 77))
+            if path.startswith("/executed/"):
+                sender, nonce = path[len("/executed/"):].split("/")
+                return ("result", query_result({"sender": sender, "nonce": nonce, "exists": True, "tx_id": "ab" * 32,
+                                                "height": "61", "index": 2}, 77))
             if path.startswith("/account/"):
                 a = path[len("/account/"):]
                 if mode["account"] == "rpc-error":
@@ -142,6 +150,28 @@ def main(yap):
         check(r.returncode == 6 and "plain http to another host" in r.stderr, f"plain http warning: {r.stderr[-200:]}")
         r = run("status")
         check("plain http" not in r.stderr, "no warning for a loopback node")
+        # integration contract v1: history by the YapChain tx_id and by (sender, nonce)
+        r = run("query", "tx-id", "cd" * 32, "--json")
+        j = json.loads(r.stdout)
+        check(r.returncode == 0 and j["executed"] is True and [i["code_name"] for i in j["inclusions"]] == ["ERR_NONCE", "OK"]
+              and j["inclusions"][1]["index"] == "2", f"query tx-id: {r.stdout}")
+        r = run("query", "tx-id", TXH)          # a CometBFT hash (upper case) is not a tx_id
+        check(r.returncode == 2 and "not the CometBFT hash" in r.stderr, f"hash given as tx_id: {r.stderr}")
+        r = run("query", "executed", ADDR, "3", "--json")
+        j = json.loads(r.stdout)
+        check(r.returncode == 0 and j["exists"] is True and j["tx_id"] == "ab" * 32 and j["executed_height"] == "61",
+              f"query executed: {r.stdout}")
+        # genesis pin: the same chain id on another genesis is another network (exit 10)
+        r = run("status", "--genesis-hash", "22" * 32)
+        check(r.returncode == 10 and "genesis hash" in r.stderr, f"genesis pin mismatch: {r.returncode} {r.stderr}")
+        r = run("status", "--genesis-hash", "11" * 32)
+        check(r.returncode == 0, f"genesis pin match: {r.stderr}")
+        # version discovery
+        r = subprocess.run([yap, "version", "--json"], capture_output=True, text=True)
+        v = json.loads(r.stdout)
+        check(r.returncode == 0 and v["integration_contract"] == "1" and v["transaction_version"] == "2", f"version: {v}")
+        r = subprocess.run([yap, "--version"], capture_output=True, text=True)
+        check(r.returncode == 0 and "integration contract 1" in r.stdout, f"--version: {r.stdout}")
         # a deeply nested answer is refused, not a crash (M2.8.5 CLI-2)
         mode["status"] = "deep"
         r = run("status")

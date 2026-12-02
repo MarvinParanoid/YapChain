@@ -165,7 +165,7 @@ def main(yap, yapd, cometbft):
         t_chain = int(ch["last_block_time_ms"])  # consensus time from the chain, never the host clock (ADR-0034)
         off = os.path.join(base, "off.hex")
         # An offline signer cannot know whether w2 exists: it signs the account-creation fee explicitly (§6.5).
-        r = u("tx", "transfer", "--from", "w1", "--to", w2, "--amount", "2YAP", "--nonce", acc["nonce"],
+        r = u("tx", "transfer", "--yes", "--from", "w1", "--to", w2, "--amount", "2YAP", "--nonce", acc["nonce"],
               "--fee", str(FEE + CREATION_FEE), "--expires", str(t_chain + 1_800_000), "--chain-id", CHAIN,
               "--out", off, "--yes", net=False)
         check(r.returncode == 0, f"offline sign {r.stderr}")
@@ -191,7 +191,7 @@ def main(yap, yapd, cometbft):
         files = []
         for k, amt in enumerate(("1", "2")):
             f = os.path.join(base, f"c{k}.hex")
-            u("tx", "transfer", "--from", "w1", "--to", w2, "--amount", amt + "YAP", "--nonce", acc["nonce"],
+            u("tx", "transfer", "--yes", "--from", "w1", "--to", w2, "--amount", amt + "YAP", "--nonce", acc["nonce"],
               "--expires", str(exp9), "--chain-id", CHAIN, "--out", f, "--yes", net=False)
             files.append((f, sent("transfer", w1, int(amt) * YIP, w2, f)))
         sends = parallel(lambda: u.json("send", files[0][0], rpc=rpcs[0]), lambda: u.json("send", files[1][0], rpc=rpcs[3]))
@@ -208,7 +208,7 @@ def main(yap, yapd, cometbft):
         step("N10", "wrong chain id")
         r = u("status", chain="other-chain")
         wrong = os.path.join(base, "wrong.hex")
-        u("tx", "burn", "--from", "w1", "--amount", "1", "--nonce", "99", "--expires", "999", "--chain-id",
+        u("tx", "burn", "--yes", "--from", "w1", "--amount", "1", "--nonce", "99", "--expires", "999", "--chain-id",
           "other-chain", "--out", wrong, "--yes", net=False)
         r2_ = u("send", wrong)
         check(r.returncode == 10 and r2_.returncode == 10, f"chain mismatch {r.returncode} {r2_.returncode}")
@@ -233,7 +233,7 @@ def main(yap, yapd, cometbft):
         _, acc2 = u.json("query", "account", w2)
         _, ch = u.json("query", "chain")
         old = os.path.join(base, "old.hex")
-        u("tx", "transfer", "--from", "w2", "--to", w1, "--amount", "1", "--nonce", acc2["nonce"], "--expires",
+        u("tx", "transfer", "--yes", "--from", "w2", "--to", w1, "--amount", "1", "--nonce", acc2["nonce"], "--expires",
           str(int(ch["last_block_time_ms"]) - 1), "--chain-id", CHAIN, "--out", old, "--yes", net=False)
         r, j = u.json("send", old)
         check(r.returncode == 2 and j["result"] == "ERR_EXPIRED", f"expired {r.stdout}")

@@ -151,7 +151,9 @@ int main(int argc, char** argv) {
         return rc == 0 ? 0 : kExitUsage;
     }
     if (version) {
-        std::cout << "yapd " << YAP_VERSION << " (ABCI app_version " << yap::abci::kAppVersion << ", CometBFT v0.40.0)"
+        const std::string commit = YAP_SOURCE_COMMIT;
+        std::cout << "yapd " << YAP_VERSION << " (source commit " << (commit.empty() ? "not recorded" : commit)
+                  << ", ABCI app_version " << yap::abci::kAppVersion << ", CometBFT v0.40.0)"
 #ifdef YAPD_TEST_HOOKS
                   << " [TEST BUILD: crash hooks]"
 #endif

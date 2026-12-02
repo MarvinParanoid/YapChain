@@ -32,6 +32,10 @@ inline constexpr const char* kDefaultRpc = "http://127.0.0.1:26657";
 /// --max-fee or `max_fee` in network.json. 100,000 yip = 0.1 YAP = 100x the testnet min_fee. Fee parameters
 /// from the RPC node are untrusted: a node asking for more is refused, --yes does not bypass the limit.
 inline constexpr std::uint64_t kDefaultMaxFee = 100'000;
+/// Shortest admission window --ttl-s accepts: the 5 min heartbeat + 60 s (docs/integration-contract.md §5).
+inline constexpr std::uint64_t kMinSafeWindowS = 360;
+/// A node whose chain time is further ahead of the local clock than this is not used to derive a window.
+inline constexpr std::uint64_t kMaxChainAheadMs = 120'000;
 
 /// A failure whose result was already printed (with --json, as the command's JSON object): main
 /// only reports the message on stderr and exits with the code.
@@ -56,6 +60,9 @@ struct NetworkConfig {
     Setting<std::uint64_t> max_response_bytes{16u << 20, "default"};
     Setting<std::string> ca_file{"", "default"};
     Setting<std::uint64_t> max_fee{kDefaultMaxFee, "default"};
+    /// Expected genesis hash (64 lower-case hex, the application's /chain genesis_hash); empty = not pinned.
+    /// Pins the network beyond its chain id: a reset network that reuses the id is refused (exit 10).
+    Setting<std::string> genesis_hash{"", "unset"};
 
     [[nodiscard]] rpc::HttpOptions http() const;
     [[nodiscard]] bool has_chain_id() const { return !chain_id.value.empty(); }
@@ -71,6 +78,7 @@ struct NetworkFlags {
     std::optional<std::uint64_t> max_response_bytes;
     std::string ca_file;
     std::string max_fee;  ///< amount text (integer yip or e.g. 0.5YAP); empty = not given
+    std::string genesis_hash;
     bool json = false;
 };
 

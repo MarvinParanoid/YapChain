@@ -14,6 +14,7 @@
 #include "yap/dev/dev_chain.hpp"
 #include "yap/merkle/persistent_smt.hpp"
 #include "yap/storage/store.hpp"
+#include "yap/tx/transaction.hpp"
 
 int main(int argc, char** argv) {
     using namespace yap::cli;
@@ -35,6 +36,26 @@ int main(int argc, char** argv) {
     app.parse_complete_callback([&] {
         ctx.home = home.empty() ? default_home() : std::filesystem::path(home);
         ctx.password_file = password_file;
+    });
+    // Version discovery (integration contract v1, docs/integration-contract.md).
+    const std::string commit = YAP_SOURCE_COMMIT;
+    const std::string version_line = std::string("yap ") + YAP_VERSION + " (source commit " +
+                                     (commit.empty() ? "not recorded" : commit) + ", transaction version " +
+                                     std::to_string(yap::tx::kTxVersion) + ", integration contract " +
+                                     std::to_string(kIntegrationContractVersion) + ")";
+    app.set_version_flag("--version", version_line);
+    bool version_json = false;
+    auto* ver = app.add_subcommand("version", "Versions this yap implements (also: --version)");
+    ver->add_flag("--json", version_json, "One JSON object");
+    ver->callback([&] {
+        if (!version_json) {
+            std::cout << version_line << "\n";
+            return;
+        }
+        std::cout << "{\n  \"yap\": \"" << YAP_VERSION << "\",\n  \"source_commit\": \"" << commit
+                  << "\",\n  \"transaction_version\": \"" << yap::tx::kTxVersion
+                  << "\",\n  \"integration_contract\": \"" << kIntegrationContractVersion
+                  << "\",\n  \"cometbft\": \"v0.40.0\"\n}\n";
     });
     register_keys(app, ctx);
     register_tx(app, ctx);

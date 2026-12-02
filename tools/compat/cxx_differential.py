@@ -155,33 +155,33 @@ def plan_block(rng, h, nonces, balances, addr, prefix):
         common = ["--fee", fee, "--nonce", n, "--expires", exp]
         cmds, bad = [], False
         if kind == "transfer" or kind in ("bad-sig", "duplicate"):
-            cmds.append(["tx", "transfer", "--from", sender, "--to", addr[to], "--amount", amount, "--memo", memo,
+            cmds.append(["tx", "transfer", "--yes", "--from", sender, "--to", addr[to], "--amount", amount, "--memo", memo,
                          *common, "--out", f"txs/{name}"])
             bad = kind == "bad-sig"
         elif kind == "burn":
-            cmds.append(["tx", "burn", "--from", sender, "--amount", f"{amount / 1e6:.6f}YAP", *common,
+            cmds.append(["tx", "burn", "--yes", "--from", sender, "--amount", f"{amount / 1e6:.6f}YAP", *common,
                          "--out", f"txs/{name}"])
         elif kind == "build-sign":
             body = f"txs/{name[:-4]}.body"
             cmds.append(["tx", "build", "--type", "transfer", "--from", sender, "--to", addr[to], "--amount", amount,
                          "--memo", memo, "--chain-id", CHAIN_ID, *common, "--out", body])
-            cmds.append(["tx", "sign", "--key", sender, "--in", body, "--out", f"txs/{name}", "--yes"])
+            cmds.append(["tx", "sign", "--yes", "--key", sender, "--in", body, "--out", f"txs/{name}", "--yes"])
         elif kind == "bad-nonce":
-            cmds.append(["tx", "transfer", "--from", sender, "--to", addr[to], "--amount", amount,
+            cmds.append(["tx", "transfer", "--yes", "--from", sender, "--to", addr[to], "--amount", amount,
                          "--fee", fee, "--nonce", n + 3, "--expires", exp, "--out", f"txs/{name}"])
         elif kind == "too-much":
-            cmds.append(["tx", "transfer", "--from", sender, "--to", addr[to], "--amount", "999999YAP",
+            cmds.append(["tx", "transfer", "--yes", "--from", sender, "--to", addr[to], "--amount", "999999YAP",
                          *common, "--out", f"txs/{name}"])
         elif kind == "expired":
-            cmds.append(["tx", "transfer", "--from", sender, "--to", addr[to], "--amount", amount,
+            cmds.append(["tx", "transfer", "--yes", "--from", sender, "--to", addr[to], "--amount", amount,
                          "--fee", fee, "--nonce", n, "--expires", h - 1, "--out", f"txs/{name}"])
         elif kind == "low-fee":
-            cmds.append(["tx", "transfer", "--from", sender, "--to", addr[to], "--amount", amount,
+            cmds.append(["tx", "transfer", "--yes", "--from", sender, "--to", addr[to], "--amount", amount,
                          "--fee", 999, "--nonce", n, "--expires", exp, "--out", f"txs/{name}"])
         elif kind == "other-chain":
             cmds.append(["tx", "build", "--type", "burn", "--from", sender, "--amount", amount, "--chain-id",
                          "yapchain-other", *common, "--out", f"txs/{name[:-4]}.body"])
-            cmds.append(["tx", "sign", "--key", sender, "--in", f"txs/{name[:-4]}.body", "--out", f"txs/{name}",
+            cmds.append(["tx", "sign", "--yes", "--key", sender, "--in", f"txs/{name[:-4]}.body", "--out", f"txs/{name}",
                          "--yes"])
         if kind in ("transfer", "burn", "build-sign"):
             pending[sender] = n + 1

@@ -49,11 +49,11 @@ def main(yap, corrupt):
 
         # produce blocks; nonce and expiry come from the local state
         for i in range(3):
-            a.run("tx", "transfer", "--from", "alice", "--to", bob, "--amount", str(1000 + i), "--out", f(f"t{i}.hex"))
+            a.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", str(1000 + i), "--out", f(f"t{i}.hex"))
             p = a.kv("dev", "produce", "--tx", f(f"t{i}.hex"), "--require-all")
             check(p["height"] == str(i + 1) and p["txs"] == "1", f"produce {i}: {p}")
         # an invalid candidate is reported, never silently dropped; --require-all refuses it
-        a.run("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--nonce", "0", "--out", f("stale.hex"))
+        a.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "1", "--nonce", "0", "--out", f("stale.hex"))
         out = a.run("dev", "produce", "--tx", f("stale.hex"), "--require-all", expect=2)
         check("ERR_NONCE" in out.stderr, "require-all explains the failing transaction")
         out = a.run("dev", "produce", "--tx", f("stale.hex")).stdout
@@ -117,17 +117,17 @@ def main(yap, corrupt):
         gdoc["accounts"] = [{"address": p.kv("keys", "show", "alice")["address"], "balance": "50000000"}]
         open(f("genesis-params.json"), "w").write(_json.dumps(gdoc))
         p.run("dev", "init", "--genesis", f("genesis-params.json"))
-        t = p.kv("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("p1.hex"))
+        t = p.kv("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("p1.hex"))
         check(t["expires_at_ms"] == str(int(gdoc["genesis_time_ms"]) + 60_000) and
               t["fee"] == "1.005000 YAP (1005000 yip)", f"local defaults: {t}")
-        t = p.kv("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--chain-id", gdoc["chain_id"],
+        t = p.kv("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "1", "--chain-id", gdoc["chain_id"],
                  "--nonce", "0", "--expires", "5", "--out", f("p2.hex"))
         check(t["fee"] == "1.005000 YAP (1005000 yip)", "min_fee (+ creation fee) of the local chain even with explicit values")
         p.run("dev", "produce", "--tx", f("p1.hex"), "--require-all")
 
         # Concurrent writers (audit M1.5): two imports of competing height-2 blocks at the same time
         # must never both succeed, and the database must stay consistent.
-        a.run("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "77", "--out", f("race.hex"))
+        a.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "77", "--out", f("race.hex"))
         alt = Cli(yap, f("home-alt"), pw)
         shutil.copytree(f("home-a"), f("home-alt"))
         alt.run("dev", "produce", "--tx", f("race.hex"))  # a different block 6 on a copy of the chain

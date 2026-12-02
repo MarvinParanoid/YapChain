@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <memory>
 
 #include "commands.hpp"
@@ -13,6 +14,7 @@
 #include "yap/common/hex.hpp"
 #include "yap/tx/chain_id.hpp"
 #include "yap/crypto/domains.hpp"
+#include "yap/crypto/hash.hpp"
 #include "yap/tx/stateless.hpp"
 #include "yap/wallet/amount.hpp"
 
@@ -20,6 +22,7 @@ namespace yap::cli {
 namespace {
 
 constexpr std::uint64_t kDefaultExpiryWindowMs = 600'000;  // 10 min of consensus time (capped by max_tx_ttl_ms)
+constexpr std::uint64_t kOfflineMaxFee = 100'000;           // 0.1 YAP, as `network` (audit M2.8.5 CLI-9)
 
 struct BuildArgs {
     std::string type = "transfer";
@@ -33,6 +36,7 @@ struct BuildArgs {
     std::string memo;
     std::string chain_id;
     std::string out;
+    std::string max_fee;  // empty = kOfflineMaxFee
     bool yes = false;
 };
 
@@ -171,8 +175,40 @@ void write_hex(const Context& ctx, const std::string& path, ByteView data) {
     write_file_bytes(path, as_bytes(h), ctx.force);
 }
 
+/// Never sign a fee above the local limit (audit M2.8.5 CLI-9): --max-fee (default 0.1 YAP), plus the
+/// account-creation part when the local chain shows that the recipient does not exist yet.
+void enforce_fee_limit(const Context& ctx, const tx::TxBody& b, const std::string& max_fee_text) {
+    const std::uint64_t limit = max_fee_text.empty() ? kOfflineMaxFee : amount_or_fail(max_fee_text, "--max-fee");
+    std::uint64_t creation = 0;
+    if (const auto* t = std::get_if<tx::Transfer>(&b.payload)) {
+        if (const auto local = open_local_chain(ctx, true, false); local && !local->account(t->to)) {
+            creation = local->params().account_creation_fee;
+        }
+    }
+    if (b.fee > limit && b.fee - limit > creation) {
+        throw CliError(kExitRejected, "fee " + wallet::format_amount(b.fee) + " exceeds the local fee limit " +
+                                          wallet::format_amount(limit) +
+                                          (creation ? " plus the account-creation part " + wallet::format_amount(creation)
+                                                    : std::string()) +
+                                          "; nothing was signed (allow it explicitly with --max-fee)");
+    }
+}
+
+/// Both identifiers of a signed transaction (integration contract §3): the YapChain tx_id (history index,
+/// `network query tx-id`) and the CometBFT hash (SHA-256 of the bytes; `network tx`, `network wait`).
+void print_ids(ByteView bytes) {
+    out("tx_id", to_hex(tx::tx_id(bytes)));
+    std::string h = to_hex(crypto::sha256(bytes));
+    for (auto& c : h) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    out("hash", h);
+}
+
 tx::SignedTx sign_body(const Context& ctx, const tx::TxBody& body, const std::string& key_name, bool yes) {
-    if (!yes && ::isatty(STDIN_FILENO) != 0 && ctx.password_file.empty()) {
+    if (!yes) {
+        // Off a terminal (scripts, services) signing needs an explicit --yes, as for `network` (audit M2.8.5 CLI-9).
+        if (::isatty(STDIN_FILENO) == 0 || !ctx.password_file.empty()) {
+            throw CliError(kExitUsage, "not signed: confirm with --yes when not asked on a terminal");
+        }
         std::cerr << "Sign this transaction? [y/N] " << std::flush;
         std::string answer;
         std::getline(std::cin, answer);
@@ -220,19 +256,22 @@ void register_tx(CLI::App& app, Context& ctx) {
     });
 
     auto sign = std::make_shared<std::tuple<std::string, std::string, std::string, bool>>();
+    auto sign_max_fee = std::make_shared<std::string>();
     auto* s = txc->add_subcommand("sign", "Show an unsigned body and sign it with an account key");
     s->add_option("--key", std::get<0>(*sign), "Key name")->required();
     s->add_option("--in", std::get<1>(*sign), "Unsigned body file (hex)")->required();
     s->add_option("--out", std::get<2>(*sign), "Signed transaction file (hex)")->required();
-    s->add_flag("--yes", std::get<3>(*sign), "Do not ask for confirmation on a terminal");
-    s->callback([&ctx, sign] {
+    s->add_flag("--yes", std::get<3>(*sign), "Sign without asking (required when not on a terminal)");
+    s->add_option("--max-fee", *sign_max_fee, "Local fee limit (default 0.1 YAP; integer yip or e.g. 2YAP)");
+    s->callback([&ctx, sign, sign_max_fee] {
         auto body = ycs::decode<tx::TxBody>(read_hex_file(std::get<1>(*sign)));
         if (!body) throw CliError(kExitRejected, "not a transaction body: " + std::string(ycs::to_string(body.error())));
         print_body(*body);  // shown before signing
+        enforce_fee_limit(ctx, *body, *sign_max_fee);
         const auto stx = sign_body(ctx, *body, std::get<0>(*sign), std::get<3>(*sign));
         const Bytes bytes = ycs::encode(stx);
         write_hex(ctx, std::get<2>(*sign), bytes);
-        out("tx_id", to_hex(tx::tx_id(bytes)));
+        print_ids(bytes);
         out("tx_file", std::get<2>(*sign));
     });
 
@@ -244,7 +283,7 @@ void register_tx(CLI::App& app, Context& ctx) {
         if (auto stx = tx::decode_signed_tx(bytes)) {
             out("kind", "signed_transaction");
             print_body(stx->body);
-            out("tx_id", to_hex(tx::tx_id(bytes)));
+            print_ids(bytes);
             const bool sig_ok = crypto::verify_prefixed(stx->body.sender_pubkey, crypto::sign_prefix::kTx,
                                                          ycs::encode(stx->body), stx->signature);
             out("signature", sig_ok ? "valid" : "INVALID");
@@ -269,15 +308,18 @@ void register_tx(CLI::App& app, Context& ctx) {
         args->type = type;
         auto* c = txc->add_subcommand(type, std::string("Build and sign a ") + type + " in one step");
         add_build_options(c, *args, false);
-        c->add_flag("--yes", args->yes, "Do not ask for confirmation on a terminal");
+        c->add_flag("--yes", args->yes, "Sign without asking (required when not on a terminal)");
+        c->add_option("--max-fee", args->max_fee, "Local fee limit (default 0.1 YAP, plus the account-creation part "
+                                                   "for a recipient absent on the local chain)");
         c->callback([&ctx, args] {
             if (args->from.empty()) throw CliError(kExitUsage, "--from <key name> is required to sign");
             const auto body = build_body(ctx, *args);
             print_body(body);
+            enforce_fee_limit(ctx, body, args->max_fee);
             const auto stx = sign_body(ctx, body, args->from, args->yes);
             const Bytes bytes = ycs::encode(stx);
             write_hex(ctx, args->out, bytes);
-            out("tx_id", to_hex(tx::tx_id(bytes)));
+            print_ids(bytes);
             out("tx_file", args->out);
         });
     }

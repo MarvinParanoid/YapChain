@@ -63,7 +63,7 @@ def main(yap):
         check(a.kv("query", "chain")["total_supply"] == str(100 * YAP), "genesis supply")
 
         step(5, "sign a Transfer Alice -> Bob")
-        t1 = a.kv("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "25YAP", "--out", f("t1.hex"))
+        t1 = a.kv("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "25YAP", "--out", f("t1.hex"))
         genesis_ms = int(json.load(open(f("genesis.json")))["genesis_time_ms"])
         # Expiry from the chain's own last block time (the genesis time at height 0) + 10 min, never the local clock;
         # Bob does not exist yet, so the default fee includes the account-creation fee (protocol v2 §6.5).
@@ -83,7 +83,7 @@ def main(yap):
         check(bob_acct["balance_yip"] == str(25 * YAP) and bob_acct["nonce"] == "0", f"bob: {bob_acct}")
 
         step(8, "sign a Burn")
-        t2 = a.kv("tx", "burn", "--from", "alice", "--amount", "2.5YAP", "--out", f("t2.hex"))
+        t2 = a.kv("tx", "burn", "--yes", "--from", "alice", "--amount", "2.5YAP", "--out", f("t2.hex"))
         check(t2["nonce"] == "1", "second nonce from local state")
 
         step(9, "produce the next block")
@@ -157,7 +157,7 @@ def main(yap):
         key_file = os.path.join(f("node-a"), "keys", "alice.json")
         digest = sha(key_file)
         wrong = password_file(d, "definitely not it")
-        out = a.run("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("x.hex"),
+        out = a.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("x.hex"),
                     password_file=wrong, expect=4)
         check("wrong password" in out.stderr and sha(key_file) == digest, "wrong password: refused, file untouched")
         check(not os.path.exists(f("x.hex")), "nothing signed")
@@ -168,7 +168,7 @@ def main(yap):
         os.remove(key_file)
         open(key_file, "w").write(damaged)
         os.chmod(key_file, 0o600)
-        out = a.run("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("x.hex"), expect=4)
+        out = a.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("x.hex"), expect=4)
         check("corrupted" in out.stderr, "damaged ciphertext refused")
         os.remove(key_file)
         open(key_file, "w").write(original[: len(original) // 2])
@@ -177,7 +177,7 @@ def main(yap):
         os.remove(key_file)
         open(key_file, "w").write(original)
         os.chmod(key_file, 0o600)
-        a.run("tx", "transfer", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("x.hex"))  # restored
+        a.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob, "--amount", "1", "--out", f("x.hex"))  # restored
         print("E2E workflow: OK (17/17 steps)")
     finally:
         shutil.rmtree(d)

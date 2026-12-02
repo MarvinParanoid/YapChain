@@ -52,6 +52,13 @@ list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 # specific when the build tree lies inside the source tree).
 set(YAP_PREFIX_MAP_FLAGS "-ffile-prefix-map=${PROJECT_SOURCE_DIR}=." "-ffile-prefix-map=${PROJECT_BINARY_DIR}=build")
 add_compile_options(${YAP_PREFIX_MAP_FLAGS})
+# Version discovery (M2.8.5): the source commit is embedded only when the builder states it (release artifacts:
+# `yapnode.py build` passes it to the image build). It is never guessed at configure time, where it would go stale
+# with later commits; a build without it reports "not recorded".
+set(YAP_GIT_COMMIT "" CACHE STRING "Source commit embedded in yapd and yap (release artifacts); empty = not recorded")
+if(YAP_GIT_COMMIT AND NOT YAP_GIT_COMMIT MATCHES "^[0-9a-f]{40}(-dirty)?$")
+  message(FATAL_ERROR "YAP_GIT_COMMIT must be a full 40-hex commit id, optionally with -dirty")
+endif()
 include(Warnings)
 include(Sanitizers)
 include(Dependencies)

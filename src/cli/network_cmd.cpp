@@ -189,6 +189,11 @@ rpc::Status check_identity(Session& s, bool require) {
         throw CliError(kExitChainMismatch, "the application at " + s.cfg.rpc.value + " reports chain '" +
                                                jstr(chain, "chain_id") + "', expected '" + s.cfg.chain_id.value + "'");
     }
+    if (!s.cfg.genesis_hash.value.empty() && jstr(chain, "genesis_hash") != s.cfg.genesis_hash.value) {
+        throw CliError(kExitChainMismatch, "the application at " + s.cfg.rpc.value + " has genesis hash " +
+                                               jstr(chain, "genesis_hash") + ", expected " + s.cfg.genesis_hash.value +
+                                               " (a different network with the same chain id)");
+    }
     return status;
 }
 
@@ -201,6 +206,8 @@ void add_network_flags(CLI::App* app, NetState& st) {
     app->add_option("--rpc", st.flags.rpc, "CometBFT RPC endpoint, http(s)://host:port (default: config, $YAP_RPC, " +
                                                std::string(kDefaultRpc) + ")");
     app->add_option("--chain-id", st.flags.chain_id, "Expected chain id (default: config, $YAP_CHAIN_ID)");
+    app->add_option("--genesis-hash", st.flags.genesis_hash,
+                    "Expected genesis hash, 64 hex (default: config, $YAP_GENESIS_HASH; unset = not pinned)");
     app->add_option("--connect-timeout-ms", st.flags.connect_timeout_ms, "TCP/TLS connect timeout");
     app->add_option("--read-timeout-ms", st.flags.read_timeout_ms, "Abort when no data arrives for this long");
     app->add_option("--timeout-ms", st.flags.timeout_ms, "Timeout of one RPC request");
@@ -220,6 +227,8 @@ void cmd_config_show(const Context& ctx, const NetState& st) {
     r.str("rpc_source", c.rpc.source);
     r.str("chain_id", c.chain_id.value.empty() ? "(unset)" : c.chain_id.value);
     r.str("chain_id_source", c.chain_id.source);
+    r.str("genesis_hash", c.genesis_hash.value.empty() ? "(not pinned)" : c.genesis_hash.value);
+    r.str("genesis_hash_source", c.genesis_hash.source);
     r.str("address_prefix", c.hrp());
     r.u64("connect_timeout_ms", static_cast<std::uint64_t>(c.connect_timeout_ms.value));
     r.u64("read_timeout_ms", static_cast<std::uint64_t>(c.read_timeout_ms.value));
@@ -452,6 +461,72 @@ void cmd_query_tx(const Context& ctx, const NetState& st, const std::string& has
     report_finalized(r, s.cfg, *t);
     r.finish();
     if (t->code != 0) throw ReportedError(kExitTxFailed, "the transaction was finalized with execution code " + std::to_string(t->code));
+}
+
+/// The application's transaction history (D17) by the YapChain tx_id (integration contract v1). Exit 0 whenever
+/// the node answered; the outcome is in the fields (executed, inclusions).
+void cmd_query_tx_id(const Context& ctx, const NetState& st, const std::string& text) {
+    auto s = open_session(ctx, st);
+    (void)check_identity(s, false);
+    std::string id = text;
+    if (id.size() != 64 || !std::all_of(id.begin(), id.end(), [](char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        })) {
+        throw CliError(kExitRejected, "a tx_id is 64 lower-case hex characters (the YapChain transaction id, not the "
+                                      "CometBFT hash; `yap tx sign` and `network transfer` print both)");
+    }
+    const auto [h, j] = app_query(*s.client, "/tx/" + id);
+    if (jstr(j, "tx_id") != id) throw CliError(kExitNetwork, "the node answered for another tx_id");
+    if (!j.contains("executed") || !j["executed"].is_boolean() || !j.contains("inclusions") || !j["inclusions"].is_array()) {
+        throw CliError(kExitNetwork, "query answer lacks 'executed' or 'inclusions'");
+    }
+    Report r(st.flags.json);
+    r.str("tx_id", id);
+    r.flag("executed", j["executed"].get<bool>());
+    Json incs = Json::array();
+    std::string human;
+    for (const auto& inc : j["inclusions"]) {
+        if (!inc.is_object()) throw CliError(kExitNetwork, "malformed inclusion");
+        const auto code = inc.value("code", Json()).is_number_unsigned() ? inc["code"].get<std::uint64_t>() : 1u << 31;
+        if (code >= (1u << 31) || !inc.value("index", Json()).is_number_unsigned()) {
+            throw CliError(kExitNetwork, "malformed inclusion");
+        }
+        incs.push_back({{"height", jstr(inc, "height")}, {"index", std::to_string(inc["index"].get<std::uint64_t>())},
+                        {"code", std::to_string(code)}, {"code_name", jstr(inc, "code_name")}});
+        human += (human.empty() ? "" : ", ") + jstr(inc, "height") + "/" + std::to_string(inc["index"].get<std::uint64_t>()) +
+                 " " + jstr(inc, "code_name");
+    }
+    r.raw("inclusions", incs, human.empty() ? "none" : human);
+    r.str("note", j["executed"].get<bool>()
+                      ? "executed: final (an executed transaction is never undone)"
+                      : "not executed at this height; not final while its admission window is open — never conclude "
+                        "non-execution before the node's last block time is past expires_at_ms");
+    latest_only(r, h);
+    r.finish();
+}
+
+/// Which transaction executed nonce `nonce` of `address` (D17; integration contract v1).
+void cmd_query_executed(const Context& ctx, const NetState& st, const std::string& address, std::uint64_t nonce) {
+    auto s = open_session(ctx, st);
+    (void)check_identity(s, false);
+    (void)parse_address(s.cfg, address);
+    const auto [h, j] = app_query(*s.client, "/executed/" + address + "/" + std::to_string(nonce));
+    if (jstr(j, "sender") != address || jstr(j, "nonce") != std::to_string(nonce)) {
+        throw CliError(kExitNetwork, "the node answered for another sender or nonce");
+    }
+    if (!j.contains("exists") || !j["exists"].is_boolean()) throw CliError(kExitNetwork, "query answer lacks 'exists'");
+    Report r(st.flags.json);
+    r.str("sender", address);
+    r.u64("nonce", nonce);
+    r.flag("exists", j["exists"].get<bool>());
+    if (j["exists"].get<bool>()) {
+        r.str("tx_id", jstr(j, "tx_id"));
+        r.str("executed_height", jstr(j, "height"));
+        if (!j["index"].is_number_unsigned()) throw CliError(kExitNetwork, "query answer lacks 'index'");
+        r.u64("index", j["index"].get<std::uint64_t>());
+    }
+    latest_only(r, h);
+    r.finish();
 }
 
 // ------------------------------------------------------------------ broadcast (M2.6d)
@@ -723,10 +798,29 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
     const auto nonce = opt_decimal(a.nonce, "--nonce");
     b.nonce = nonce.value_or(acc.nonce);
     const auto expires = opt_decimal(a.expires, "--expires");
-    if (a.ttl_s == 0 || a.ttl_s > 86'400) throw CliError(kExitUsage, "--ttl-s must be 1..86400");
+    // Safe construction after idle periods (integration contract §5, M2.8.5; YapBet M1.5 regression): the newest
+    // block's time T(A) is the commit time of the block before it, so the next block's time can be T(A) + heartbeat
+    // + commit time (301 s measured at the 5 min heartbeat) even when the transaction arrives at once. A window that
+    // short expires before any block can include it. 360 s = the 5 min heartbeat + 60 s.
+    if (a.ttl_s < kMinSafeWindowS || a.ttl_s > 86'400) {
+        throw CliError(kExitUsage, "--ttl-s must be " + std::to_string(kMinSafeWindowS) + "..86400: a shorter window can "
+                                   "close before the next block after an idle heartbeat (docs/integration-contract.md §5); "
+                                   "use --expires for an explicit absolute expiry");
+    }
+    const auto now_ms = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                       std::chrono::system_clock::now().time_since_epoch()).count());
     if (expires) {
         b.expires_at_ms = *expires;
     } else {
+        // Audit M2.8.5 CLI-8: T(A) comes from an unverified node. A chain time well ahead of this machine's clock
+        // would make a post-dated window (valid only later); refused. A chain time behind the clock is normal for an
+        // idle chain (up to about two heartbeats) and only shortens the effective window (reported below).
+        if (chain_time_ms > now_ms + kMaxChainAheadMs) {
+            throw CliError(kExitRejected, "the node's chain time " + std::to_string(chain_time_ms) + " is " +
+                                              std::to_string((chain_time_ms - now_ms) / 1000) + " s ahead of this "
+                                              "machine's clock: a window from it would open later than now; nothing was "
+                                              "signed (check the clock, or use another node, or give --expires)");
+        }
         // Every later block has T >= T(A): the window is open now and within max_tx_ttl_ms (T2).
         const auto t = checked_add(chain_time_ms, std::min(a.ttl_s * 1'000, max_ttl_ms));
         if (!t) throw CliError(kExitRejected, "expiry time overflows");
@@ -785,6 +879,9 @@ void cmd_new_tx(const Context& ctx, const NetState& st, const std::string& kind,
                               : std::string()) +
                "\nexpires_at_ms: " + std::to_string(b.expires_at_ms) +
                " (consensus time; chain time now " + std::to_string(chain_time_ms) +
+               (now_ms > chain_time_ms ? ", " + std::to_string((now_ms - chain_time_ms) / 1000) +
+                                             " s behind this machine's clock (idle or stalled chain)"
+                                       : std::string()) +
                "; the window does not prove when this was signed)\nrpc: " + s.cfg.rpc.value + "\n";
     confirm(a, summary);
 
@@ -1098,6 +1195,17 @@ void register_network(CLI::App& app, Context& ctx) {
     auto* qt = q->add_subcommand("tx", "A finalized transaction by hash (needs the node's tx index)");
     qt->add_option("hash", *qhash, "Transaction hash (CometBFT: SHA-256 of the bytes, hex)")->required();
     qt->callback([&ctx, st, qhash] { guarded(*st, [&] { cmd_query_tx(ctx, *st, *qhash); }); });
+    auto qtxid = std::make_shared<std::string>();
+    auto* qti = q->add_subcommand("tx-id", "Inclusions and execution of a transaction by its YapChain tx_id (the "
+                                           "application's history index; not the CometBFT hash)");
+    qti->add_option("tx_id", *qtxid, "YapChain tx_id (64 lower-case hex)")->required();
+    qti->callback([&ctx, st, qtxid] { guarded(*st, [&] { cmd_query_tx_id(ctx, *st, *qtxid); }); });
+    auto qexa = std::make_shared<std::string>();
+    auto qexn = std::make_shared<std::uint64_t>(0);
+    auto* qex = q->add_subcommand("executed", "Which transaction executed a sender's nonce (application history index)");
+    qex->add_option("address", *qexa, "Sender address")->required();
+    qex->add_option("nonce", *qexn, "Nonce")->required();
+    qex->callback([&ctx, st, qexa, qexn] { guarded(*st, [&] { cmd_query_executed(ctx, *st, *qexa, *qexn); }); });
     auto thash = std::make_shared<std::string>();
     auto* tq = net->add_subcommand("tx", "Same as `query tx`: result of a transaction by hash");
     tq->add_option("hash", *thash, "Transaction hash")->required();

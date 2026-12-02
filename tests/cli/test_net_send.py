@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -48,7 +49,7 @@ def signed(chain=CHAIN, nonce=0, corrupt=False):
 
 
 def main(yap):
-    mode = {"broadcast": "ok", "tx": "missing", "executed": "missing"}
+    mode = {"broadcast": "ok", "tx": "missing", "executed": "missing", "chain_time": CHAIN_TIME_MS}
     sent = []
 
     def handler(method, p):
@@ -56,7 +57,7 @@ def main(yap):
             return ("result", status_result(CHAIN, 77))
         if method == "abci_query":
             if p["path"] == "/chain":
-                return ("result", query_result(chain_answer(CHAIN, 77), 77))
+                return ("result", query_result(chain_answer(CHAIN, 77, block_time_ms=mode["chain_time"]), 77))
             if p["path"] == "/params":
                 return ("result", query_result({"min_fee": "1500", "account_creation_fee": "1000000", "max_tx_ttl_ms": "3600000"}, 77))
             if p["path"].startswith("/executed/"):
@@ -140,6 +141,21 @@ def main(yap):
         check(r.returncode == 0 and len(sent) == n + 1 and j["status"] == "accepted_mempool" and
               j["tx_file"].endswith("t\\xff.hex") and os.path.exists(os.path.join(os.fsencode(home), b"t\xff.hex")),
               f"non-UTF-8 --out after sending: {r.returncode} {r.stdout} {r.stderr}")
+        # safe construction after idle periods (integration contract §5): a window shorter than the 5 min heartbeat
+        # + 60 s can close before the next block (YapBet M1.5: a 301 s jump expired a 300 s window)
+        n = len(sent)
+        r = run("transfer", "--from", "alice", "--to", TO, "--amount", "1", "--ttl-s", "300", "--yes")
+        check(r.returncode == 1 and "--ttl-s must be 360" in r.stderr and len(sent) == n, f"ttl 300 s refused: {r.stderr}")
+        r = run("transfer", "--from", "alice", "--to", TO, "--amount", "1", "--ttl-s", "360", "--yes", "--json")
+        body, _ = tx_ref.decode_tx(sent[-1])
+        check(r.returncode == 0 and body["expires_at_ms"] == CHAIN_TIME_MS + 360_000, f"ttl 360 s: {r.stderr}")
+        # a node whose chain time is ahead of this machine's clock never sets the window (M2.8.5 CLI-8)
+        mode["chain_time"] = int(time.time() * 1000) + 3_600_000
+        n = len(sent)
+        r = run("transfer", "--from", "alice", "--to", TO, "--amount", "1", "--yes")
+        check(r.returncode == 2 and "ahead of this machine's clock" in r.stderr and len(sent) == n,
+              f"future chain time refused: {r.returncode} {r.stderr}")
+        mode["chain_time"] = CHAIN_TIME_MS
         # confirmation is required off a terminal
         n = len(sent)
         r = run("transfer", "--from", "alice", "--to", TO, "--amount", "1")

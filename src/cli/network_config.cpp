@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "network_config.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -17,6 +18,14 @@ using Json = nlohmann::ordered_json;
 
 constexpr long kMaxTimeoutMs = 600'000;
 constexpr std::uint64_t kMaxResponseBytes = 256ull << 20;
+
+void check_genesis_hash(const std::string& h, const std::string& source) {
+    if (h.empty()) return;
+    const bool ok = h.size() == 64 && std::all_of(h.begin(), h.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+    if (!ok) throw CliError(kExitUsage, "genesis hash from " + source + " must be 64 lower-case hex characters");
+}
 
 void check_chain_id(const std::string& id, const std::string& source) {
     if (!tx::is_valid_chain_id(id)) {
@@ -89,6 +98,9 @@ NetworkConfig load_network_config(const Context& ctx) {
         } else if (k == "ca_file") {
             if (!v.is_string()) throw bad();
             c.ca_file = {v.get<std::string>(), src};
+        } else if (k == "genesis_hash") {
+            if (!v.is_string()) throw bad();
+            c.genesis_hash = {v.get<std::string>(), src};
         } else if (k == "max_fee") {
             if (!v.is_string()) throw bad();
             c.max_fee = {parse_max_fee(v.get<std::string>(), path.string()), src};
@@ -103,6 +115,7 @@ NetworkConfig resolve_network_config(const Context& ctx, const NetworkFlags& f) 
     NetworkConfig c = load_network_config(ctx);
     if (const char* e = std::getenv("YAP_RPC"); e != nullptr && *e != '\0') c.rpc = {e, "env"};
     if (const char* e = std::getenv("YAP_CHAIN_ID"); e != nullptr && *e != '\0') c.chain_id = {e, "env"};
+    if (const char* e = std::getenv("YAP_GENESIS_HASH"); e != nullptr && *e != '\0') c.genesis_hash = {e, "env"};
     if (!f.rpc.empty()) c.rpc = {f.rpc, "flag"};
     if (!f.chain_id.empty()) c.chain_id = {f.chain_id, "flag"};
     if (f.connect_timeout_ms) c.connect_timeout_ms = {*f.connect_timeout_ms, "flag"};
@@ -111,6 +124,8 @@ NetworkConfig resolve_network_config(const Context& ctx, const NetworkFlags& f) 
     if (f.max_response_bytes) c.max_response_bytes = {*f.max_response_bytes, "flag"};
     if (!f.ca_file.empty()) c.ca_file = {f.ca_file, "flag"};
     if (!f.max_fee.empty()) c.max_fee = {parse_max_fee(f.max_fee, "--max-fee"), "flag"};
+    if (!f.genesis_hash.empty()) c.genesis_hash = {f.genesis_hash, "flag"};
+    check_genesis_hash(c.genesis_hash.value, c.genesis_hash.source);
 
     if (const auto e = rpc::check_endpoint(c.rpc.value); !e.empty()) {
         throw CliError(kExitUsage, e + " (rpc from " + c.rpc.source + ": '" + c.rpc.value + "')");
@@ -145,6 +160,10 @@ void save_network_config(const Context& ctx, const NetworkFlags& v) {
     if (v.max_response_bytes) j["max_response_bytes"] = *v.max_response_bytes;
     if (!v.ca_file.empty()) j["ca_file"] = std::filesystem::absolute(v.ca_file).string();
     if (!v.max_fee.empty()) j["max_fee"] = std::to_string(parse_max_fee(v.max_fee, "--max-fee"));
+    if (!v.genesis_hash.empty()) {
+        check_genesis_hash(v.genesis_hash, "--genesis-hash");
+        j["genesis_hash"] = v.genesis_hash;
+    }
     std::filesystem::create_directories(ctx.home);
     const std::string text = j.dump(2) + "\n";
     write_file_bytes(path, as_bytes(text), /*overwrite=*/true);

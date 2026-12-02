@@ -406,6 +406,7 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
         j["height"] = u64s(info.last_height);
         j["state_root"] = to_hex(info.last_state_root);
         j["genesis_hash"] = to_hex(engine_.meta().genesis_hash);
+        j["query_api"] = "1";  // version of these query paths (docs/integration-contract.md); additive changes keep it
         j["last_block_time_ms"] = u64s(engine_.meta().last_block_time_ms);
         j["last_change_height"] = u64s(cs.last_change_height);
         j["last_change_time_ms"] = u64s(cs.last_change_time_ms);
@@ -445,8 +446,8 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
         j["balance"] = u64s(a ? a->balance : 0);
         j["nonce"] = u64s(a ? a->nonce : 0);
     } else if (path.starts_with(kTx)) {
-        // Internal history query (ADR-0036; the public SDK/RPC contract is M2.8.5): every finalized inclusion of
-        // the YapChain tx_id, successful or not, and the execution recorded for its (sender, nonce).
+        // History query, integration contract v1 (docs/integration-contract.md): every finalized inclusion of the
+        // YapChain tx_id (not the CometBFT hash), successful or not.
         const auto id = from_hex_fixed<32>(path.substr(kTx.size()));
         if (!id) return query_error(r, QueryCode::BadRequest, "invalid tx_id (64 lower-case hex characters)");
         j["tx_id"] = to_hex(*id);

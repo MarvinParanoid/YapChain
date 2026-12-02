@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """CLI tests for `yap tx` (real binary). Signed bytes are checked with the independent Python
 reference (tools/refgen): YCS decoding, fields, tx_id and the Ed25519 signature."""
+import hashlib
 import os
 import shutil
 import sys
@@ -37,7 +38,7 @@ def main(yap):
         check(b["amount"] == "1.500000 YAP (1500000 yip)" and b["fee"] == "0.001000 YAP (1000 yip)", f"build: {b}")
         ins = cli.kv("tx", "inspect", f("body.hex"))
         check(ins["kind"] == "unsigned_body" and ins["to"] == bob["address"] and ins["nonce"] == "0", f"inspect: {ins}")
-        s1 = cli.kv("tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1.hex"))
+        s1 = cli.kv("tx", "sign", "--yes", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1.hex"))
         check(s1["sender"] == alice["address"], "sign shows the body first")
 
         # Independent verification of the signed bytes.
@@ -53,12 +54,26 @@ def main(yap):
         check(ed25519_ref.verify(body["sender_pubkey"], tx_ref.TX_PREFIX + tx_ref.encode_body(body), sig),
               "reference verifies the Ed25519 signature over the YCS body")
         check(tx_ref.tx_id(raw).hex() == s1["tx_id"], "tx_id matches the reference")
+        # both identifiers, each computed independently (integration contract §3, M2.8.5 CLI-6)
+        check(s1["hash"] == hashlib.sha256(raw).hexdigest().upper() and s1["hash"] != s1["tx_id"].upper(),
+              f"sign prints the CometBFT hash too: {s1.get('hash')}")
+        # off a terminal signing needs --yes (M2.8.5 CLI-9); nothing is written
+        cli.run("tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("noyes.hex"), expect=1)
+        check(not os.path.exists(f("noyes.hex")), "no --yes: nothing signed")
+        # the fee limit (default 0.1 YAP) holds offline too; --max-fee raises it
+        cli.run("tx", "build", "--type", "transfer", "--from", "alice", "--to", bob["address"], "--amount", "1",
+                "--fee", "0.5YAP", *common, "--out", f("bigfee.hex"))
+        cli.run("tx", "sign", "--yes", "--key", "alice", "--in", f("bigfee.hex"), "--out", f("bigfee-s.hex"), expect=2)
+        check(not os.path.exists(f("bigfee-s.hex")), "a fee above the local limit is not signed")
+        cli.run("tx", "sign", "--yes", "--max-fee", "1YAP", "--key", "alice", "--in", f("bigfee.hex"),
+                "--out", f("bigfee-s.hex"))
+        check(os.path.exists(f("bigfee-s.hex")), "--max-fee allows it explicitly")
         check(tx_ref.stateless(raw, CHAIN, tx_ref.TESTNET_PARAMS)[0] == "OK", "reference stateless validation")
 
         # Deterministic: signing the same body again gives identical bytes; one-step transfer too.
-        cli.run("tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1b.hex"))
+        cli.run("tx", "sign", "--yes", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1b.hex"))
         check(read_hex(f("tx1b.hex")) == raw, "re-signing gives the same bytes")
-        cli.run("tx", "transfer", "--from", "alice", "--to", bob["address"], "--amount", "1500000", "--memo",
+        cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob["address"], "--amount", "1500000", "--memo",
                 "for memes", *common, "--out", f("tx1c.hex"))
         check(read_hex(f("tx1c.hex")) == raw, "tx transfer == tx build + tx sign (1.5YAP == 1500000 yip)")
 
@@ -66,7 +81,7 @@ def main(yap):
         check(ins["kind"] == "signed_transaction" and ins["signature"] == "valid", f"inspect signed: {ins}")
 
         # Burn.
-        cli.run("tx", "burn", "--from", "alice", "--amount", "0.000001YAP", *common, "--out", f("burn.hex"))
+        cli.run("tx", "burn", "--yes", "--from", "alice", "--amount", "0.000001YAP", *common, "--out", f("burn.hex"))
         bb, bs = tx_ref.decode_tx(read_hex(f("burn.hex")))
         check(bb["payload"] == {"type": "burn", "amount": 1}, "burn payload")
 
@@ -77,11 +92,11 @@ def main(yap):
         bad_sig = cli.run("tx", "inspect", f("bad.hex"), expect=2)  # shown, but reported as invalid
         check("signature: INVALID" in bad_sig.stdout, "tampered signature")
         # Output files are never overwritten silently (audit M1.5) ...
-        cli.run("tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1.hex"), expect=2)
+        cli.run("tx", "sign", "--yes", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1.hex"), expect=2)
         check(read_hex(f("tx1.hex")) == raw, "existing output untouched")
-        cli.run("--force", "tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1.hex"))  # ... unless forced
+        cli.run("--force", "tx", "sign", "--yes", "--key", "alice", "--in", f("body.hex"), "--out", f("tx1.hex"))  # ... unless forced
         os.symlink(f("victim"), f("link.hex"))
-        cli.run("--force", "tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("link.hex"), expect=3)
+        cli.run("--force", "tx", "sign", "--yes", "--key", "alice", "--in", f("body.hex"), "--out", f("link.hex"), expect=3)
         check(not os.path.exists(f("victim")), "symlinks are not followed")
         open(f("junk.hex"), "w").write("00ff")
         cli.run("tx", "inspect", f("junk.hex"), expect=2)
@@ -91,29 +106,29 @@ def main(yap):
         # Errors.
         last = bob["address"][-1]
         broken = bob["address"][:-1] + ("q" if last != "q" else "p")  # always differs from the original
-        cli.run("tx", "transfer", "--from", "alice", "--to", broken, "--amount", "1", *common,
+        cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", broken, "--amount", "1", *common,
                 "--out", f("x.hex"), expect=2)  # bad address (checksum)
         for amt in ["1.5", "-1", "1e6", "1.0000001YAP", "99999999999999999999999"]:
-            cli.run("tx", "transfer", "--from", "alice", "--to", bob["address"], "--amount", amt, *common,
+            cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob["address"], "--amount", amt, *common,
                     "--out", f("x.hex"), expect=2)
         # Integer options are strict decimal (audit M1.5: CLI11 read 010 as 8 and accepted 0x10, 0b11, 1_000).
         for opt, val in (("--nonce", "010"), ("--nonce", "0x10"), ("--nonce", "0b11"), ("--expires", "1_000"),
                          ("--expires", "0100")):
-            args = ["tx", "transfer", "--from", "alice", "--to", bob["address"], "--amount", "1", "--chain-id", CHAIN,
+            args = ["tx", "transfer", "--yes", "--from", "alice", "--to", bob["address"], "--amount", "1", "--chain-id", CHAIN,
                     "--nonce", "0", "--expires", "50", "--out", f("x.hex")]
             args[args.index(opt) + 1] = val
             cli.run(*args, expect=2)
         for bad_chain in ("Bad Id", "x\nnonce: 999", "-yap", "a" * 33):
-            cli.run("tx", "transfer", "--from", "alice", "--to", bob["address"], "--amount", "1", "--chain-id", bad_chain,
+            cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob["address"], "--amount", "1", "--chain-id", bad_chain,
                     "--nonce", "0", "--expires", "50", "--out", f("x.hex"), expect=2)
-        cli.run("tx", "transfer", "--from", "alice", "--to", bob["address"], "--amount", "007", *common,
+        cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob["address"], "--amount", "007", *common,
                 "--out", f("x.hex"), expect=2)  # leading zeros in amounts
-        cli.run("tx", "transfer", "--from", "alice", "--to", alice["address"], "--amount", "1", *common,
+        cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", alice["address"], "--amount", "1", *common,
                 "--out", f("x.hex"), expect=2)  # self transfer
-        cli.run("tx", "sign", "--key", "bob", "--in", f("body.hex"), "--out", f("x.hex"), expect=2)  # wrong signer
+        cli.run("tx", "sign", "--yes", "--key", "bob", "--in", f("body.hex"), "--out", f("x.hex"), expect=2)  # wrong signer
         wrong = password_file(d, "not the password")
-        cli.run("tx", "sign", "--key", "alice", "--in", f("body.hex"), "--out", f("x.hex"), password_file=wrong, expect=4)
-        cli.run("tx", "transfer", "--from", "alice", "--to", bob["address"], "--amount", "1", "--out", f("x.hex"),
+        cli.run("tx", "sign", "--yes", "--key", "alice", "--in", f("body.hex"), "--out", f("x.hex"), password_file=wrong, expect=4)
+        cli.run("tx", "transfer", "--yes", "--from", "alice", "--to", bob["address"], "--amount", "1", "--out", f("x.hex"),
                 expect=2)  # no local chain and no explicit nonce/expiry/chain id
         check(not os.path.exists(f("x.hex")), "no output file on errors")
         print("tx CLI: OK")
