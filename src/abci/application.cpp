@@ -184,6 +184,14 @@ void Application::handle(const pb::Request& request, pb::Response& response) {
     }
 }
 
+void Application::on_new_session() noexcept {
+    const std::lock_guard lock(mu_);
+    // Transactions admitted by CheckTx in an earlier session are gone with that CometBFT's mempool; keeping their
+    // nonces would refuse a resubmission or a re-signed replacement with ERR_NONCE until the next commit (up to a
+    // heartbeat). Not done on Info: RPC abci_info sends the same request during a session.
+    engine_.reset_check_state();
+}
+
 bool Application::handle_invalid_path_query(const InvalidPathQuery& q, pb::Response& response) {
     const std::lock_guard lock(mu_);
     if (failure_) throw std::runtime_error("application stopped after a fatal error: " + *failure_);

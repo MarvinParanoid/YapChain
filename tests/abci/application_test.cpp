@@ -275,6 +275,8 @@ TEST_CASE("app: InitChain refuses every mismatch and fails stop without writing"
         {"C2: block too small", [](auto& r) { r.mutable_consensus_params()->mutable_block()->set_max_bytes(2'100'000); },
          "rule C2"},
         {"no consensus params", [](auto& r) { r.clear_consensus_params(); }, "consensus_params are missing"},
+        {"block.max_bytes -1 (unbounded reap, audit M2.8.5 C-3)",
+         [](auto& r) { r.mutable_consensus_params()->mutable_block()->set_max_bytes(-1); }, "-1"},
     };
     for (const auto& c : cases) {
         INFO(c.name);
@@ -295,6 +297,27 @@ TEST_CASE("app: InitChain refuses every mismatch and fails stop without writing"
         other.genesis_time_ms += 1000;
         CHECK_THROWS(n.call(init_chain_req(other)));
     }
+}
+
+TEST_CASE("app: a new CometBFT session resets the mempool check state (audit M2.8.5 C-2)", "[abci][app]") {
+    const auto net = small_net();
+    Node n;
+    n.call(init_chain_req(net.genesis));
+    const auto& alice = net.users[0];
+    const auto bob = test::id_of(net.users[1]);
+    const auto t0 = test::transfer_tx(alice, bob, 5'000, 0);
+    const auto t0b = test::transfer_tx(alice, bob, 6'000, 0);  // a re-signed replacement with the same nonce
+    CHECK(n.call(check_req(t0)).check_tx().code() == 0);
+    CHECK(n.call(check_req(t0)).check_tx().code() == static_cast<std::uint32_t>(tx::TxCode::ErrNonce));
+    // CometBFT restarted without a block in between: its new mempool is empty.
+    n.app->on_new_session();
+    CHECK(n.call(check_req(t0b)).check_tx().code() == 0);
+    CHECK(n.call(check_req(t0)).check_tx().code() == static_cast<std::uint32_t>(tx::TxCode::ErrNonce));
+    // Info (also sent by RPC abci_info during a session) does not reset it.
+    ta::Request info;
+    info.mutable_info();
+    (void)n.call(info);
+    CHECK(n.call(check_req(t0)).check_tx().code() == static_cast<std::uint32_t>(tx::TxCode::ErrNonce));
 }
 
 // ------------------------------------------------------------------ one height end to end

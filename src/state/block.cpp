@@ -5,6 +5,7 @@
 
 #include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
+#include "yap/state/economics.hpp"
 #include "yap/state/state_root.hpp"
 
 namespace yap::state {
@@ -62,6 +63,10 @@ BlockResult execute_block(Overlay& block_state, std::string_view chain_id, const
     //    sum of balances (invariant 1) only in debug builds and in verify-state.
     check_supply_invariants(cs, params);
     check_schedule_invariant(cs, params, chain.genesis_supply);
+    // Invariant 6 (EI2), O(1): a period is never closed before it has completed (audit M2.8.5 SS-1).
+    if (cs.closed_periods > completed_periods(params, chain.genesis_time_ms, cs.last_change_time_ms)) {
+        throw FailStop("invariant 6: closed_periods exceeds the periods completed at the last change (EI2)");
+    }
 #ifndef NDEBUG
     check_invariants(block_state);
 #endif

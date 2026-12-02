@@ -84,6 +84,9 @@ public:
     /// `extra` operations (e.g. the dev block itself) are written in the same transaction.
     Hash32 commit(const storage::WriteBatch& extra = {});
 
+    /// Forgets the mempool check state (the nonces and balances of transactions admitted by check_tx since the last
+    /// commit). Called when a new CometBFT session starts: its mempool is empty (audit M2.8.5 C-2).
+    void reset_check_state() noexcept { check_state_.reset(); }
     /// Discards a finalized but uncommitted block (e.g. a dev block rejected after execution).
     void abort_pending() noexcept;
     [[nodiscard]] bool has_pending() const noexcept { return pending_ != nullptr; }

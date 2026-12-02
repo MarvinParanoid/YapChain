@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "yap/state/state.hpp"
+#include "yap/state/economics.hpp"
 #include "yap/state/state_root.hpp"
 #include "yap/tx/transaction.hpp"
 
@@ -63,6 +64,9 @@ Engine::Engine(storage::KvStore& store) : store_(&store), state_view_(store, Tab
     try {
         state::check_supply_invariants(*cs, *params);
         state::check_schedule_invariant(*cs, *params, meta_->genesis_supply);
+        if (cs->closed_periods > state::completed_periods(*params, meta_->genesis_time_ms, cs->last_change_time_ms)) {
+            throw FailStop("invariant 6: closed_periods exceeds the periods completed at the last change (EI2)");
+        }
     } catch (const FailStop& e) {
         throw StoreCorruption(e.what());
     }
@@ -257,8 +261,10 @@ std::uint64_t proposal_tx_cost(std::size_t tx_size) noexcept {
 
 std::string proposal_capacity_error(std::int64_t block_max_bytes, std::int64_t evidence_max_bytes,
                                     std::uint32_t max_tx_bytes) {
-    const std::int64_t b = block_max_bytes == -1 ? kCometMaxBlockSizeBytes : block_max_bytes;
-    if (b <= 0 || b > kCometMaxBlockSizeBytes) return "block.max_bytes must be -1 or in 1..104857600";
+    // -1 is refused (audit M2.8.5 C-3): CometBFT then reaps the whole mempool (up to 1 GiB by default) into one
+    // PrepareProposal request, beyond the 128 MiB ABCI frame limit; every proposer's consensus connection would fail.
+    const std::int64_t b = block_max_bytes;
+    if (b <= 0 || b > kCometMaxBlockSizeBytes) return "block.max_bytes must be in 1..104857600 (-1, unbounded, is refused)";
     if (evidence_max_bytes < 0 || evidence_max_bytes > b) return "evidence.max_bytes must be in 0..block.max_bytes";
     const auto need = static_cast<std::int64_t>(proposal_tx_cost(max_tx_bytes));
     if (b - evidence_max_bytes - kProposalReserveBytes < need) {

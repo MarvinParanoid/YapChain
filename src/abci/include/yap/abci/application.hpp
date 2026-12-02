@@ -48,6 +48,8 @@ public:
     void handle(const tendermint::abci::Request& request, tendermint::abci::Response& response) override;
     /// Audit H1: a Query path that is not UTF-8 is an ordinary BadRequest error, never a fail-stop.
     bool handle_invalid_path_query(const InvalidPathQuery& query, tendermint::abci::Response& response) override;
+    /// Resets the mempool check state: a new CometBFT session starts with an empty mempool (audit M2.8.5 C-2).
+    void on_new_session() noexcept override;
 
     /// The first fatal error, if any.
     [[nodiscard]] std::optional<std::string> failure() const;

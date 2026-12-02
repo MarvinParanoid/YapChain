@@ -4,6 +4,8 @@
 // and the level-1 history check against a block store (D16).
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+
 #include "temp_dir.hpp"
 #include "testnet.hpp"
 #include "yap/chain/history.hpp"
@@ -156,6 +158,15 @@ TEST_CASE("start-up checks refuse inconsistent schema-2 metadata and records (I1
         raw_put(c.store, Table::Results, chain::results_key(7), ycs::encode(rec));
         CHECK_THROWS_AS(chain::Engine(c.store), chain::StoreCorruption);
     }
+    SECTION("a period closed before it completed (invariant 6, EI2; audit M2.8.5 SS-1)") {
+        // closed and skipped both + 1: the issuance schedule (invariant 5) still holds, only EI2 is broken
+        const Bytes k = state::key::chain_state();
+        auto cs = ycs::decode<state::ChainState>(*c.store.get(Table::State, k)).value();
+        cs.closed_periods += 1;
+        cs.skipped_periods += 1;
+        raw_put(c.store, Table::State, k, ycs::encode(cs));
+        CHECK_THROWS_AS(chain::Engine(c.store), chain::StoreCorruption);
+    }
     SECTION("genesis supply of the schedule invariant") {
         auto bad = m;
         bad.genesis_supply += 1;
@@ -199,6 +210,19 @@ TEST_CASE("verify-state refuses damaged history and records in the middle (I1, I
         nobody.fill(0x42);
         raw_put(c.store, Table::Executed, chain::executed_key(nobody, 0),
                 ycs::encode(chain::Execution{rec.txs[0].tx_id, 2, 0}));
+        CHECK_THROWS_AS((void)chain::verify_state(c.store), chain::StoreCorruption);
+    }
+    SECTION("an executed entry redirected to an earlier success of the same sender (audit M2.8.5 ST-1)") {
+        std::vector<std::pair<Bytes, Bytes>> ex;
+        c.store.for_each(Table::Executed, [&](const Bytes& k, const Bytes& v) { ex.emplace_back(k, v); });
+        bool done = false;
+        for (std::size_t i = 0; i + 1 < ex.size() && !done; ++i) {
+            if (std::equal(ex[i].first.begin(), ex[i].first.begin() + 32, ex[i + 1].first.begin())) {
+                raw_put(c.store, Table::Executed, ex[i + 1].first, ex[i].second);  // (s, n+1) -> (s, n)'s tx
+                done = true;
+            }
+        }
+        REQUIRE(done);
         CHECK_THROWS_AS((void)chain::verify_state(c.store), chain::StoreCorruption);
     }
     SECTION("a missing executed entry") {
@@ -249,6 +273,22 @@ TEST_CASE("level-1 history check against the block store (D16)", "[history][d16]
         CHECK_THROWS_AS((void)chain::verify_history(c.store, s, 0, 0), chain::HistoryMismatch);
     }
     CHECK_THROWS_AS((void)chain::verify_history(c.store, ok, 5, 9), std::invalid_argument);
+}
+
+TEST_CASE("D16 binds the executed index to each transaction's own sender and nonce (audit M2.8.5 ST-1)",
+          "[history][d16]") {
+    Chain c;
+    std::vector<std::pair<Bytes, Bytes>> ex;
+    c.store.for_each(Table::Executed, [&](const Bytes& k, const Bytes& v) { ex.emplace_back(k, v); });
+    std::size_t j = 1;
+    while (j < ex.size() && std::equal(ex[0].first.begin(), ex[0].first.begin() + 32, ex[j].first.begin())) ++j;
+    REQUIRE(j < ex.size());
+    // Two senders' entries swapped: every success is still named exactly once, so only the transaction
+    // bytes can show that the keys are wrong.
+    raw_put(c.store, Table::Executed, ex[0].first, ex[j].second);
+    raw_put(c.store, Table::Executed, ex[j].first, ex[0].second);
+    FakeSource ok(c);
+    CHECK_THROWS_AS((void)chain::verify_history(c.store, ok, 0, 0), chain::StoreCorruption);
 }
 
 TEST_CASE("results hash: protobuf encoding of the deterministic fields and RFC 6962", "[history][d16]") {

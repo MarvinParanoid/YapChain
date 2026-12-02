@@ -102,6 +102,7 @@ void Server::accept_loop() {
             continue;
         }
         reap_finished_locked();
+        if (active_.load() == 0) handler_.on_new_session();  // before this connection is served
         ++active_;
         conn_fds_.push_back(fd);
         conn_threads_.emplace_back([this, fd] { serve(fd); });

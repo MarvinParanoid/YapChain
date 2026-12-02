@@ -38,6 +38,8 @@ Request echo(const std::string& m) {
 class TestHandler final : public abci::Handler {
 public:
     std::atomic<int> calls{0};
+    std::atomic<int> sessions{0};
+    void on_new_session() noexcept override { ++sessions; }
     void handle(const Request& req, Response& resp) override {
         ++calls;
         if (req.has_info()) {
@@ -80,6 +82,28 @@ TEST_CASE("server: finished connection threads are joined, not kept until shutdo
     test::AbciClient last(path);  // the next accept joins every finished thread
     CHECK(last.call(echo("x")).echo().message() == "x");
     CHECK(server.tracked_threads() <= 2);  // the live one, and at most one that finished meanwhile
+    server.stop();
+}
+
+TEST_CASE("server: a session starts when a connection arrives while none is open (audit M2.8.5 C-2)",
+          "[abci][server]") {
+    Fixture fx;
+    abci::Server server(fx.opts(), fx.handler);
+    server.start();
+    const std::string path = fx.opts().socket_path.string();
+    {
+        test::AbciClient a(path);
+        CHECK(a.call(echo("a")).echo().message() == "a");
+        test::AbciClient b(path);  // CometBFT's further connections of the same session
+        CHECK(b.call(echo("b")).echo().message() == "b");
+        CHECK(fx.handler.sessions.load() == 1);
+    }
+    for (int i = 0; i < 500 && server.active_connections() != 0; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE(server.active_connections() == 0);
+    test::AbciClient c(path);  // CometBFT restarted
+    CHECK(c.call(echo("c")).echo().message() == "c");
+    CHECK(fx.handler.sessions.load() == 2);
     server.stop();
 }
 

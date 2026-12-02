@@ -40,6 +40,9 @@ public:
     virtual bool handle_invalid_path_query(const InvalidPathQuery& /*query*/, tendermint::abci::Response& /*response*/) {
         return false;
     }
+    /// A connection arrives while none is open: a new client session (CometBFT restarted, its mempool is empty).
+    /// Called before that connection is served. Must not throw.
+    virtual void on_new_session() noexcept {}
 };
 
 struct ServerOptions {

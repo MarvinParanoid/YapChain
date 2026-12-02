@@ -146,6 +146,7 @@ VerifyReport verify_state(const storage::KvStore& live) {
     rep.inclusions = seen;
 
     std::map<crypto::AccountId, std::uint64_t> executed_per_sender;
+    std::map<crypto::AccountId, std::pair<std::uint64_t, std::uint32_t>> last_position;  // (height, index)
     std::size_t executions = 0;
     store.for_each(Table::Executed, [&](const Bytes& k, const Bytes& v) {
         auto e = ycs::decode<Execution>(v);
@@ -154,15 +155,24 @@ VerifyReport verify_state(const storage::KvStore& live) {
         std::copy(k.begin(), k.begin() + 32, sender.begin());
         std::uint64_t nonce = 0;
         for (std::size_t i = 32; i < 40; ++i) nonce = (nonce << 8) | k[i];
-        if (!successes.contains(inclusion_key(e->tx_id, e->height, e->index))) {
-            throw StoreCorruption("executed index entry is not a successful inclusion");
+        // One-to-one (audit M2.8.5 ST-1): each successful inclusion is named by exactly one entry, so an entry
+        // redirected to another (sender, nonce)'s transaction is caught here; that the key is the transaction's
+        // own sender and nonce needs its bytes and is checked by verify_history.
+        if (successes.erase(inclusion_key(e->tx_id, e->height, e->index)) != 1) {
+            throw StoreCorruption("executed index entry is not a successful inclusion, or names one twice");
         }
         auto& next = executed_per_sender[sender];  // keys are ordered: nonces of one sender ascend
         if (nonce != next) throw StoreCorruption("executed nonces of a sender are not contiguous from 0");
         ++next;
+        const std::pair<std::uint64_t, std::uint32_t> pos{e->height, e->index};
+        const auto lp = last_position.find(sender);
+        if (lp != last_position.end() && !(lp->second < pos)) {
+            throw StoreCorruption("executed nonces of a sender are not in block order");
+        }
+        last_position[sender] = pos;
         ++executions;
     });
-    if (executions != successes.size()) throw StoreCorruption("executed index misses successful inclusions");
+    if (!successes.empty()) throw StoreCorruption("executed index misses successful inclusions");
     rep.executions = executions;
     // Every account's nonce is exactly its number of successful executions.
     state_view.for_each_prefix(Bytes{state::ns::kAccount}, [&](const Bytes& k, const Bytes& v) {

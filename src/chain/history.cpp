@@ -6,6 +6,7 @@
 #include "yap/chain/store_layout.hpp"
 #include "yap/common/hex.hpp"
 #include "yap/merkle/merkle.hpp"
+#include "yap/tx/codes.hpp"
 #include "yap/tx/transaction.hpp"
 
 namespace yap::chain {
@@ -113,6 +114,21 @@ HistoryReport verify_history(const storage::KvStore& live, HistorySource& source
         if (blk->txs.size() != rec.txs.size()) mismatch(h, "transaction count differs from the database record");
         for (std::size_t i = 0; i < rec.txs.size(); ++i) {
             if (tx::tx_id(blk->txs[i]) != rec.txs[i].tx_id) mismatch(h, "transaction " + std::to_string(i) + " id differs");
+            if (rec.txs[i].code != static_cast<std::uint32_t>(tx::TxCode::Ok)) continue;
+            // D17 binding (audit M2.8.5 ST-1): the executed index entry of this transaction's own sender and
+            // nonce names exactly this inclusion.
+            const auto stx = tx::decode_signed_tx(blk->txs[i]);
+            if (!stx) mismatch(h, "transaction " + std::to_string(i) + " executed but does not decode");
+            const auto raw = store.get(storage::Table::Executed, executed_key(stx->body.sender(), stx->body.nonce));
+            bool named = false;
+            if (raw) {
+                const auto e = ycs::decode<Execution>(*raw);
+                named = e && *e == Execution{rec.txs[i].tx_id, h, static_cast<std::uint32_t>(i)};
+            }
+            if (!named) {
+                throw StoreCorruption("executed index entry of the sender and nonce of transaction " + std::to_string(i) +
+                                      " at height " + std::to_string(h) + " does not name it");
+            }
         }
         const auto results = source.results(h);
         if (!results || results->size() != rec.txs.size()) mismatch(h, "results differ in count from the database record");
