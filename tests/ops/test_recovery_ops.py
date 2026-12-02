@@ -11,6 +11,7 @@ directory and the archive as they were (fail closed, nothing written).
 """
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -308,7 +309,19 @@ def test_yapnode(tmp):
     c.add_peer(peers[1], "2" * 40)
     use(c)
     dst = os.path.join(tmp, "v0-new")
+    ok, msg = refused(lambda: yapnode.restore(arch, dst, "validator", handover=True), "--no-peers")
+    check(ok and not os.path.exists(dst) and not os.path.exists(yapnode.consumed_record_path(arch)),
+          f"handover restore without peers needs --no-peers (M2.8.5 OPS-1): {msg[:80]}")
+    arch_copy = os.path.join(tmp, "copied-elsewhere.tar")      # the same archive on another host
+    shutil.copyfile(arch, arch_copy)
     yapnode.restore(arch, dst, "validator", handover=True, peers=peers)
+    used = json.load(open(yapnode.consumed_record_path(arch)))
+    check(used["restored_into"] == os.path.abspath(dst) and used["archive_sha256"] == yapnode.sha256_file(arch),
+          f"a handover restore records the archive's use: {used}")
+    ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "again"), "validator", handover=True, peers=peers),
+                      "single-use")
+    check(ok and not os.path.exists(os.path.join(tmp, "again")),
+          f"a handover archive restores once (M2.8.5 OPS-1): {msg[:80]}")
     check(json.loads(pvs_of(dst)) == {"height": "40", "round": 0, "step": 3},
           f"handover restore keeps the archived signing state exactly: {pvs_of(dst)}")
     check(recovery.retired(os.path.join(dst, "cometbft", "data")) is None, "the restored node is not retired")
@@ -330,10 +343,19 @@ def test_yapnode(tmp):
     ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r3"), "validator", handover=True,
                                               signing_floor=99), "no trusted signing-state evidence")
     check(ok and not os.path.exists(os.path.join(tmp, "r3")), f"--handover with a floor refused: {msg[:60]}")
-    c.grow(2, signers=OTHERS + [KEY])   # the retired source was started again and signed 41, 42
-    ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r4"), "validator", handover=True, peers=peers),
-                      "started again")
-    check(ok and not os.path.exists(os.path.join(tmp, "r4")), f"handover after the source signed again: {msg[:80]}")
+    c.grow(2, signers=OTHERS + [KEY])   # the restored instance (or the retired source) signed 41, 42
+    c.grow(30, signers=OTHERS)          # ... and the key is absent from the last 30 commits
+    ok, msg = refused(lambda: yapnode.restore(arch_copy, os.path.join(tmp, "r4"), "validator", handover=True,
+                                              peers=peers), "started again")
+    check(ok and not os.path.exists(os.path.join(tmp, "r4")) and "[41, 42]" in msg,
+          f"a copied archive: every commit since the snapshot is checked, not only the last {recovery.DEFAULT_WINDOW} "
+          f"(M2.8.5 OPS-1): {msg[:100]}")
+    nop = os.path.join(tmp, "nopeers.tar")
+    src3 = os.path.join(tmp, "v3h")
+    tb.make_node(src3)
+    yapnode.backup(src3, nop, handover=True)
+    yapnode.restore(nop, os.path.join(tmp, "single"), "validator", handover=True, no_peers=True)
+    check(os.path.exists(yapnode.consumed_record_path(nop)), "--no-peers (single validator): restored and recorded")
 
     # --- the removed floor restore: refused in every form, nothing written (M2.8.4d Phase 0)
     live = Chain(50)
@@ -411,8 +433,8 @@ def test_yapnode(tmp):
     out = yapnode.recovery_check(k)
     check(any("generate a NEW key" in x for x in out["reasons"]), "missing key: refuse with the H-b explanation")
     running[:] = [src]
-    ok, msg = refused(lambda: yapnode.restore(arch, os.path.join(tmp, "r9"), "validator", handover=True),
-                      "never run two validators")
+    ok, msg = refused(lambda: yapnode.restore(arch_copy, os.path.join(tmp, "r9"), "validator", handover=True,
+                                              no_peers=True), "never run two validators")
     check(ok, f"handover restore while the same key runs on this host: refused: {msg[:70]}")
     running[:] = []
 

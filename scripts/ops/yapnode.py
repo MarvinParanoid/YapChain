@@ -1204,14 +1204,21 @@ def _extract_into(t, files, manifest, tmp, skip=()):
             raise OpsError(f"member {rel!r} changed after verification")
 
 
+def consumed_record_path(archive):
+    """Next to a handover archive: written when it has been restored (a handover archive is single-use)."""
+    return os.path.abspath(archive) + ".consumed.json"
+
+
 def restore(archive, d, as_role, validator_key=None, signing_floor=None, original_decommissioned=False, uid=None,
-            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW):
+            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW, no_peers=False):
     """Restores a backup into a NEW directory. as_role full: the node gets a fresh validator key that is
     in no validator set and a fresh node key unless the backup had one (never signs).
 
     as_role validator: only from a handover archive (docs/operations.md §18, ADR-0037). Its signing state is
     the identity's own last one, taken from the stopped source, which was then retired (trusted evidence T2);
-    it is kept exactly as it is. With peers, refused if the key signed above it. Anything else is refused
+    it is kept exactly as it is. A handover archive is single-use: a successful restore writes
+    <archive>.consumed.json and a second restore of it is refused. Peers (>= 2) are required unless no_peers
+    (a network without another node); they refuse if the key signed any commit since the snapshot's height. Anything else is refused
     (M2.8.4d Phase 0): an ordinary backup's signing state is stale, and a floor derived from peer observations
     does not prove what the lost instance signed. validator_key / signing_floor / original_decommissioned
     (the removed floor restore) are refused with that explanation."""
@@ -1232,6 +1239,20 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
             if handover and not manifest.get("handover"):
                 e.reasons.insert(0, "--handover needs an archive made by `backup --handover`")
             raise OpsError("validator restore refused: " + "; ".join(e.reasons)) from None
+        consumed = consumed_record_path(archive)
+        if os.path.exists(consumed):
+            used = read_json(consumed)
+            raise OpsError(f"this handover archive was already restored into {used.get('restored_into')} at "
+                           f"{used.get('restored_utc')} ({consumed}): a handover archive is single-use — the instance "
+                           "restored from it may have signed since. To move the identity again, stop that instance "
+                           "and run `backup --handover` on its directory (that retires it)")
+        if not os.access(os.path.dirname(consumed), os.W_OK):
+            raise OpsError(f"cannot record the use of this handover archive ({consumed}): copy the archive to a "
+                           "writable directory first")
+        if not peers and not no_peers:
+            raise OpsError("a handover restore checks the key's commit signatures since the snapshot on at least two "
+                           "independent nodes: give --peer URL (twice), or --no-peers only when the network has no "
+                           "other node to ask (a single validator without full nodes)")
     elif as_role != "full":
         raise OpsError("--as must be full or validator")
     node = dict(manifest["node"])
@@ -1294,7 +1315,8 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
                 archived = recovery.read_signing_state(pvs_path)
                 if archived.as_dict() != manifest["handover"].get("signing_state"):
                     raise OpsError("the archived signing state differs from the one the handover recorded")
-                facts = recovery.observe_peers(peers, node["validator_address"], window) if peers else None
+                facts = (recovery.observe_peers(peers, node["validator_address"], window,
+                                                since=archived.height + 1) if peers else None)
                 recovery.check_handover_restore(archived, facts)
             except recovery.Refusal as e:
                 raise OpsError("validator restore refused: " + "; ".join(e.reasons)) from None
@@ -1312,6 +1334,11 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
         want = manifest.get("verify_state", {})
         if vs.get("state_root") != want.get("state_root") or vs.get("height") != want.get("height"):
             raise OpsError(f"restored database verifies as {vs}, backup recorded {want}")
+        if as_role == "validator":
+            # recorded before the directory appears: a restored identity never exists without the record
+            write_json(consumed_record_path(archive), {
+                "archive_sha256": sha256_file(archive), "restored_into": d,
+                "validator_address": node["validator_address"], "restored_utc": node["restored_utc"]}, 0o600)
         if os.path.exists(d):
             os.rmdir(d)
         os.rename(tmp, d)
@@ -1581,6 +1608,8 @@ def main(argv):
     rs.add_argument("--handover", action="store_true", help="restore a handover archive, keeping its signing state")
     rs.add_argument("--peer", action="append", default=[], help="RPC URL of an independent node of the network")
     rs.add_argument("--window", type=int, default=recovery.DEFAULT_WINDOW)
+    rs.add_argument("--no-peers", action="store_true",
+                    help="handover restore without peers: only when the network has no other node to ask")
     sf = sub.add_parser("signing-floor")
     sf.add_argument("--dir", required=True)
     sf.add_argument("--height", type=int, required=True)
@@ -1645,7 +1674,8 @@ def main(argv):
                               "includes_private_keys": m["includes_private_keys"], "files": len(m["files"])}, indent=2))
         elif a.cmd == "restore":
             node, vs = restore(a.archive, a.dir, a.as_role, a.validator_key, a.signing_floor_height,
-                               a.original_decommissioned, peers=a.peer, handover=a.handover, window=a.window)
+                               a.original_decommissioned, peers=a.peer, handover=a.handover, window=a.window,
+                               no_peers=a.no_peers)
             print(json.dumps({"dir": a.dir, "role": node["role"], "node_id": node["node_id"], "verify_state": vs}, indent=2))
         elif a.cmd == "signing-floor":
             print(json.dumps(signing_floor(a.dir, a.height), indent=2))

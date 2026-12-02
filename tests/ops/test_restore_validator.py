@@ -88,8 +88,8 @@ def main():
         with open(os.path.join(twin, "node.json"), "w") as f:
             json.dump(tb.node_record(), f)          # same validator address as the archive
         running[:] = [twin]
-        ok, msg = refused(lambda: yapnode.restore(harch, os.path.join(tmp, "h1"), "validator", handover=True),
-                          "never run two validators with one key")
+        ok, msg = refused(lambda: yapnode.restore(harch, os.path.join(tmp, "h1"), "validator", handover=True,
+                                                  peers=PEERS), "never run two validators with one key")
         check(ok and not os.path.exists(os.path.join(tmp, "h1")), f"a local twin signer refused: {msg[:80]}")
         running[:] = []
         yapnode.restore(harch, os.path.join(tmp, "h2"), "validator", handover=True, peers=PEERS)

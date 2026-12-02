@@ -31,6 +31,7 @@ COMMIT_FLAG = 2              # BlockIDFlagCommit in a commit's signatures
 RETIRED = "RETIRED"          # marker file in the CometBFT data directory of a retired node
 PVS = "priv_validator_state.json"
 DEFAULT_WINDOW = 10          # commits scanned for the key's signatures
+MAX_SCAN = 20_000            # most commits scanned from a given height (about 2 months at the 5 min heartbeat)
 
 
 class Refusal(RuntimeError):
@@ -240,10 +241,11 @@ def _evidence(base, h):
     return (b["block"].get("evidence") or {}).get("evidence") or []
 
 
-def observe_peers(peers, address, window=DEFAULT_WINDOW, min_peers=2):
+def observe_peers(peers, address, window=DEFAULT_WINDOW, min_peers=2, since=None):
     """Facts from peers about `address` (hex, any case). Refuses fewer than min_peers distinct nodes, different
     chain ids, or different block hashes at their common height. Scans the last `window` commits of the highest
-    peer for the key's commit signatures and for evidence. These facts can only refuse: a signature above a
+    peer for the key's commit signatures and for evidence; with `since`, every commit from that height to the tip
+    instead (refused when that is more than MAX_SCAN commits: too old to check). These facts can only refuse: a signature above a
     signing state proves it stale; the absence of a signature proves nothing (prevotes, nil precommits and
     rounds that never committed are not in commits)."""
     address = address.upper()
@@ -280,7 +282,13 @@ def observe_peers(peers, address, window=DEFAULT_WINDOW, min_peers=2):
         raise Refusal(f"peers disagree on the block at height {common}: {hashes}")
     best = max(peers, key=lambda p: st[p]["height"])
     tip = st[best]["height"]
-    lo = max(1, tip - window + 1)
+    if since is not None:
+        lo = max(1, since)
+        if tip - lo + 1 > MAX_SCAN:
+            raise Refusal(f"{tip - lo + 1} commits since height {lo}: more than {MAX_SCAN} cannot be checked against "
+                          f"peers; this snapshot is too old to restore safely")
+    else:
+        lo = max(1, tip - window + 1)
     signed, evidence = [], []
     for h in range(lo, tip + 1):
         _, _, signers = _commit_signers(best, h)
