@@ -1114,8 +1114,13 @@ void cmd_verify_history(const Context& ctx, const NetState& st, const std::strin
     r.u64("blocks", rep.blocks);
     r.u64("transactions", rep.transactions);
     r.flag("next_block_checked", rep.next_block_checked);
-    r.str("note", "consistency with this endpoint's block store only; NOT an authenticated history (commit signatures "
-                  "are not verified, level 2 is deferred)");
+    if (!rep.next_block_checked) {  // audit M2.8.5 ST-4: say what the last height was not compared with
+        r.str("last_height", "the block store has no block above " + std::to_string(rep.to) + ": its state root and "
+                             "result codes were compared only with the block store's results, not with a later header");
+    }
+    r.str("note", "consistency with this endpoint's block store only (headers, results, and the executed index of every "
+                  "successful transaction); NOT an authenticated history (commit signatures are not verified, level 2 "
+                  "is deferred)");
     r.finish();
 }
 
