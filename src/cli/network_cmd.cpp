@@ -44,7 +44,7 @@ class Report {
 public:
     explicit Report(bool json) : json_(json) {}
     void str(const std::string& k, const std::string& v) {
-        j_[k] = v;
+        j_[k] = utf8_safe(v);
         if (!json_) out(k, v);
     }
     void u64(const std::string& k, std::uint64_t v) {
@@ -99,7 +99,7 @@ void guarded(const NetState& st, F&& f, bool sending = false) {
     } catch (const CliError& e) {
         if (st.flags.json) {
             Json j;
-            j["error"] = e.what();
+            j["error"] = utf8_safe(e.what());
             j["exit_code"] = e.code();
             std::cout << j.dump(2) << "\n";
         }
@@ -126,8 +126,14 @@ std::pair<std::uint64_t, Json> app_query(rpc::Client& c, const std::string& path
         throw CliError(q.code == 2 ? static_cast<int>(kExitRejected) : static_cast<int>(kExitNetwork),
                        "query " + path + " failed: code " + std::to_string(q.code) + " " + q.log);
     }
-    Json j = Json::parse(q.value.begin(), q.value.end(), nullptr, false);
-    if (j.is_discarded() || !j.is_object()) throw CliError(kExitNetwork, "query " + path + ": the answer is not a JSON object");
+    bool too_deep = false;
+    const Json::parser_callback_t limit = [&too_deep](int depth, Json::parse_event_t, Json&) {
+        if (depth > rpc::kMaxJsonDepth) too_deep = true;
+        return depth <= rpc::kMaxJsonDepth;
+    };
+    Json j = Json::parse(q.value.begin(), q.value.end(), limit, false);
+    if (too_deep || j.is_discarded() || !j.is_object())
+        throw CliError(kExitNetwork, "query " + path + ": the answer is not a bounded JSON object");
     return {q.height, std::move(j)};
 }
 
@@ -427,7 +433,7 @@ void cmd_query_tx(const Context& ctx, const NetState& st, const std::string& has
     Report r(st.flags.json);
     report_finalized(r, s.cfg, *t);
     r.finish();
-    if (t->code != 0) throw CliError(kExitTxFailed, "the transaction was finalized with execution code " + std::to_string(t->code));
+    if (t->code != 0) throw ReportedError(kExitTxFailed, "the transaction was finalized with execution code " + std::to_string(t->code));
 }
 
 // ------------------------------------------------------------------ broadcast (M2.6d)
@@ -497,6 +503,8 @@ void after_broadcast(Report& r, const std::string& hx, ByteView bytes, F&& f) {
         unknown(e.what());
     } catch (const CliError& e) {
         unknown(e.what());
+    } catch (const std::exception& e) {  // any local failure after sending (audit M2.8.5 CLI-7)
+        unknown(std::string("local error after sending: ") + e.what());
     }
 }
 
@@ -569,9 +577,50 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
             if (t->code != 0) throw ReportedError(kExitTxFailed, "finalized with execution code " + std::to_string(t->code));
             return;
         }
+        // Not in the CometBFT index (lagging, disabled, another node): ask the application which transaction
+        // executed this (sender, nonce) — the D17 index, written in the same commit as the state. Only a
+        // positive answer settles the outcome; anything else stays unknown (exit 8), never "rejected".
+        std::optional<Json> ex;
+        std::string sender_addr;
+        std::uint64_t nonce = 0;
+        try {
+            if (const auto stx = tx::decode_signed_tx(bytes)) {
+                sender_addr = crypto::encode_address(s.cfg.hrp(), stx->body.sender());
+                nonce = stx->body.nonce;
+                ex = app_query(*s.client, "/executed/" + sender_addr + "/" + std::to_string(nonce)).second;
+            }
+        } catch (const std::exception&) {  // the lookup is best effort; without it the outcome stays unknown
+        }
+        const std::string own_id = to_hex(tx::tx_id(bytes));
+        if (ex && ex->value("exists", false) && (*ex)["tx_id"].is_string()) {
+            const std::string executed_id = (*ex)["tx_id"].get<std::string>();
+            if (executed_id == own_id) {
+                r.str("broadcast", "rejected by CheckTx with ERR_NONCE: this transaction was already executed");
+                r.str("status", "finalized");
+                r.str("execution", "executed (application index /executed/" + sender_addr + "/" + std::to_string(nonce) + ")");
+                if ((*ex)["height"].is_string()) r.str("height", (*ex)["height"].get<std::string>());
+                r.finish();
+                return;
+            }
+            r.str("status", "superseded");
+            r.u64("check_tx_code", br.code);
+            r.str("result", std::string(tx::to_string(static_cast<tx::TxCode>(br.code))));
+            r.str("executed_tx_id", executed_id);
+            r.str("execution", "not executed and never will be: nonce " + std::to_string(nonce) +
+                                   " of the sender was used by another transaction (executed_tx_id) signed with the "
+                                   "same key — if that is an earlier attempt of the same payment, the payment is done");
+            r.finish();
+            throw ReportedError(kExitRejected, "superseded: the sender's nonce was used by transaction " + executed_id);
+        }
+        r.str("status", "unknown");
+        r.u64("check_tx_code", br.code);
+        r.str("result", std::string(tx::to_string(static_cast<tx::TxCode>(br.code))));
         r.str("execution", "unknown: ERR_NONCE means the sender's nonce is already used, possibly by this very "
-                           "transaction (not in this node's index); check `yap network tx " + hx + "` before re-sending");
+                           "transaction; neither the transaction index nor the application's executed index of this "
+                           "node settles it — check `yap network tx " + hx + "` before re-sending");
         recovery_advice(r, hx, bytes);
+        r.finish();
+        throw ReportedError(kExitUnknown, "ERR_NONCE without a known executing transaction: outcome unknown" + recheck);
     }
     if (br.code != 0) {
         r.str("status", "rejected");
@@ -583,8 +632,10 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
     }
     r.str("status", "accepted_mempool");
     if (!o.wait) {
-        r.str("note", "accepted into the mempool of " + s.cfg.rpc.value + "; NOT final — confirm with `yap network wait " + hx + "`");
-        r.finish();
+        after_broadcast(r, hx, bytes, [&] {
+            r.str("note", "accepted into the mempool of " + s.cfg.rpc.value + "; NOT final — confirm with `yap network wait " + hx + "`");
+            r.finish();
+        });
         return;
     }
     after_broadcast(r, hx, bytes, [&] { wait_final(s, r, hash, expires, o, bytes); });

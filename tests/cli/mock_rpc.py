@@ -57,8 +57,8 @@ class MockRpc:
                     except (BrokenPipeError, ConnectionResetError):
                         pass
                     return
-                if kind == "raw":
-                    status, data = r[1], r[2]
+                if kind == "raw":  # body bytes, or a function of the request id
+                    status, data = r[1], (r[2](req["id"]) if callable(r[2]) else r[2])
                 elif kind == "result":
                     status, data = 200, json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": r[1]}).encode()
                 else:

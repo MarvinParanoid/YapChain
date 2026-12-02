@@ -34,10 +34,14 @@ def check(cond, msg):
 
 
 def main(yap):
-    mode = {"account": "present", "tx": "found", "block": "ok", "chain": CHAIN}
+    mode = {"account": "present", "tx": "found", "block": "ok", "chain": CHAIN, "status": "ok"}
 
     def handler(method, p):
         if method == "status":
+            if mode["status"] == "deep":
+                # about 200 KB, 100 000 levels: a recursive serialiser overflows the stack on this (CLI-2)
+                n = 100_000
+                return ("raw", 200, lambda i: (b'{"jsonrpc":"2.0","id":%d,"result":{"x":' % i) + b"[" * n + b"]" * n + b"}}")
             return ("result", status_result(CHAIN, 77))
         if method == "abci_query":
             path = p["path"]
@@ -60,6 +64,10 @@ def main(yap):
                 return ("error", -32603, "Internal error", f"tx ({TXH}) not found")
             if mode["tx"] == "noindex":
                 return ("error", -32603, "Internal error", "transaction indexing is disabled")
+            if mode["tx"] == "swapped":
+                # the right hash field, but the bytes of another transaction (CLI-5)
+                return ("result", {"hash": TXH, "height": "70", "index": 0, "tx_result": {"code": 0, "log": ""},
+                                   "tx": base64.b64encode(TXB + b"x").decode()})
             code = 0 if mode["tx"] == "found" else 11
             return ("result", {"hash": TXH, "height": "70", "index": 0, "tx_result": {"code": code, "log": ""},
                                "tx": base64.b64encode(TXB).decode()})
@@ -109,6 +117,17 @@ def main(yap):
         mode["tx"] = "failed"
         r = run("tx", "0x" + TXH)
         check(r.returncode == 9 and "finalized_failed" in r.stdout, f"failed execution -> 9: {r.returncode}")
+        # --json prints exactly one JSON document for a failed execution (M2.8.5 CLI-3)
+        r = run("tx", TXH, "--json")
+        try:
+            j = json.loads(r.stdout)
+        except ValueError as e:
+            j = {"parse_error": str(e)}
+        check(r.returncode == 9 and j.get("status") == "finalized_failed", f"one JSON document: {r.stdout!r}")
+        # the transaction bytes must hash to the requested hash (M2.8.5 CLI-5)
+        mode["tx"] = "swapped"
+        r = run("tx", TXH)
+        check(r.returncode == 6 and "do not hash" in r.stderr, f"swapped tx bytes -> 6: {r.returncode} {r.stderr}")
         mode["tx"] = "missing"
         r = run("tx", TXH)
         check(r.returncode == 7 and "not in this node's transaction index" in r.stderr and "not proof" in r.stderr, f"missing tx -> 7 {r.returncode}")
@@ -117,6 +136,11 @@ def main(yap):
         check(r.returncode == 6 and "indexing is disabled" in r.stderr, f"no indexer -> 6 {r.returncode}")
         r = run("tx", "abc")
         check(r.returncode == 2, f"bad hash -> 2, got {r.returncode}")
+        # a deeply nested answer is refused, not a crash (M2.8.5 CLI-2)
+        mode["status"] = "deep"
+        r = run("status")
+        check(r.returncode == 6 and "nested deeper" in r.stderr, f"deep JSON -> 6: {r.returncode} {r.stderr[-300:]}")
+        mode["status"] = "ok"
 
         r = run("query", "block", "5", "--json")
         j = json.loads(r.stdout)

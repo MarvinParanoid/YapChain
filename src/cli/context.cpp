@@ -105,7 +105,57 @@ void wipe(std::string& secret) noexcept {
     secret.clear();
 }
 
-void out(std::string_view key, std::string_view value) { std::cout << key << ": " << value << "\n"; }
+namespace {
+/// Length of the valid UTF-8 sequence starting at text[i] (RFC 3629: no overlongs, no surrogates,
+/// at most U+10FFFF), or 0.
+std::size_t utf8_len(std::string_view t, std::size_t i) {
+    const auto b = [&](std::size_t k) { return static_cast<unsigned char>(t[k]); };
+    const unsigned char c = b(i);
+    const auto cont = [&](std::size_t k) { return k < t.size() && (b(k) & 0xC0) == 0x80; };
+    if (c < 0x80) return 1;
+    if (c >= 0xC2 && c <= 0xDF) return cont(i + 1) ? 2 : 0;
+    if (c >= 0xE0 && c <= 0xEF) {
+        if (!cont(i + 1) || !cont(i + 2)) return 0;
+        if (c == 0xE0 && b(i + 1) < 0xA0) return 0;
+        if (c == 0xED && b(i + 1) >= 0xA0) return 0;
+        return 3;
+    }
+    if (c >= 0xF0 && c <= 0xF4) {
+        if (!cont(i + 1) || !cont(i + 2) || !cont(i + 3)) return 0;
+        if (c == 0xF0 && b(i + 1) < 0x90) return 0;
+        if (c == 0xF4 && b(i + 1) >= 0x90) return 0;
+        return 4;
+    }
+    return 0;
+}
+
+std::string escape_bytes(std::string_view t, bool controls) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string o;
+    o.reserve(t.size());
+    for (std::size_t i = 0; i < t.size();) {
+        const auto c = static_cast<unsigned char>(t[i]);
+        const std::size_t n = utf8_len(t, i);
+        if (n == 0 || (controls && ((c < 0x20 && c != '\t') || c == 0x7f))) {
+            o += "\\x";
+            o += kHex[c >> 4];
+            o += kHex[c & 0xF];
+            ++i;
+            continue;
+        }
+        o.append(t.substr(i, n));
+        i += n;
+    }
+    return o;
+}
+}  // namespace
+
+std::string terminal_safe(std::string_view text) { return escape_bytes(text, true); }
+std::string utf8_safe(std::string_view text) { return escape_bytes(text, false); }
+
+void out(std::string_view key, std::string_view value) {
+    std::cout << terminal_safe(key) << ": " << terminal_safe(value) << "\n";
+}
 void out(std::string_view key, std::uint64_t value) { std::cout << key << ": " << value << "\n"; }
 
 Bytes read_file_bytes(const std::filesystem::path& path) {

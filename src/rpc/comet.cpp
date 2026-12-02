@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "yap/common/hex.hpp"
+#include "yap/crypto/hash.hpp"
 
 namespace yap::rpc {
 namespace {
@@ -15,8 +16,19 @@ using Json = nlohmann::json;
 [[noreturn]] void bad(const std::string& what) { throw MalformedResponse("malformed RPC response: " + what); }
 
 Json parse_json(const std::string& text) {
-    // No exceptions from the parser itself; reject duplicates implicitly by strict shape checks.
-    Json j = Json::parse(text, nullptr, /*allow_exceptions=*/false);
+    // No exceptions from the parser itself. Nesting is bounded: a node could otherwise send a deeply nested
+    // value that crashes the client by recursion in later serialisation (audit M2.8.5 CLI-2). Values deeper than
+    // kMaxJsonDepth are not built at all and the answer is refused.
+    bool too_deep = false;
+    const Json::parser_callback_t limit = [&too_deep](int depth, Json::parse_event_t, Json&) {
+        if (depth > kMaxJsonDepth) {
+            too_deep = true;
+            return false;
+        }
+        return true;
+    };
+    Json j = Json::parse(text, limit, /*allow_exceptions=*/false);
+    if (too_deep) bad("JSON nested deeper than " + std::to_string(kMaxJsonDepth) + " levels");
     if (j.is_discarded()) bad("not JSON");
     return j;
 }
@@ -457,6 +469,8 @@ std::optional<TxResult> Client::tx(const Hash32& hash) {
     try {
         auto t = parse_tx(call("tx", p.dump()));
         if (t.hash != upper_hex(hash)) bad("tx answer is for a different hash");
+        // The hash field alone is the node's word: the bytes must hash to it (audit M2.8.5 CLI-5).
+        if (crypto::sha256(t.tx) != hash) bad("tx answer: its transaction bytes do not hash to the requested hash");
         return t;
     } catch (const RpcError& e) {
         const std::string want = "tx (" + upper_hex(hash) + ") not found";

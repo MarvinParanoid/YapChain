@@ -48,7 +48,7 @@ def signed(chain=CHAIN, nonce=0, corrupt=False):
 
 
 def main(yap):
-    mode = {"broadcast": "ok", "tx": "missing"}
+    mode = {"broadcast": "ok", "tx": "missing", "executed": "missing"}
     sent = []
 
     def handler(method, p):
@@ -59,6 +59,17 @@ def main(yap):
                 return ("result", query_result(chain_answer(CHAIN, 77), 77))
             if p["path"] == "/params":
                 return ("result", query_result({"min_fee": "1500", "account_creation_fee": "1000000", "max_tx_ttl_ms": "3600000"}, 77))
+            if p["path"].startswith("/executed/"):
+                sender, nonce = p["path"][len("/executed/"):].split("/")
+                e = mode["executed"]
+                if e == "error":
+                    return ("error", -32603, "Internal error", "abci query failed")
+                ans = {"sender": sender, "nonce": nonce, "exists": e != "missing"}
+                if e == "own":
+                    ans.update(tx_id=tx_ref.tx_id(sent[-1]).hex(), height="61", index=0)
+                elif e == "other":
+                    ans.update(tx_id="ab" * 32, height="61", index=1)
+                return ("result", query_result(ans, 77))
             if p["path"].startswith("/account/"):
                 a = p["path"][len("/account/"):]
                 return ("result", query_result({"address": a, "account_id": "00" * 32, "exists": True,
@@ -72,6 +83,8 @@ def main(yap):
                 return ("result", {"code": 0, "log": "", "hash": h})
             if m == "checktx":
                 return ("result", {"code": 10, "log": "ERR_NONCE", "hash": h})
+            if m == "esc":
+                return ("result", {"code": 3, "log": "\x1b[2J\x1b[31mFAKE\x1b[0m\nstatus: finalized\xff", "hash": h})
             if m == "full":
                 return ("error", -32603, "Internal error", "mempool is full: number of txs 5000 (max: 5000)")
             if m == "cache":
@@ -118,6 +131,15 @@ def main(yap):
         check(r.returncode == 0 and body["nonce"] == 9 and body["expires_at_ms"] == 90 and body["fee"] == 2000,
               f"overrides {body}")
         check(open(os.path.join(home, "b.hex")).read().strip() == sent[-1].hex(), "--out writes the signed tx")
+        # an --out path that is not UTF-8 used to break the JSON report after the node had accepted the
+        # transaction (internal error, exit 5, no output; M2.8.5 CLI-7): the report escapes it now
+        n = len(sent)
+        r = run("transfer", "--from", "alice", "--to", TO, "--amount", "1", "--yes", "--json",
+                "--out", os.path.join(home, "t\udcff.hex"))
+        j = json.loads(r.stdout)
+        check(r.returncode == 0 and len(sent) == n + 1 and j["status"] == "accepted_mempool" and
+              j["tx_file"].endswith("t\\xff.hex") and os.path.exists(os.path.join(os.fsencode(home), b"t\xff.hex")),
+              f"non-UTF-8 --out after sending: {r.returncode} {r.stdout} {r.stderr}")
         # confirmation is required off a terminal
         n = len(sent)
         r = run("transfer", "--from", "alice", "--to", TO, "--amount", "1")
@@ -134,14 +156,40 @@ def main(yap):
         mode["broadcast"] = "checktx"
         r = run("send", good, "--json")
         j = json.loads(r.stdout)
-        check(r.returncode == 2 and j["status"] == "rejected" and j["result"] == "ERR_NONCE", f"checktx {r.stdout}")
-        # ERR_NONCE may mean that this very transaction was already executed: never "not executed"
-        check(j.get("execution", "").startswith("unknown"), f"ERR_NONCE without index entry: {j}")
+        # ERR_NONCE may mean that this very transaction was already executed: without an index entry and without
+        # the application's executed index answer the outcome is unknown (exit 8), never "rejected" (M2.8.5 CLI-1)
+        check(r.returncode == 8 and j["status"] == "unknown" and j["result"] == "ERR_NONCE" and
+              j.get("execution", "").startswith("unknown") and "signed_tx" in json.dumps(j), f"checktx {r.stdout}")
+        mode["executed"] = "error"
+        r = run("send", good, "--json")
+        check(r.returncode == 8 and json.loads(r.stdout)["status"] == "unknown", f"executed query fails {r.stdout}")
+        # the application's executed index names this very transaction: executed
+        mode["executed"] = "own"
+        r = run("send", good, "--json")
+        j = json.loads(r.stdout)
+        check(r.returncode == 0 and j["status"] == "finalized" and j["execution"].startswith("executed"),
+              f"ERR_NONCE, executed per /executed: {r.returncode} {r.stdout}")
+        # ... names another transaction of the same sender and nonce: this one can never execute
+        mode["executed"] = "other"
+        r = run("send", good, "--json")
+        j = json.loads(r.stdout)
+        check(r.returncode == 2 and j["status"] == "superseded" and j["executed_tx_id"] == "ab" * 32,
+              f"ERR_NONCE, superseded: {r.returncode} {r.stdout}")
+        mode["executed"] = "missing"
         mode["tx"] = "found"
         r = run("send", good, "--json")
         j = json.loads(r.stdout)
         check(r.returncode == 0 and j["status"] == "finalized" and "already executed" in j.get("broadcast", ""),
               f"ERR_NONCE of an executed transaction: {r.returncode} {r.stdout}")
+        mode["tx"] = "missing"
+        # node strings reach a terminal escaped: no control sequence, no forged line (M2.8.5 CLI-4)
+        mode["broadcast"] = "esc"
+        r = run("send", good)
+        check(r.returncode == 2 and "\x1b" not in r.stdout + r.stderr and
+              not any(l.strip() == "status: finalized" for l in r.stdout.splitlines()) and
+              "\\x1b[2J" in r.stdout, f"escaped node log: {r.stdout!r}")
+        r = run("send", good, "--json")
+        check(r.returncode == 2 and json.loads(r.stdout)["log"].startswith("\x1b[2J"), f"JSON keeps the log: {r.stdout!r}")
         mode["tx"] = "missing"
         mode["broadcast"] = "full"
         r = run("send", good)

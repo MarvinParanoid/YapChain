@@ -19,6 +19,9 @@
 
 namespace yap::rpc {
 
+/// Deepest JSON nesting accepted from a node (CometBFT answers use fewer than 10 levels).
+inline constexpr int kMaxJsonDepth = 64;
+
 /// The node answered with a JSON-RPC error object.
 class RpcError : public std::runtime_error {
 public:

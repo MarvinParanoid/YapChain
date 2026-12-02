@@ -52,28 +52,28 @@ int main(int argc, char** argv) {
     } catch (const CLI::ParseError& e) {
         return app.exit(e) == 0 ? kExitOk : kExitUsage;
     } catch (const CliError& e) {
-        std::cerr << "error: " << e.what() << "\n";
+        std::cerr << "error: " << terminal_safe(e.what()) << "\n";
         return e.code();
     } catch (const yap::dev::BlockRejected& e) {
-        std::cerr << "error: block rejected: " << e.what() << "\n";
+        std::cerr << "error: block rejected: " << terminal_safe(e.what()) << "\n";
         return kExitRejected;
     } catch (const yap::merkle::SmtCorruption& e) {
-        std::cerr << "storage error: " << e.what() << "\n";
+        std::cerr << "storage error: " << terminal_safe(e.what()) << "\n";
         return kExitStorage;
     } catch (const std::filesystem::filesystem_error& e) {
-        std::cerr << "storage error: " << e.what() << "\n";
+        std::cerr << "storage error: " << terminal_safe(e.what()) << "\n";
         return kExitStorage;
     } catch (const yap::chain::IncompatibleSchema& e) {
-        std::cerr << "storage error: " << e.what() << "\n";
+        std::cerr << "storage error: " << terminal_safe(e.what()) << "\n";
         return kExitStorage;
     } catch (const yap::storage::StorageError& e) {
-        std::cerr << "storage error: " << e.what() << "\n";
+        std::cerr << "storage error: " << terminal_safe(e.what()) << "\n";
         return kExitStorage;
     } catch (const yap::FailStop& e) {
-        std::cerr << "fatal: " << e.what() << "\n";
+        std::cerr << "fatal: " << terminal_safe(e.what()) << "\n";
         return kExitStorage;
     } catch (const std::exception& e) {
-        std::cerr << "internal error: " << e.what() << "\n";
+        std::cerr << "internal error: " << terminal_safe(e.what()) << "\n";
         return kExitInternal;
     }
 }

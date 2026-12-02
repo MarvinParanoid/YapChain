@@ -56,6 +56,11 @@ struct Context {
 void wipe(std::string& secret) noexcept;
 
 /// One "key: value" line on stdout (stable, machine-friendly output).
+/// Text from outside (node answers, file names) made safe for a terminal: control bytes (< 0x20 except tab,
+/// and 0x7f) and bytes that are not valid UTF-8 become `\xNN`; everything else is unchanged.
+[[nodiscard]] std::string terminal_safe(std::string_view text);
+/// Valid UTF-8 for JSON output: bytes that are not valid UTF-8 become `\xNN` (the JSON encoder escapes controls).
+[[nodiscard]] std::string utf8_safe(std::string_view text);
 void out(std::string_view key, std::string_view value);
 void out(std::string_view key, std::uint64_t value);
 
