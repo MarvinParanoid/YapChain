@@ -216,11 +216,20 @@ def node_mounts(d, config_ro=False):
     return m
 
 
+def same_dir(a, b):
+    """The same node directory, also through a symlink or a relative path (M2.8.5 OPS-6)."""
+    return os.path.realpath(a) == os.path.realpath(b)
+
+
 def containers_of(d):
-    """Containers (any state) that belong to the node directory d (compose label io.yapchain.node-dir)."""
-    r = run([DOCKER, "ps", "-a", "--filter", f"label=io.yapchain.node-dir={os.path.abspath(d)}",
-             "--format", "{{.ID}}"], check=False)
-    ids = r.stdout.split()
+    """Containers (any state) that belong to the node directory d (compose label io.yapchain.node-dir), matched by
+    real path so that a symlinked or differently spelled --dir still finds them."""
+    r = run([DOCKER, "ps", "-a", "--filter", "label=io.yapchain.node-dir",
+             "--format", '{{.ID}} {{.Label "io.yapchain.node-dir"}}'], check=False)
+    if r.returncode != 0:
+        raise OpsError(f"cannot list containers: {r.stderr.strip()[:200]}")
+    ids = [line.split(" ", 1)[0] for line in r.stdout.splitlines()
+           if " " in line and same_dir(line.split(" ", 1)[1].strip(), d)]
     if not ids:
         return []
     info = json.loads(run([DOCKER, "inspect"] + ids).stdout)
@@ -244,7 +253,7 @@ def local_signers(validator_address, exclude=None):
     """Running node directories on this host whose validator address equals `validator_address`."""
     out = []
     for nd in running_node_dirs():
-        if exclude and os.path.abspath(nd) == os.path.abspath(exclude):
+        if exclude and same_dir(nd, exclude):
             continue
         try:
             other = read_json(os.path.join(nd, "node.json"))
@@ -309,6 +318,10 @@ def require_space(path, need, what):
     return avail
 
 
+class LockHeld(OpsError):
+    """yapd's database lock is held: a yapd uses the database (never a sign of a broken database)."""
+
+
 class LmdbLock:
     """Holds yapd's lock file (flock on <yapd>/data/yap.lock) SHARED while a backup or restore touches the
     database: yapd takes it exclusively, so this proves that no yapd uses it and that none can start
@@ -327,7 +340,7 @@ class LmdbLock:
         except BlockingIOError:
             os.close(self.fd)
             self.fd = None
-            raise OpsError(f"{self.path} is held: a yapd is using this database") from None
+            raise LockHeld(f"{self.path} is held: a yapd is using this database") from None
         return self
 
     def __exit__(self, *exc):
@@ -1490,6 +1503,9 @@ def recovery_check(d, peers=(), window=recovery.DEFAULT_WINDOW):
     try:
         f["app_height"], vs = _app_height(d, node)
         f["verify_state"] = vs
+    except LockHeld as e:
+        f["app_height"] = None
+        out["reasons"].append(f"{e}: stop that yapd first (the node is not stopped)")
     except OpsError as e:
         f["app_height"] = None
         out["reasons"].append(f"verify-state failed: {e}; the application database needs a resync")
@@ -1546,6 +1562,8 @@ def resync(d, peers=(), window=recovery.DEFAULT_WINDOW):
         app_h = None
         try:
             app_h, _ = _app_height(d, node)
+        except LockHeld as e:   # a running yapd, not a broken database: never quarantine a live node's data
+            raise recovery.Refusal(f"{e}; stop it first") from None
         except OpsError:
             app_h = None   # a broken database is what a resync repairs; the zero-state check then relies on peers
         state = recovery.check_resync(node["role"], os.path.join(cdata, recovery.PVS), cdata, app_h, facts)

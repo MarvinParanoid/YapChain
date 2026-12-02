@@ -9,6 +9,7 @@ double-sign-check and recovery-check with the container calls stubbed and peers 
 Every refusal reason is exercised, and every refused operation is checked to leave the signing state, the node
 directory and the archive as they were (fail closed, nothing written).
 """
+import fcntl
 import json
 import os
 import shutil
@@ -419,6 +420,22 @@ def test_yapnode(tmp):
     os.remove(os.path.join(fresh, "yapd", "data", "data.mdb"))
     out = yapnode.recovery_check(fresh)
     check(not any("give --peer" in r for r in out["reasons"]), f"a never-started validator is not refused: {out}")
+
+    # --- a held yapd lock is a running node, not a broken database (M2.8.5 OPS-6): resync never quarantines it
+    lk = os.path.join(tmp, "vlocked")
+    tb.make_node(lk)
+    lock_fd = os.open(os.path.join(lk, "yapd", "data", "yap.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    try:
+        ok, msg = refused(lambda: yapnode.resync(lk), "is held")
+        check(ok and os.path.exists(os.path.join(lk, "yapd", "data", "data.mdb")) and
+              not os.path.exists(os.path.join(lk, "quarantine")), f"resync of a live database refused: {msg[:80]}")
+        out = yapnode.recovery_check(lk)
+        check(out["verdict"] == "refuse" and any("stop that yapd" in r for r in out["reasons"]),
+              f"recovery-check of a live database: refuse, not 'needs a resync': {out['reasons']}")
+    finally:
+        os.close(lock_fd)
+    check(yapnode.same_dir(lk, os.path.join(tmp, ".", "vlocked")), "node directories compare by real path")
 
     # --- signing-floor: raised only on top of an existing, non-zero state (never synthesized)
     fl = os.path.join(tmp, "vfloor")
