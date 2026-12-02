@@ -152,6 +152,30 @@ def main():
         check(yapnode.load_node(dst)["role"] == "full", "restored node record says full")
         check(json.load(open(os.path.join(dst, "cometbft/data/priv_validator_state.json")))["height"] == "0",
               "fresh signing state for the fresh key")
+        # a full node restored from a backup WITH keys gets a new P2P identity unless asked (audit L15)
+        kb = os.path.join(tmp, "keys.tar")
+        yapnode.backup(src, kb, include_keys=True)
+        orig_nk = open(os.path.join(src, "cometbft/config/node_key.json")).read()
+        yapnode.restore(kb, os.path.join(tmp, "fresh-nk"), "full")
+        check(open(os.path.join(tmp, "fresh-nk", "cometbft/config/node_key.json")).read() != orig_nk,
+              "restore --as full: fresh node key by default (audit L15)")
+        yapnode.restore(kb, os.path.join(tmp, "kept-nk"), "full", keep_node_key=True)
+        check(open(os.path.join(tmp, "kept-nk", "cometbft/config/node_key.json")).read() == orig_nk,
+              "restore --as full --keep-node-key keeps the archived node key")
+        # a malformed handover record is a clean refusal, not a traceback (M2.8.5 OPS-L)
+        bad_h = os.path.join(tmp, "bad-handover.tar")
+        with tarfile.open(kb) as t:
+            members = [(ti, t.extractfile(ti).read() if ti.isreg() else None) for ti in t.getmembers()
+                       if ti.name != "MANIFEST.json"]
+            man = json.load(t.extractfile("MANIFEST.json"))
+        man["handover"] = "yes"
+        tar_with(bad_h, members, manifest=man)
+        try:
+            yapnode.restore(bad_h, os.path.join(tmp, "bad-h"), "validator", handover=True, no_peers=True)
+            check(False, "a malformed handover record was accepted")
+        except yapnode.OpsError as e:
+            check("malformed handover" in str(e) and not os.path.exists(os.path.join(tmp, "bad-h")),
+                  f"malformed handover record refused: {str(e)[:70]}")
 
         # ---- malicious archives
         victim_dir = os.path.join(tmp, "victim")

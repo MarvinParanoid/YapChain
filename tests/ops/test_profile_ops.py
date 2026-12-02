@@ -98,6 +98,14 @@ def main():
         yapnode.configure(d, gpath, timeout_commit="1s")
         check(interval(d) == "1s", "a second re-run keeps it too")
 
+        # bind addresses go into compose.env: only IP addresses (M2.8.5 OPS-L)
+        for bad in ("127.0.0.1\nEXTRA=1", "localhost", ""):
+            try:
+                yapnode.configure(d, gpath, rpc_bind=bad)
+                check(False, f"rpc bind {bad!r} accepted")
+            except yapnode.OpsError as e:
+                check("not an IP address" in str(e), f"rpc bind {bad!r} refused")
+
         # an explicit heartbeat replaces it
         yapnode.configure(d, gpath, heartbeat="5m")
         check(interval(d) == "5m", f"an explicit heartbeat replaces it (got {interval(d)})")

@@ -436,6 +436,14 @@ def test_yapnode(tmp):
     finally:
         os.close(lock_fd)
     check(yapnode.same_dir(lk, os.path.join(tmp, ".", "vlocked")), "node directories compare by real path")
+    lock_fd = os.open(os.path.join(lk, "yapd", "data", "yap.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    try:
+        ok, msg = refused(lambda: yapnode.retire(lk, "test"), "is held")
+        check(ok and recovery.retired(os.path.join(lk, "cometbft", "data")) is None,
+              f"retire while a yapd holds the database: refused (M2.8.5 OPS-L): {msg[:60]}")
+    finally:
+        os.close(lock_fd)
 
     # --- signing-floor: raised only on top of an existing, non-zero state (never synthesized)
     fl = os.path.join(tmp, "vfloor")

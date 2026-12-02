@@ -39,6 +39,7 @@ import datetime
 import fcntl
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -563,6 +564,14 @@ def configure(d, genesis_path, genesis_sha256=None, peers=(), external_address="
     the default for a node configured for the first time."""
     d = os.path.abspath(d)
     node = load_node(d)
+    for name, addr in (("--rpc-bind", rpc_bind), ("--p2p-bind", p2p_bind)):   # written into compose.env
+        try:
+            ipaddress.ip_address(addr)
+        except ValueError:
+            raise OpsError(f"{name} {addr!r} is not an IP address") from None
+    if not ipaddress.ip_address(rpc_bind).is_loopback:
+        log(f"warning: --rpc-bind {rpc_bind} publishes the unauthenticated CometBFT RPC beyond this host; put a "
+            "TLS reverse proxy with access control in front of it (docs/operations.md)")
     # Map size: an explicit value, else the one already configured (never lowered by re-running configure),
     # else the default. yapd itself never shrinks a database that recorded more (ADR-0032 §1).
     previous_map = read_compose_env(d).get("YAPD_MAP_SIZE_MIB")
@@ -1247,9 +1256,10 @@ def consumed_record_path(archive):
 
 
 def restore(archive, d, as_role, validator_key=None, signing_floor=None, original_decommissioned=False, uid=None,
-            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW, no_peers=False):
+            gid=None, peers=(), handover=False, window=recovery.DEFAULT_WINDOW, no_peers=False, keep_node_key=False):
     """Restores a backup into a NEW directory. as_role full: the node gets a fresh validator key that is
-    in no validator set and a fresh node key unless the backup had one (never signs).
+    in no validator set and a fresh node key (a new P2P identity; audit L15), unless keep_node_key (replacing a
+    lost full node under its old node ID; the original must then never run again).
 
     as_role validator: only from a handover archive (docs/operations.md §18, ADR-0037). Its signing state is
     the identity's own last one, taken from the stopped source, which was then retired (trusted evidence T2);
@@ -1260,6 +1270,9 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
     does not prove what the lost instance signed. validator_key / signing_floor / original_decommissioned
     (the removed floor restore) are refused with that explanation."""
     manifest = verify_backup(archive)
+    if "handover" in manifest and not (isinstance(manifest["handover"], dict)
+                                       and isinstance(manifest["handover"].get("signing_state"), dict)):
+        raise OpsError(f"{archive}: malformed handover record in the manifest")
     d = os.path.abspath(d)
     if os.path.exists(d) and os.listdir(d):
         raise OpsError(f"{d} exists and is not empty; restore only into a new directory")
@@ -1306,7 +1319,8 @@ def restore(archive, d, as_role, validator_key=None, signing_floor=None, origina
             if _read_manifest(t, mm, archive) != manifest:
                 raise OpsError(f"{archive}: changed after verification")
             _extract_into(t, files, manifest, tmp,
-                          skip=(KEY_FILES[0], retired_member) if as_role == "full" else ())
+                          skip=(KEY_FILES[0], retired_member) + (() if keep_node_key else (KEY_FILES[1],))
+                          if as_role == "full" else ())
         for sub in ("cometbft/config", "cometbft/data", "yapd", "abci"):
             os.makedirs(os.path.join(tmp, sub), mode=0o700, exist_ok=True)
         cfg = os.path.join(tmp, "cometbft", "config")
@@ -1473,7 +1487,8 @@ def retire(d, reason):
     require_stopped(d)
     if not reason or not reason.strip():
         raise OpsError("--reason is required")
-    rec = recovery.write_retired(os.path.join(d, "cometbft", "data"), reason.strip())
+    with LmdbLock(os.path.join(d, "yapd", "data")):   # no yapd uses this directory (M2.8.5 OPS-L)
+        rec = recovery.write_retired(os.path.join(d, "cometbft", "data"), reason.strip())
     log(f"{d} is RETIRED: it never starts again (the entrypoint refuses it)")
     return rec
 
@@ -1680,6 +1695,8 @@ def main(argv):
     rs.add_argument("--handover", action="store_true", help="restore a handover archive, keeping its signing state")
     rs.add_argument("--peer", action="append", default=[], help="RPC URL of an independent node of the network")
     rs.add_argument("--window", type=int, default=recovery.DEFAULT_WINDOW)
+    rs.add_argument("--keep-node-key", action="store_true",
+                    help="--as full: keep the archived node key (replace a lost full node under its node ID)")
     rs.add_argument("--no-peers", action="store_true",
                     help="handover restore without peers: only when the network has no other node to ask")
     sf = sub.add_parser("signing-floor")
@@ -1749,7 +1766,7 @@ def main(argv):
         elif a.cmd == "restore":
             node, vs = restore(a.archive, a.dir, a.as_role, a.validator_key, a.signing_floor_height,
                                a.original_decommissioned, peers=a.peer, handover=a.handover, window=a.window,
-                               no_peers=a.no_peers)
+                               no_peers=a.no_peers, keep_node_key=a.keep_node_key)
             print(json.dumps({"dir": a.dir, "role": node["role"], "node_id": node["node_id"], "verify_state": vs}, indent=2))
         elif a.cmd == "signing-floor":
             print(json.dumps(signing_floor(a.dir, a.height, a.peer, a.window), indent=2))
