@@ -400,3 +400,50 @@ TEST_CASE("differential: CheckTx and block execution give the same code at the s
         CHECK(checked == executed);
     }
 }
+
+// Integration contract §5 (M2.8.5; YapBet M1.5 regression): at an idle chain the newest block's time T(A) is the
+// commit time of the block before it, so the next block's time is about T(A) + heartbeat + commit time even when a
+// transaction arrives at once (301 s measured at the 5 min heartbeat). A window narrower than that closes before
+// any block can include the transaction; consensus semantics stay as they are: the transaction is refused, never
+// executed late, and its non-execution is final once a block time passes expires_at_ms.
+TEST_CASE("expiry across an idle heartbeat jump and a quorum stall (integration contract §5)", "[engine][expiry]") {
+    const auto g = genesis();
+    storage::MemoryStore store;
+    chain::Engine e(store);
+    e.init_chain(g);
+    (void)e.finalize_block(ctx(g, 1, {}));
+    e.commit();
+    const std::uint64_t t_a = kTestTime;  // T(A): the newest block's (stale) time a client sees during the idle interval
+    const auto narrow = transfer_tx(kAlice, id_of(kBob), 1, 0, 1000, t_a + 300'000);  // a 300 s window
+    const auto safe = transfer_tx(kBob, id_of(kAlice), 1, 0, 1000, t_a + 360'000);    // heartbeat + 60 s
+    CHECK(e.check_tx(narrow).code == TxCode::Ok);  // admitted: its window is open at T(A)
+    CHECK(e.check_tx(safe).code == TxCode::Ok);
+
+    // The next block after the idle heartbeat: T(A) + 301 s.
+    auto next = ctx(g, 2, {});
+    next.time_ms = t_a + 301'000;
+    CHECK(e.prepare_proposal(next, {narrow, safe}, 1'000'000) == std::vector<Bytes>{safe});
+    next.txs = {narrow, safe};  // even if a proposer included it, it cannot execute
+    const auto r = e.finalize_block(next);
+    REQUIRE(r.tx_results.size() == 2);
+    CHECK(r.tx_results[0].code == TxCode::ErrExpired);
+    CHECK(r.tx_results[1].code == TxCode::Ok);
+    e.commit();
+    CHECK(e.check_tx(narrow).code == TxCode::ErrExpired);  // final: every later block time is later still
+
+    // A quorum stall of three hours: the first block after it jumps past a one-hour window signed before the stall.
+    const auto before_stall = transfer_tx(kAlice, id_of(kBob), 1, 0, 1000, next.time_ms + 3'600'000);
+    CHECK(e.check_tx(before_stall).code == TxCode::Ok);
+    auto resumed = ctx(g, 3, {before_stall});
+    resumed.time_ms = next.time_ms + 3 * 3'600'000;
+    const auto r3 = e.finalize_block(resumed);
+    REQUIRE(r3.tx_results.size() == 1);
+    CHECK(r3.tx_results[0].code == TxCode::ErrExpired);
+    CHECK(r3.settled);  // the stall's periods are settled (bounded catch-up), independent of the transaction
+    e.commit();
+
+    // Consensus time never goes backwards: a block before T(A) is a fail-stop, nothing applied.
+    auto backwards = ctx(g, 4, {});
+    backwards.time_ms = resumed.time_ms - 1;
+    CHECK_THROWS_AS((void)e.finalize_block(backwards), FailStop);
+}
