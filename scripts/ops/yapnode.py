@@ -19,7 +19,7 @@ state or a populated database; conflicting input is an error.
   yapnode.py backup     --dir D --out FILE.tar [--include-keys | --handover]
   yapnode.py verify-backup FILE.tar
   yapnode.py restore    --archive FILE.tar --dir NEWDIR --as full | --as validator --handover [--peer URL...]
-  yapnode.py signing-floor --dir D --height H
+  yapnode.py signing-floor --dir D --height H --peer URL --peer URL
   yapnode.py recovery-check --dir D [--peer URL...] [--window N]   (read-only; M2.8.4d)
   yapnode.py resync     --dir D [--peer URL...]     (keeps the signing state, quarantines the rest)
   yapnode.py retire     --dir D --reason TEXT       (this node never starts again)
@@ -1385,11 +1385,33 @@ def _raise_floor(path, height):
     return new
 
 
-def signing_floor(d, height):
+def signing_floor(d, height, peers=(), window=recovery.DEFAULT_WINDOW):
+    """Raises this node's own signing state (never lowers it). Safe only on top of the node's latest state (T1): on
+    a stale state (a VM snapshot, an old copy) a floor at the peers' tip would hide the staleness that
+    `recovery-check` refuses, and the node could sign at tip + 1 where the lost instance already voted
+    (M2.8.5 OPS-5). Hence: refused for a RETIRED node, peers (>= 2) are required, and refused when they show this
+    key's commit signatures above the current state. Recorded in node.json."""
     d = os.path.abspath(d)
-    load_node(d)
+    node = load_node(d)
     require_stopped(d)
-    return _raise_floor(os.path.join(d, "cometbft", "data", "priv_validator_state.json"), int(height))
+    cdata = os.path.join(d, "cometbft", "data")
+    path = os.path.join(cdata, "priv_validator_state.json")
+    if recovery.retired(cdata) is not None:
+        raise OpsError("signing floor refused: the node is RETIRED and never starts again")
+    if not peers:
+        raise OpsError("signing floor refused: give --peer URL (twice) so that a stale signing state is refused "
+                       "before it is raised (a floor must never hide staleness)")
+    try:
+        facts = recovery.observe_peers(list(peers), node["validator_address"], window)
+        recovery.check_start(node["role"], path, cdata, None, facts)
+    except recovery.Refusal as e:
+        raise OpsError("signing floor refused: " + "; ".join(e.reasons)) from None
+    new = _raise_floor(path, int(height))
+    node.setdefault("signing_floors", []).append({
+        "height": int(height), "peer_tip": facts["tip"],
+        "applied_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    write_json(os.path.join(d, "node.json"), node)
+    return new
 
 
 # ------------------------------------------------------------------ validator recovery (M2.8.4d)
@@ -1435,9 +1457,11 @@ def retire(d, reason):
 
 
 def _app_height(d, node):
+    """(height, verify-state) of the application database; (None, None) when there is none: an absent database
+    says nothing about the node's history (it may have been lost), so it never counts as height 0 (M2.8.5 OPS-4)."""
     data = os.path.join(d, "yapd", "data")
     if not os.path.exists(os.path.join(data, "data.mdb")):
-        return 0, None
+        return None, None
     with LmdbLock(data):
         vs = _verify_state(os.path.join(d, "yapd"), node["uid"], node["gid"])
     return int(vs.get("height") or 0), vs
@@ -1489,6 +1513,12 @@ def recovery_check(d, peers=(), window=recovery.DEFAULT_WINDOW):
             recovery.check_start(node["role"], os.path.join(cdata, recovery.PVS), cdata, f["app_height"], facts)
         except recovery.Refusal as e:
             out["reasons"] += [r for r in e.reasons if r not in out["reasons"]]
+        cmt_history = bool({"blockstore.db", "state.db", "cs.wal"} & set(f["cometbft_data"]))
+        st = f["signing_state"]
+        zero = (st["height"], st["round"], st["step"]) == (0, 0, 0)
+        if node["role"] == "validator" and zero and f["app_height"] is None and cmt_history and not facts:
+            out["reasons"].append("zero signing state, CometBFT data present and no application database: give --peer "
+                                  "so that a reset signing state can be told from a validator that never signed")
     elif f["retired"] is not None:
         out["reasons"].append("node is retired")
     if out["reasons"]:
@@ -1628,6 +1658,8 @@ def main(argv):
     sf = sub.add_parser("signing-floor")
     sf.add_argument("--dir", required=True)
     sf.add_argument("--height", type=int, required=True)
+    sf.add_argument("--peer", action="append", default=[], help="RPC URL of an independent node (at least two)")
+    sf.add_argument("--window", type=int, default=recovery.DEFAULT_WINDOW)
     rc = sub.add_parser("recovery-check")
     rc.add_argument("--dir", required=True)
     rc.add_argument("--peer", action="append", default=[])
@@ -1693,7 +1725,7 @@ def main(argv):
                                no_peers=a.no_peers)
             print(json.dumps({"dir": a.dir, "role": node["role"], "node_id": node["node_id"], "verify_state": vs}, indent=2))
         elif a.cmd == "signing-floor":
-            print(json.dumps(signing_floor(a.dir, a.height), indent=2))
+            print(json.dumps(signing_floor(a.dir, a.height, a.peer, a.window), indent=2))
         elif a.cmd == "recovery-check":
             r = recovery_check(a.dir, a.peer, a.window)
             print(json.dumps(r, indent=2))

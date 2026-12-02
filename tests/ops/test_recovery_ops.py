@@ -399,20 +399,58 @@ def test_yapnode(tmp):
         check(ok and not os.path.exists(os.path.join(tmp, name)) and pvs_of(src2) == before,
               f"validator restore of an ordinary backup {sorted(kw)}: refused, nothing written: {msg[:70]}")
 
+    # --- a zero signing state with CometBFT history and the application database lost (M2.8.5 OPS-4): the missing
+    # database is "unknown", not height 0, so neither recovery-check nor resync accepts it without peers
+    use(Chain(40))
+    zl = os.path.join(tmp, "vzero-lost")
+    tb.make_node(zl)
+    write(os.path.join(zl, "cometbft", "data", recovery.PVS), '{"height": "0", "round": 0, "step": 0}')
+    os.remove(os.path.join(zl, "yapd", "data", "data.mdb"))
+    out = yapnode.recovery_check(zl)
+    check(out["verdict"] == "refuse" and out["facts"]["app_height"] is None and
+          any("give --peer" in r for r in out["reasons"]), f"recovery-check: zero state, database lost: {out['reasons']}")
+    ok, msg = refused(lambda: yapnode.resync(zl), "give --peer")
+    check(ok and os.path.exists(os.path.join(zl, "cometbft", "data", "blockstore.db")),
+          f"resync: zero state, database lost, no peers: refused, nothing moved: {msg[:80]}")
+    fresh = os.path.join(tmp, "vfresh")    # never started: only the signing state in cometbft/data
+    tb.make_node(fresh)
+    write(os.path.join(fresh, "cometbft", "data", recovery.PVS), '{"height": "0", "round": 0, "step": 0}')
+    shutil.rmtree(os.path.join(fresh, "cometbft", "data", "blockstore.db"))
+    os.remove(os.path.join(fresh, "yapd", "data", "data.mdb"))
+    out = yapnode.recovery_check(fresh)
+    check(not any("give --peer" in r for r in out["reasons"]), f"a never-started validator is not refused: {out}")
+
     # --- signing-floor: raised only on top of an existing, non-zero state (never synthesized)
     fl = os.path.join(tmp, "vfloor")
     tb.make_node(fl)
-    yapnode.signing_floor(fl, 90)
+    fc = Chain(40)
+    fc.add_peer(peers[0], "1" * 40)
+    fc.add_peer(peers[1], "2" * 40)
+    use(fc)
+    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90), "give --peer")
+    check(ok and json.loads(pvs_of(fl))["height"] == "40", f"floor without peers refused (M2.8.5 OPS-5): {msg[:60]}")
+    yapnode.signing_floor(fl, 90, peers)
     check(json.loads(pvs_of(fl)) == recovery.floor_state(90), f"floor raised on an existing state: {pvs_of(fl)}")
-    yapnode.signing_floor(fl, 50)
+    check(json.load(open(os.path.join(fl, "node.json")))["signing_floors"][-1]["height"] == 90, "the floor is recorded")
+    yapnode.signing_floor(fl, 50, peers)
     check(json.loads(pvs_of(fl)) == recovery.floor_state(90), "never lowered")
     write(os.path.join(fl, "cometbft", "data", recovery.PVS), '{"height": "0", "round": 0, "step": 0}')
-    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90), "signing state is zero")
+    # refused either as zero or because the peers show the key above it: never raised
+    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90, peers), "signing floor refused")
     check(ok and json.loads(pvs_of(fl))["height"] == "0", f"floor on a zero state refused: {msg[:70]}")
     os.remove(os.path.join(fl, "cometbft", "data", recovery.PVS))
-    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90), "missing")
+    ok, msg = refused(lambda: yapnode.signing_floor(fl, 90, peers), "missing")
     check(ok and not os.path.exists(os.path.join(fl, "cometbft", "data", recovery.PVS)),
           f"floor on a missing state refused, nothing created: {msg[:70]}")
+    # a stale state (a VM snapshot: the key signed above it) is never raised: that would hide the staleness
+    st = os.path.join(tmp, "vstale")
+    tb.make_node(st)                      # signing state 40
+    fc.grow(3, signers=OTHERS + [KEY])    # the lost instance signed 41..43
+    ok, msg = refused(lambda: yapnode.signing_floor(st, 100, peers), "signing floor refused")
+    check(ok and json.loads(pvs_of(st))["height"] == "40", f"floor on a stale state refused (M2.8.5 OPS-5): {msg[:90]}")
+    yapnode.retire(st, "decommissioned for the test")
+    ok, msg = refused(lambda: yapnode.signing_floor(st, 100, peers), "RETIRED")
+    check(ok, f"floor on a retired node refused: {msg[:60]}")
     yapnode.double_sign_check(src2, 7)
     check(yapnode.configured_double_sign_check(os.path.join(src2, "cometbft", "config", "config.toml")) == 7,
           "double-sign-check sets the start-up check")
