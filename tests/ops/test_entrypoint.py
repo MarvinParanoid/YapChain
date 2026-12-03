@@ -77,6 +77,51 @@ def main():
         rc, ran, err = run()
         check(rc != 0 and not ran and "RETIRED" in err, f"default start of a retired node refused: {err[-100:]}")
 
+        # M2.9.1: only the supported configuration starts (gRPC listener, libp2p, remote signer, CMT_* overrides)
+        os.remove(os.path.join(home, "data", "RETIRED"))
+        open(os.path.join(home, "data", "priv_validator_state.json"), "w").write("{}")
+        open(os.path.join(home, "config", "genesis.json"), "w").write('{"app_state": {"params": {"max_tx_bytes": 1024}}}')
+        base = {"": {"proxy_app": '"unix:///run/yap/abci/yapd.sock"', "priv_validator_laddr": '""'},
+                "rpc": {"laddr": '"tcp://0.0.0.0:26657"', "grpc_laddr": '""'},
+                "p2p.libp2p": {"enabled": "false"},
+                "mempool": {"recheck": "true", "type": '"flood"', "max_tx_bytes": "1048576", "max_txs_bytes": "67108864"},
+                "consensus": {"create_empty_blocks_interval": '"5m0s"'}}
+
+        def write_config(over=None):
+            cfg = {k: dict(v) for k, v in base.items()}
+            for (sec, key), val in (over or {}).items():
+                cfg[sec][key] = val
+            text = "".join(f"{k} = {v}\n" for k, v in cfg[""].items())
+            for sec, kv in cfg.items():
+                if sec:
+                    text += f"\n[{sec}]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())
+            open(os.path.join(home, "config", "config.toml"), "w").write(text)
+        probe_ok = script + ".probe"
+        with open(script) as f:
+            t2 = f.read().replace("/usr/local/bin/yap-abci-probe", "/bin/true")
+        with open(probe_ok, "w") as f:
+            f.write(t2)
+
+        def start(env_extra=None):
+            if os.path.exists(log):
+                os.remove(log)
+            env = {"PATH": "/usr/bin:/bin", "CMTHOME": home}
+            env.update(env_extra or {})
+            r = subprocess.run(["sh", probe_ok], capture_output=True, text=True, env=env)
+            return r.returncode, open(log).read() if os.path.exists(log) else "", r.stderr
+        write_config()
+        rc, ran, err = start()
+        check(rc == 0 and ran.startswith("start"), f"the supported configuration starts: {rc} {ran!r} {err[-200:]}")
+        for over, word in (({("rpc", "grpc_laddr"): '"tcp://0.0.0.0:9090"'}, "grpc_laddr"),
+                           ({("p2p.libp2p", "enabled"): "true"}, "libp2p"),
+                           ({("", "priv_validator_laddr"): '"tcp://0.0.0.0:26659"'}, "priv_validator_laddr")):
+            write_config(over)
+            rc, ran, err = start()
+            check(rc != 0 and not ran and word in err, f"M2.9.1 {word} refused: {rc} {err[-160:]}")
+        write_config()
+        rc, ran, err = start({"CMT_RPC_GRPC_LADDR": "tcp://0.0.0.0:9090"})
+        check(rc != 0 and not ran and "CMT_RPC_GRPC_LADDR" in err, f"M2.9.1 CMT_* environment override refused: {err[-160:]}")
+
     if FAILS:
         print(f"{len(FAILS)} failure(s)", file=sys.stderr)
         return 1

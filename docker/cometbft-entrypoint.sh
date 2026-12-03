@@ -99,6 +99,17 @@ case "$(value consensus create_empty_blocks_interval)" in
     ''|0|0s|0ms|-*) die "consensus.create_empty_blocks_interval must be positive (hybrid block production, ADR-0033)";;
 esac
 
+# Supported configuration only (M2.9.1, compensating controls for the CometBFT dependency findings): the gRPC
+# listener (the only user of golang.org/x/net/http2 and google.golang.org/grpc server code), the experimental go-libp2p
+# transport (the only user of pion/dtls, pion/stun) and a remote signer (FilePV only, ADR-0037) are refused. CometBFT
+# also reads CMT_* environment overrides (viper): none is accepted, so the file above is the whole configuration.
+[ -z "$(value rpc grpc_laddr)" ] || die "rpc.grpc_laddr must be empty: the gRPC listener is not a supported configuration (M2.9.1)"
+[ "$(value p2p.libp2p enabled)" != "true" ] || die "p2p.libp2p.enabled must be false: the experimental go-libp2p transport is not supported (M2.9.1)"
+[ -z "$(value '' priv_validator_laddr)" ] || die "priv_validator_laddr must be empty: only the file signer is supported (ADR-0037)"
+if env | grep -q '^CMT_'; then
+    die "CMT_* environment overrides are refused ($(env | sed -n 's/^\(CMT_[A-Za-z0-9_]*\)=.*/\1/p' | tr '\n' ' ')): configuration comes from config.toml only"
+fi
+
 echo "cometbft-entrypoint: waiting for yapd on ${socket} (up to ${wait_ms} ms)" >&2
 /usr/local/bin/yap-abci-probe --socket "$socket" --wait-ms "$wait_ms" \
     || die "yapd does not answer on ${socket}; not starting CometBFT"
