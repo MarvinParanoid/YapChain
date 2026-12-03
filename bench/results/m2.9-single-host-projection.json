@@ -1,0 +1,56 @@
+{
+  "kind": "PROJECTION [X] from M2.8.4e measured inputs (p4f: 4 validators + 1 full node on one host) plus single-host extras [A]",
+  "extras_gb": {
+    "wal_reserve_5_nodes": 5.42113792,
+    "postgresql_yapbet": 10.0,
+    "container_logs": 2.0,
+    "images": 1.5,
+    "os_and_packages": 6.0,
+    "reserve": 10.0
+  },
+  "free_fraction_kept": 0.3,
+  "rows": {
+    "100/day | bursty": {
+      "chain_data_gb_per_year": 3.01,
+      "years_until_160gb_keeps_30pct_free": 18.2,
+      "years_until_80gb_keeps_30pct_free": 5.0,
+      "disk_needed_for_5y_gb": 80.0
+    },
+    "100/day | isolated": {
+      "chain_data_gb_per_year": 4.48,
+      "years_until_160gb_keeps_30pct_free": 12.3,
+      "years_until_80gb_keeps_30pct_free": 3.3,
+      "disk_needed_for_5y_gb": 94.6
+    },
+    "1000/day | bursty": {
+      "chain_data_gb_per_year": 7.08,
+      "years_until_160gb_keeps_30pct_free": 7.7,
+      "years_until_80gb_keeps_30pct_free": 2.1,
+      "disk_needed_for_5y_gb": 120.7
+    },
+    "1000/day | isolated": {
+      "chain_data_gb_per_year": 21.75,
+      "years_until_160gb_keeps_30pct_free": 2.5,
+      "years_until_80gb_keeps_30pct_free": 0.6,
+      "disk_needed_for_5y_gb": 267.4
+    },
+    "10000/day | bursty": {
+      "chain_data_gb_per_year": 47.78,
+      "years_until_160gb_keeps_30pct_free": 1.1,
+      "years_until_80gb_keeps_30pct_free": 0.3,
+      "disk_needed_for_5y_gb": 527.7
+    },
+    "10000/day | isolated": {
+      "chain_data_gb_per_year": 194.49,
+      "years_until_160gb_keeps_30pct_free": 0.2,
+      "years_until_80gb_keeps_30pct_free": 0.0,
+      "disk_needed_for_5y_gb": 1994.8
+    },
+    "idle | idle": {
+      "chain_data_gb_per_year": 2.56,
+      "years_until_160gb_keeps_30pct_free": 21.5,
+      "years_until_80gb_keeps_30pct_free": 5.8,
+      "disk_needed_for_5y_gb": 75.5
+    }
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "kind": "MEASURED (local rehearsal, one developer host; heartbeat of the deployment as configured)",
+  "project": "yapm29",
+  "host_cpus": 16,
+  "idle": {
+    "samples": 25,
+    "containers": {
+      "yapm29-faucet-1": {
+        "mem_mib_max": 23.6,
+        "mem_mib_mean": 22.4,
+        "cpu_pct_mean": 0.89,
+        "cpu_pct_max": 5.36
+      },
+      "yapm29-fullnode0-1": {
+        "mem_mib_max": 47.1,
+        "mem_mib_mean": 45.6,
+        "cpu_pct_mean": 0.3,
+        "cpu_pct_max": 0.68
+      },
+      "yapm29-fullnode0-yapd-1": {
+        "mem_mib_max": 2.6,
+        "mem_mib_mean": 1.6,
+        "cpu_pct_mean": 0.01,
+        "cpu_pct_max": 0.06
+      },
+      "yapm29-gateway-1": {
+        "mem_mib_max": 11.6,
+        "mem_mib_mean": 11.2,
+        "cpu_pct_mean": 0.06,
+        "cpu_pct_max": 1.37
+      },
+      "yapm29-validator0-1": {
+        "mem_mib_max": 49.3,
+        "mem_mib_mean": 47.8,
+        "cpu_pct_mean": 0.28,
+        "cpu_pct_max": 0.74
+      },
+      "yapm29-validator0-yapd-1": {
+        "mem_mib_max": 3.0,
+        "mem_mib_mean": 1.5,
+        "cpu_pct_mean": 0.19,
+        "cpu_pct_max": 2.48
+      },
+      "yapm29-validator1-1": {
+        "mem_mib_max": 49.2,
+        "mem_mib_mean": 47.3,
+        "cpu_pct_mean": 0.26,
+        "cpu_pct_max": 0.67
+      },
+      "yapm29-validator1-yapd-1": {
+        "mem_mib_max": 2.1,
+        "mem_mib_mean": 1.5,
+        "cpu_pct_mean": 0.01,
+        "cpu_pct_max": 0.04
+      },
+      "yapm29-validator2-1": {
+        "mem_mib_max": 48.4,
+        "mem_mib_mean": 47.6,
+        "cpu_pct_mean": 0.26,
+        "cpu_pct_max": 0.67
+      },
+      "yapm29-validator2-yapd-1": {
+        "mem_mib_max": 2.8,
+        "mem_mib_mean": 1.6,
+        "cpu_pct_mean": 0.35,
+        "cpu_pct_max": 2.47
+      },
+      "yapm29-validator3-1": {
+        "mem_mib_max": 54.6,
+        "mem_mib_mean": 53.5,
+        "cpu_pct_mean": 0.27,
+        "cpu_pct_max": 0.69
+      },
+      "yapm29-validator3-yapd-1": {
+        "mem_mib_max": 2.1,
+        "mem_mib_mean": 1.5,
+        "cpu_pct_mean": 0.32,
+        "cpu_pct_max": 2.44
+      }
+    },
+    "total_mem_mib_max": 290.4,
+    "total_mem_mib_mean": 283.1,
+    "total_cpu_pct_mean": 3.2,
+    "total_cpu_pct_max": 9.0,
+    "load1_max": 2.11
+  },
+  "load": {
+    "samples": 50,
+    "containers": {
+      "yapm29-faucet-1": {
+        "mem_mib_max": 23.6,
+        "mem_mib_mean": 22.6,
+        "cpu_pct_mean": 0.51,
+        "cpu_pct_max": 6.73
+      },
+      "yapm29-fullnode0-1": {
+        "mem_mib_max": 56.7,
+        "mem_mib_mean": 53.4,
+        "cpu_pct_mean": 1.06,
+        "cpu_pct_max": 3.34
+      },
+      "yapm29-fullnode0-yapd-1": {
+        "mem_mib_max": 2.6,
+        "mem_mib_mean": 1.8,
+        "cpu_pct_mean": 0.16,
+        "cpu_pct_max": 2.09
+      },
+      "yapm29-gateway-1": {
+        "mem_mib_max": 11.6,
+        "mem_mib_mean": 11.5,
+        "cpu_pct_mean": 0.0,
+        "cpu_pct_max": 0.01
+      },
+      "yapm29-validator0-1": {
+        "mem_mib_max": 60.9,
+        "mem_mib_mean": 56.4,
+        "cpu_pct_mean": 0.63,
+        "cpu_pct_max": 1.18
+      },
+      "yapm29-validator0-yapd-1": {
+        "mem_mib_max": 2.5,
+        "mem_mib_mean": 1.7,
+        "cpu_pct_mean": 0.15,
+        "cpu_pct_max": 2.19
+      },
+      "yapm29-validator1-1": {
+        "mem_mib_max": 60.8,
+        "mem_mib_mean": 56.7,
+        "cpu_pct_mean": 0.67,
+        "cpu_pct_max": 2.66
+      },
+      "yapm29-validator1-yapd-1": {
+        "mem_mib_max": 2.2,
+        "mem_mib_mean": 1.7,
+        "cpu_pct_mean": 0.07,
+        "cpu_pct_max": 0.12
+      },
+      "yapm29-validator2-1": {
+        "mem_mib_max": 57.2,
+        "mem_mib_mean": 53.6,
+        "cpu_pct_mean": 0.73,
+        "cpu_pct_max": 2.56
+      },
+      "yapm29-validator2-yapd-1": {
+        "mem_mib_max": 2.4,
+        "mem_mib_mean": 1.7,
+        "cpu_pct_mean": 0.39,
+        "cpu_pct_max": 2.57
+      },
+      "yapm29-validator3-1": {
+        "mem_mib_max": 64.1,
+        "mem_mib_mean": 59.7,
+        "cpu_pct_mean": 0.62,
+        "cpu_pct_max": 0.95
+      },
+      "yapm29-validator3-yapd-1": {
+        "mem_mib_max": 2.2,
+        "mem_mib_mean": 1.7,
+        "cpu_pct_mean": 0.07,
+        "cpu_pct_max": 0.1
+      }
+    },
+    "total_mem_mib_max": 342.4,
+    "total_mem_mib_mean": 322.3,
+    "total_cpu_pct_mean": 5.1,
+    "total_cpu_pct_max": 13.4,
+    "load1_max": 3.7,
+    "transactions": {
+      "ok": 602,
+      "failed": 0
+    }
+  },
+  "disk_growth_bytes": {
+    "fullnode0": 8138752,
+    "validator0": 7516160,
+    "validator1": 7348224,
+    "validator2": 7462912,
+    "validator3": 7471104
+  },
+  "disk_total_bytes": 54661120
+}
