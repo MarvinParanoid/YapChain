@@ -65,9 +65,13 @@ An item is admitted only when it is checked, not when it is planned.
   only via handover.
 
 ## F. Integration (YapBet beta)
-- [ ] [core] Integration contract v1 (integration-contract.md) and its conformance test green in CI.
+- [ ] [core] Integration contract v1, clarification revision 1 (integration-contract.md, M2.8.5a) and its conformance
+  tests (`integration:live_contract`, `cli:contract_consumer`) green in CI on the published revision.
 - [ ] [next] YapBet runs its own conformance suite against the testnet RPC: identity pin, fee bounds, windows
-  ≥ 360 s, the non-execution proof, ambiguous outcomes resolved by query, never by re-signing.
+  ≥ 360 s, the non-execution proof by the safe observation procedure (contract §6.3), deposit scanning by inclusion
+  (§7.2), ambiguous outcomes resolved by query, never by re-signing.
+- [ ] [next] Every financial service on the testnet (the faucet, YapBet's gateway) runs the financial-service
+  profile: chain id and genesis hash both configured, fail closed otherwise (contract §2.1).
 - [ ] [next] Minimal faucet (rate-limited, testnet funds only) and the operational tooling it needs.
 - [ ] [owner] The beta's value at risk: testnet YAP only, no real-money convertibility.
 
