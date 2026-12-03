@@ -1,0 +1,149 @@
+{
+  "comment": "PROPOSED exceptions for docs/security/m2.9.1-cometbft-dependencies.md. NOT approved: the release gate reads only deploy/security/exceptions.json and only entries with owner_approved true. To approve, the owner copies an entry there and sets owner_approved and approved_on.",
+  "exceptions": [
+    {
+      "id": "GHSA-7c2r-jhm9-43vf",
+      "package": "github.com/pion/dtls/v2",
+      "reason": "libp2p WebRTC transport only; p2p.libp2p.enabled=false is enforced by the entrypoint; no fix exists (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GHSA-7c2r-jhm9-43vf",
+      "package": "github.com/pion/dtls/v3",
+      "reason": "libp2p WebRTC transport only; disabled and enforced (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GHSA-jm57-r6vj-mwg9",
+      "package": "github.com/pion/dtls/v2",
+      "reason": "libp2p WebRTC transport only; disabled and enforced; no fix exists (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GHSA-jm57-r6vj-mwg9",
+      "package": "github.com/pion/dtls/v3",
+      "reason": "libp2p WebRTC transport only; disabled and enforced (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6612",
+      "package": "golang.org/x/net",
+      "reason": "x/net/http2 server only via the gRPC listener; rpc.grpc_laddr empty is enforced (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6603",
+      "package": "golang.org/x/net",
+      "reason": "as GO-2026-6612 (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6610",
+      "package": "golang.org/x/net",
+      "reason": "as GO-2026-6612; no reverse proxy (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6611",
+      "package": "golang.org/x/net",
+      "reason": "as GO-2026-6612 (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6617",
+      "package": "golang.org/x/net",
+      "reason": "as GO-2026-6612 (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6860",
+      "package": "golang.org/x/net",
+      "reason": "scanner false positive: x/net/html is not compiled into the binary (govulncheck v1.10.0, module level only) (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6303",
+      "package": "golang.org/x/crypto",
+      "reason": "scanner false positive: x/crypto/ssh is not compiled into the binary (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6354",
+      "package": "golang.org/x/crypto",
+      "reason": "scanner false positive: x/crypto/ssh is not compiled into the binary (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6355",
+      "package": "golang.org/x/crypto",
+      "reason": "scanner false positive: x/crypto/ssh is not compiled into the binary (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GO-2026-6629",
+      "package": "golang.org/x/text",
+      "reason": "scanner false positive: the precis Nickname profile is not compiled into the binary (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GHSA-2v4p-qf9q-27wj",
+      "package": "google.golang.org/grpc",
+      "reason": "affects xDS servers only; CometBFT uses no xDS; no gRPC listener (enforced) (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    },
+    {
+      "id": "GHSA-vp52-pcj8-j9qc",
+      "package": "google.golang.org/grpc",
+      "reason": "no gRPC server (enforced) and no gRPC client (file signer only) (evidence: docs/security/m2.9.1-cometbft-dependencies.md)",
+      "owner_approved": false,
+      "approved_on": null,
+      "expires": "2027-03-03",
+      "compensating_controls": "entrypoint refuses gRPC listener, libp2p, remote signer and CMT_* overrides; node RPC private; gateway JSON-RPC allow-list"
+    }
+  ]
+}

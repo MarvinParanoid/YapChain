@@ -19,8 +19,9 @@ An item is admitted only when it is checked, not when it is planned.
 - [ ] [ops] Every node runs the same images. `yapd --version`, `abci_info` (`app_version` 2) and `network status`
   agree.
 - [ ] [core] Reproducible: the commit rebuilds to the same `yapd` and `yap` (M2.8.5 B-2).
-- [ ] [next] SBOM and baseline vulnerability scan of the images: severity, affected package, fix availability and
-  exposure reported; nothing silently suppressed (I9, accepted for the core, addressed in M2.9).
+- [ ] [next] SBOM and vulnerability scan of the images on both architectures; release gate passed: no Critical/High
+  finding without an owner-approved, unexpired exception (M2.9.1: the CometBFT dependency findings,
+  docs/security/m2.9.1-cometbft-dependencies.md).
 
 ## B. Network identity and genesis
 - [ ] [owner] A new chain id (protocol v2 network, never reusing a test chain id) and its genesis. The genesis hash
@@ -43,8 +44,10 @@ An item is admitted only when it is checked, not when it is planned.
   second-observer safeguard holds large deposits unless the owner decides otherwise.
 
 ## D. Validator safety (H3 is open, partially mitigated)
-- [ ] [owner] On one VPS, losing the disk loses all four validator identities: the network cannot resume with them
-  and continuing needs a new genesis (M2.9 plan §2.1, decision D-1).
+- [ ] [owner] On one VPS, losing the disk loses all four validator identities. Decided (O-15): the network halts
+  safely; no stale signing state is restored and no identity regenerated; a replacement network needs explicit owner
+  authorisation and a distinct chain id; with real YapBet testnet liabilities, network loss suspends YapBet's financial
+  operations pending an incident decision (operations §22.1).
 - [ ] [ops] One key, one running instance, ever. Moves only by handover (single-use archive, peers checked since the
   snapshot; M2.8.5 OPS-1, OPS-2). `RETIRED` is a **local** marker, not distributed fencing. Fencing a returning
   host (power off, revoke its credentials or disk) is an operator duty.
