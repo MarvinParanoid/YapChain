@@ -29,17 +29,22 @@ An item is admitted only when it is checked, not when it is planned.
 - [ ] [owner] Validator set, powers and reward accounts. The heartbeat profile is the production 5 min; the
   settlement period and issuance are per economics.md v2.
 
-## C. Topology and independent-host validation
-- [ ] [next] **Independent hosts.** Each validator on its own host (separate provider or region), with its own disk and
-  keys. Every M2.8.x result so far is from one host (logical redundancy only). Before admission:
-  - the E1/E2/E3 subsets on the real topology: 24 h idle; the mixed workload; restart, quorum loss and recovery,
-    full-node catch-up;
-  - measured cross-host latency. Local latency figures must not be used for it.
-- [ ] [next] At least one non-validator full node serving RPC to integrators. Validators expose no public RPC.
-- [ ] [ops] P2P reachable only as needed; RPC on loopback or behind a TLS reverse proxy with access control. `yapnode`
-  warns otherwise (M2.8.5 OPS-L).
+## C. Topology: single VPS (owner decision O-2, M2.9)
+- [ ] [owner] Single-VPS topology accepted with its limitations (M2.9 plan O-4): one physical failure domain; host
+  compromise exposes every validator identity; container isolation is not independent Byzantine fault tolerance; a
+  VPS or provider failure stops the network; no independent financial observation node.
+- [ ] [next] Single-host operational validation on the target VPS (M2.9 plan §9, S-1…S-14), including a complete VPS
+  reboot and aggregate resource measurements. It does **not** demonstrate independent-host resilience; multi-host
+  validation is a deferred milestone.
+- [ ] [ops] Only the authenticated HTTPS gateway is public; validator and full-node RPC on private Docker networks or
+  `127.0.0.1`; P2P not published; nftables default-drop; administration over SSH (WireGuard optional).
+- [ ] [owner] Financial observation from the single full node (decision record
+  [m2.9-single-host-financial-observation.md](decisions/m2.9-single-host-financial-observation.md)); YapBet's
+  second-observer safeguard holds large deposits unless the owner decides otherwise.
 
 ## D. Validator safety (H3 is open, partially mitigated)
+- [ ] [owner] On one VPS, losing the disk loses all four validator identities: the network cannot resume with them
+  and continuing needs a new genesis (M2.9 plan §2.1, decision D-1).
 - [ ] [ops] One key, one running instance, ever. Moves only by handover (single-use archive, peers checked since the
   snapshot; M2.8.5 OPS-1, OPS-2). `RETIRED` is a **local** marker, not distributed fencing. Fencing a returning
   host (power off, revoke its credentials or disk) is an operator duty.
@@ -49,8 +54,8 @@ An item is admitted only when it is checked, not when it is planned.
   validators the network continues on 3; with fewer, it halts until the owner starts a fresh network.
 
 ## E. Storage and monitoring (H2 is open, mitigated)
-- [ ] [ops] Per node: disk ≥ the projection for the expected load with 30 % free (M2.8.4e §8, corrected in M2.8.5).
-  An 80 GB VPS lasts ≥ 5 years at ≤ 1 000 tx/day.
+- [ ] [ops] The shared disk ≥ the projection for all five nodes plus YapBet, backups staging and logs, with 30 % free
+  (M2.8.4e §8; recomputed for one disk in the M2.9 report). Early capacity warning before the 30 % reserve is used.
 - [ ] [ops] Monitoring of `yapnode.py status`:
   - storage level (map and file system; warning 80 %, critical 90 %);
   - consensus progress: no block for heartbeat + 60 s is a stall;
@@ -61,8 +66,10 @@ An item is admitted only when it is checked, not when it is planned.
 - [ ] [owner] The retention trigger: when projected growth reaches 50 % of the disk within 12 months, or the load
   exceeds 1 000 tx/day sustained, history retention or state sync must be designed (separate approval). Until then
   every node keeps full history.
-- [ ] [ops] Backups: data backups off the host, daily, with restore rehearsed (`restore --as full`). Validator keys
-  only via handover.
+- [ ] [ops] Backups: stopped full node only, daily, encrypted, off-site, retention 7 daily / 4 weekly / 3 monthly,
+  restore rehearsed, monthly restore verification after deployment; faucet state backed up separately; validator
+  keys and signing state never in ordinary backups (handover only).
+- [ ] [ops] Alerts by Telegram, with an external dead man's switch independent of the VPS.
 
 ## F. Integration (YapBet beta)
 - [ ] [core] Integration contract v1, clarification revision 1 (integration-contract.md, M2.8.5a) and its conformance
