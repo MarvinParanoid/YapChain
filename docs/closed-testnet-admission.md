@@ -1,6 +1,6 @@
 # Closed testnet admission checklist
 
-**Status:** introduced by M2.8.5 (final core acceptance). It names the conditions under which the owner may start a
+**Status:** introduced by M2.8.5 (final core acceptance, accepted 2026-12-03 with limitations; report §13). It names the conditions under which the owner may start a
 closed YapChain testnet for the YapBet closed beta. Starting one is an owner decision; M2.8.5 deploys nothing.
 
 Each item is marked:
@@ -19,6 +19,8 @@ An item is admitted only when it is checked, not when it is planned.
 - [ ] [ops] Every node runs the same images. `yapd --version`, `abci_info` (`app_version` 2) and `network status`
   agree.
 - [ ] [core] Reproducible: the commit rebuilds to the same `yapd` and `yap` (M2.8.5 B-2).
+- [ ] [next] SBOM and baseline vulnerability scan of the images: severity, affected package, fix availability and
+  exposure reported; nothing silently suppressed (I9, accepted for the core, addressed in M2.9).
 
 ## B. Network identity and genesis
 - [ ] [owner] A new chain id (protocol v2 network, never reusing a test chain id) and its genesis. The genesis hash
@@ -73,6 +75,7 @@ An item is admitted only when it is checked, not when it is planned.
 - authenticated history (light client, D16 level 2) and verified RPC answers;
 - distributed fencing of validator identities, remote signer or HSM (H3 architecture);
 - history retention or state sync (H2 architecture);
-- an external security audit, and CVE scanning of images (I9);
+- an external security audit (baseline image vulnerability scanning and an SBOM are part of M2.9, section A; they
+  are not an audit);
 - governance, contracts, ClaimAchievement, the SDK, YapWallet, YapScan, YapLab;
 - public RPC at scale (rate limiting, DoS hardening of CometBFT RPC).
