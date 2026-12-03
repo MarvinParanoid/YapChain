@@ -87,6 +87,7 @@ if(YAP_BUILD_TESTS)
   add_test(NAME ci:cxx-standard-checker COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ci/test_check_cxx_standard.py)
   # Hardened acquisition of the pinned archives (M2.7): retries, timeouts, 403, truncation, hash mismatch,
   # atomic publication and agreement of the manifest with the cmake/localnet pins; loopback only.
+  add_test(NAME ci:sbom-gate COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ci/test_sbom_gate.py)
   add_test(NAME ci:fetch-deps COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ci/test_fetch_deps.py)
   # Stale ABCI socket oracle of the container suite (M2.7.1): judged by connect/Echo behaviour, never by
   # inode or timestamps; real Unix sockets in a temporary directory, no Docker or privileges.

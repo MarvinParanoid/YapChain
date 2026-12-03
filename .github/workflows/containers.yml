@@ -23,12 +23,12 @@ on:
     # every input of the image build (Dockerfile COPY lines and .dockerignore), M2.8.5 B-5
     paths: ["docker/**", "deploy/**", "scripts/ops/**", "scripts/localnet/**", "tools/deps/**", "tests/docker/**",
             ".dockerignore", "src/**", "cmake/**", "CMakeLists.txt", "CMakePresets.json", "third_party/**", "LICENSE",
-            "tools/ci/check_cxx_standard.py",
+            "tools/ci/check_cxx_standard.py", "tools/ci/sbom_scan.py",
             ".github/workflows/containers.yml"]
   pull_request:
     paths: ["docker/**", "deploy/**", "scripts/ops/**", "scripts/localnet/**", "tools/deps/**", "tests/docker/**",
             ".dockerignore", "src/**", "cmake/**", "CMakeLists.txt", "CMakePresets.json", "third_party/**", "LICENSE",
-            "tools/ci/check_cxx_standard.py",
+            "tools/ci/check_cxx_standard.py", "tools/ci/sbom_scan.py",
             ".github/workflows/containers.yml"]
 
 permissions:
@@ -63,7 +63,7 @@ jobs:
       - name: Image checks
         run: |
           cat build/images.json
-          for i in yapchain:local yapchain-cometbft:local; do
+          for i in yapchain:local yapchain-cometbft:local yapchain-services:local; do
             test "$(docker image inspect -f '{{.Config.User}}' $i)" = "10001:10001"
             test "$(docker image inspect -f '{{.Architecture}}' $i)" = "$(case ${{ matrix.arch }} in x86_64) echo amd64;; aarch64) echo arm64;; esac)"
           done
@@ -72,6 +72,12 @@ jobs:
           ! docker run --rm --entrypoint sh yapchain:local -c 'command -v gcc g++ cc go cmake'
       - name: Container acceptance suite (scenarios 1-20)
         run: python3 -I tests/docker/test_container_suite.py --base "$RUNNER_TEMP/yapdock"
+      - name: SBOM and vulnerability scan (pinned Syft/Grype; a failed scan fails, never "clean")
+        run: |
+          for x in "yapchain:local yapchain" "yapchain-cometbft:local cometbft" "yapchain-services:local services"; do
+            set -- $x
+            python3 -I tools/ci/sbom_scan.py scan --image "$1" --name "$2" --out "build/sbom-${{ matrix.arch }}" --update-db --tmp "$RUNNER_TEMP"
+          done
       - name: Keep reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -81,7 +87,26 @@ jobs:
             build/images.json
             ${{ runner.temp }}/yapdock/report.json
             ${{ runner.temp }}/yapdock/events.log
+            build/sbom-${{ matrix.arch }}/
           if-no-files-found: warn
+
+  release-gate:
+    name: release gate (unexcepted Critical/High block image publication)
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: containers-*
+          path: build/reports
+      - name: Gate (owner-approved, unexpired exceptions only; deploy/security/exceptions.json)
+        run: |
+          mapfile -t reports < <(find build/reports -path '*sbom-*' -name report.json | sort)
+          printf '%s\n' "${reports[@]}"
+          test "${#reports[@]}" -eq 6   # 3 images x 2 architectures: a missing report is never a pass
+          python3 -I tools/ci/sbom_scan.py gate --exceptions deploy/security/exceptions.json "${reports[@]}"
 
   soak:
     name: containerised soak (x86_64)

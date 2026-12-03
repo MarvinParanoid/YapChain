@@ -1,0 +1,232 @@
+{
+  "kind": "MEASURED: local x86_64 scan of the images built from 447d653 (yapchain, cometbft, services)",
+  "reports": {
+    "cometbft": {
+      "image_id": "sha256:5c219ba0fc10e3c15109a86950368c0017bbd77b18dd62f1b95950f4ce776ed0",
+      "revision": "447d6536aa45f3c7aa15531a7856855e4eee2d53",
+      "architecture": "amd64",
+      "packages": 216,
+      "db_built": "2026-12-03T06:27:31Z",
+      "scanners": {
+        "anchore/syft:v1.38.0": "1.38.0",
+        "anchore/grype:v0.104.0": "0.104.0"
+      },
+      "counts": {
+        "Critical": 3,
+        "High": 13,
+        "Medium": 107,
+        "Low": 7,
+        "Negligible": 2,
+        "Unknown": 1
+      },
+      "blocking": [
+        {
+          "id": "GHSA-7c2r-jhm9-43vf",
+          "severity": "Critical",
+          "package": "github.com/pion/dtls/v2",
+          "version": "v2.2.12",
+          "fix_state": "not-fixed",
+          "fixed_versions": [],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GHSA-7c2r-jhm9-43vf",
+          "severity": "Critical",
+          "package": "github.com/pion/dtls/v3",
+          "version": "v3.0.11",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "3.1.13"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6612",
+          "severity": "Critical",
+          "package": "golang.org/x/net",
+          "version": "v0.57.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.60.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GHSA-jm57-r6vj-mwg9",
+          "severity": "High",
+          "package": "github.com/pion/dtls/v2",
+          "version": "v2.2.12",
+          "fix_state": "not-fixed",
+          "fixed_versions": [],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GHSA-jm57-r6vj-mwg9",
+          "severity": "High",
+          "package": "github.com/pion/dtls/v3",
+          "version": "v3.0.11",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "3.1.13"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6303",
+          "severity": "High",
+          "package": "golang.org/x/crypto",
+          "version": "v0.54.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.55.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6354",
+          "severity": "High",
+          "package": "golang.org/x/crypto",
+          "version": "v0.54.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.56.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6355",
+          "severity": "High",
+          "package": "golang.org/x/crypto",
+          "version": "v0.54.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.56.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6603",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.57.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.60.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6610",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.57.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.60.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6611",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.57.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.60.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6617",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.57.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.60.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6860",
+          "severity": "High",
+          "package": "golang.org/x/net",
+          "version": "v0.57.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.62.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GO-2026-6629",
+          "severity": "High",
+          "package": "golang.org/x/text",
+          "version": "v0.40.0",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "0.41.0"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GHSA-2v4p-qf9q-27wj",
+          "severity": "High",
+          "package": "google.golang.org/grpc",
+          "version": "v1.82.1",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "1.82.2"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        },
+        {
+          "id": "GHSA-vp52-pcj8-j9qc",
+          "severity": "High",
+          "package": "google.golang.org/grpc",
+          "version": "v1.82.1",
+          "fix_state": "fixed",
+          "fixed_versions": [
+            "1.83.1"
+          ],
+          "exposure": "Go module compiled into a shipped binary (cometbft); reachable as far as CometBFT uses it"
+        }
+      ]
+    },
+    "services": {
+      "image_id": "sha256:03138806b9f0f6673892c7a64de3ad23fff69d8fdf3ba66086a122a802d1ec9e",
+      "revision": "447d6536aa45f3c7aa15531a7856855e4eee2d53",
+      "architecture": "amd64",
+      "packages": 123,
+      "db_built": "2026-12-03T06:27:31Z",
+      "scanners": {
+        "anchore/syft:v1.38.0": "1.38.0",
+        "anchore/grype:v0.104.0": "0.104.0"
+      },
+      "counts": {
+        "Medium": 254,
+        "Low": 7,
+        "Negligible": 2
+      },
+      "blocking": []
+    },
+    "yapchain": {
+      "image_id": "sha256:b0b6d819f66af18e620ec7504e02155315d7361f6829820ae0a2bb121de07a48",
+      "revision": "447d6536aa45f3c7aa15531a7856855e4eee2d53",
+      "architecture": "amd64",
+      "packages": 109,
+      "db_built": "2026-12-03T06:27:31Z",
+      "scanners": {
+        "anchore/syft:v1.38.0": "1.38.0",
+        "anchore/grype:v0.104.0": "0.104.0"
+      },
+      "counts": {
+        "Medium": 101,
+        "Low": 7,
+        "Negligible": 2
+      },
+      "blocking": []
+    }
+  }
+}
