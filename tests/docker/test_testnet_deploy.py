@@ -90,7 +90,8 @@ def main():
         check('create_empty_blocks_interval = "5m0s"' in cfg or 'create_empty_blocks_interval = "5m"' in cfg,
               "A-5 the production profile has the 5 min heartbeat")
         fj = json.load(open(os.path.join(dflt, "faucet.json")))
-        check(fj["window_s"] >= 360 and fj["trust_forwarded_for"] is True and fj["genesis_hash"] and fj["chain_id"],
+        check(fj["window_s"] >= 360 and fj["trust_forwarded_for"] is True and fj["trusted_proxies"] == ["gateway"]
+              and fj["genesis_hash"] and fj["chain_id"],
               "A-5 faucet profile: window >= 360 s, identity pinned, per-client limit behind the gateway")
         shutil.rmtree(dflt, ignore_errors=True)
 
@@ -162,6 +163,10 @@ def main():
             check(hc.get("ReadonlyRootfs") is True and hc.get("CapDrop") == ["ALL"]
                   and "no-new-privileges:true" in (hc.get("SecurityOpt") or []), f"A-6 {s}: read-only, no capabilities")
             check(i["Config"]["User"] not in ("", "0", "root", "0:0"), f"A-6 {s}: non-root")
+            if s in dep["nodes"]:   # every CometBFT container runs through the guarded entrypoint (M2.9.1)
+                check(i["Config"]["Entrypoint"] == ["/usr/local/bin/cometbft-entrypoint"] and i["Config"]["Cmd"] == ["start"]
+                      and not any(e.startswith("CMT_") for e in i["Config"].get("Env") or []),
+                      f"M2.9.1 {s}: protected entrypoint, `start`, no CMT_* overrides")
 
         # ---- A-9 secrets never in environment or command lines
         secret_values = [tok_op, tok_x, invite, open(os.path.join(d, "secrets", "faucet", "wallet.password")).read().strip()]
@@ -202,6 +207,13 @@ def main():
         rpcn = sh(["docker", "run", "--rm", "--network", f"{PROJECT}-rpc", "--entrypoint", "/usr/bin/python3", SERVICES,
                    "-I", "-c", probe, "fullnode0:26657", f"{PREFIX}.10:26657", "faucet:8080"]).stdout.split()
         check(rpcn == ["open", "closed", "open"], f"A-4 rpc network: full node and faucet only, never a validator: {rpcn}")
+        spoof = ("import http.client,json\ncodes=[]\nfor i in range(12):\n"
+                 "  c=http.client.HTTPConnection('faucet',8080,timeout=5)\n"
+                 "  c.request('POST','/v1/requests',b'{}',{'X-Forwarded-For':'10.8.0.%d'%i,'Content-Length':'2'})\n"
+                 "  codes.append(c.getresponse().status)\nprint(json.dumps(codes))")
+        codes = json.loads(sh(["docker", "run", "--rm", "--network", f"{PROJECT}-rpc", "--entrypoint", "/usr/bin/python3",
+                               SERVICES, "-I", "-c", spoof]).stdout)
+        check(codes.count(429) >= 2, f"A-8 a non-gateway peer cannot spoof X-Forwarded-For past the client limit: {codes}")
         nft_conf = os.path.join(ROOT, "deploy", "host", "nftables.conf")
         r = sh(["unshare", "-rn", "nft", "-c", "-f", nft_conf], check_rc=False)
         if r.returncode != 0 and shutil.which("sudo"):   # CI runners restrict unprivileged user namespaces
@@ -291,6 +303,19 @@ def main():
         check(os.path.exists(os.path.join(base, "SHA256SUMS")), "A-1 SHA256SUMS written")
         r = sh([sys.executable, "-I", YAPNODE, "inventory", "--dir", d, "--verify", manifest], check_rc=False, timeout=300)
         check(r.returncode == 0, f"A-2 the running deployment matches: {r.stdout[-400:]}")
+        check(all(nd["supported_configuration"] for nd in inv["nodes"].values())
+              and all(nd["profile"].get("rpc.grpc_laddr") == '""' and nd["profile"].get(".abci") == '"socket"'
+                      and nd["profile"].get("p2p.libp2p.enabled") == "false"
+                      and nd["profile"].get(".priv_validator_laddr") == '""' for nd in inv["nodes"].values()),
+              "M2.9.1 the inventory records the supported configuration on every node (no gRPC listener or ABCI client, "
+              "no libp2p, file signer)")
+        cfgp = os.path.join(d, "validator1", "cometbft", "config", "config.toml")
+        orig_cfg = open(cfgp).read()
+        open(cfgp, "w").write(re.sub(r'(?m)^grpc_laddr = ""', 'grpc_laddr = "tcp://0.0.0.0:9090"', orig_cfg))
+        r = sh([sys.executable, "-I", YAPNODE, "inventory", "--dir", d, "--verify", manifest], check_rc=False, timeout=300)
+        open(cfgp, "w").write(orig_cfg)
+        check(r.returncode == 1 and "invalidates the M2.9.1 vulnerability exceptions" in r.stdout,
+              f"M2.9.1 an unsupported configuration is reported by inventory --verify: {r.stdout[-300:]}")
         for what, mutate in (("image id", lambda m: m["images"]["services"].__setitem__("id", "sha256:" + "0" * 64)),
                              ("binary hash", lambda m: m["images"]["yapchain"]["files"].__setitem__("/usr/local/bin/yapd", "0" * 64)),
                              ("genesis", lambda m: m.__setitem__("genesis_sha256", "0" * 64)),

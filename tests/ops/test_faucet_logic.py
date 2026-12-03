@@ -15,6 +15,7 @@ L8 startup quarantine: no new nonce until consensus time passes start + window; 
 L9 a node answering the tx_id in upper case is matched (no false foreign-nonce halt)
 L10 X-Forwarded-For is ignored unless trusted; a non-ASCII Content-Length is refused, not a crash
 L11 close-foreign: only with chain evidence of a foreign transaction at the issuance's nonce
+L12 forwarded client identity only from the configured gateway; spoofed headers ignored; address limits independent
 
     test_faucet_logic.py
 """
@@ -307,6 +308,33 @@ def main():
         f.client_hits.clear()
         check(post("x", "²".encode().decode("latin-1")) in (400, 401, 413), "L10 non-ASCII Content-Length")
         srv.shutdown()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        # L12 forwarded identity only from the configured gateway; address limits independent of it
+        try:
+            make(tmp, trust_forwarded_for=True)
+            check(False, "L12 trust without trusted_proxies must be refused")
+        except yf.ConfigError:
+            pass
+        for proxies, expect_spread in ((["127.0.0.1"], True), (["192.0.2.1"], False)):
+            f = make(tmp, client_rate_per_minute=2, trust_forwarded_for=True, trusted_proxies=proxies)
+            srv = yf.Server(("127.0.0.1", 0), yf.make_handler(f))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            port = srv.server_address[1]
+
+            def post2(xff):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("POST", "/v1/requests", b"{}", {"X-Forwarded-For": xff, "Content-Length": "2"})
+                return c.getresponse().status
+            codes = [post2(f"10.9.0.{i}") for i in range(4)]
+            if expect_spread:
+                check(429 not in codes, f"L12 behind the trusted gateway each real client has its own limit: {codes}")
+            else:
+                check(codes.count(429) >= 2, f"L12 a header from an untrusted peer is ignored (spoofing): {codes}")
+            srv.shutdown()
+        f = make(tmp)
+        check(f.admit("i1", "key-0000a", BOB, "10.0.0.1")[0] == 202 and f.admit("i2", "key-0000b", BOB, "10.0.0.2")[0] == 429,
+              "L12 the per-address limit does not depend on the client identity")
 
     if FAILS:
         print(f"{len(FAILS)} failure(s)", file=sys.stderr)

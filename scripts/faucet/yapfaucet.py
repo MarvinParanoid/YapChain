@@ -31,6 +31,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -111,7 +112,8 @@ DEFAULTS = {
     "client_rate_per_minute": 10,
     "poll_s": 5,
     "allow_test_hooks": False,
-    "trust_forwarded_for": False,          # true only behind yapgw on a private network (the only client)
+    "trust_forwarded_for": False,          # true only behind yapgw, and only for peers in trusted_proxies
+    "trusted_proxies": [],                 # host names or IPs of the gateway (resolved every 30 s)
     "startup_quarantine": True,            # no new nonce until consensus time passes start + window (see Faucet)
 }
 INT_KEYS = [k for k, v in DEFAULTS.items() if isinstance(v, int) and not isinstance(v, bool)]
@@ -158,6 +160,10 @@ def load_config(path):
     for k in BOOL_KEYS:
         if not isinstance(c[k], bool):
             raise ConfigError(f"config: '{k}' must be true or false")
+    if not isinstance(c["trusted_proxies"], list) or not all(isinstance(x, str) and x for x in c["trusted_proxies"]):
+        raise ConfigError("config: 'trusted_proxies' must be a list of host names or addresses")
+    if c["trust_forwarded_for"] and not c["trusted_proxies"]:
+        raise ConfigError("config: trust_forwarded_for needs trusted_proxies (the gateway); refusing to trust anyone")
     for k in ("grant_yip", "global_max_yip", "per_address_max", "per_invite_max", "heartbeat_s", "window_s"):
         if c[k] <= 0:
             raise ConfigError(f"config: '{k}' must be positive")
@@ -327,6 +333,7 @@ class Faucet:
         self.stop = threading.Event()
         self.client_hits = {}
         self.hits_lock = threading.Lock()
+        self.proxies, self.proxies_at = set(), 0.0
         self.worker_tick_at = None            # last completed worker loop (liveness, /v1/status)
         self.pending_halt = None              # a halt that could not be persisted yet (retried every loop)
         # Startup quarantine: a restored (stale) journal may not know a transaction the faucet signed after the backup.
@@ -372,6 +379,20 @@ class Faucet:
             os._exit(137)
 
     # ---- request admission (HTTP thread)
+    def trusted_proxy(self, peer):
+        """True if the TCP peer is one of the configured gateways (names re-resolved every 30 s)."""
+        if not self.c["trust_forwarded_for"]:
+            return False
+        if now() - self.proxies_at > 30:
+            ips = set()
+            for host in self.c["trusted_proxies"]:
+                try:
+                    ips |= {ai[4][0] for ai in socket.getaddrinfo(host, None)}
+                except OSError:
+                    pass
+            self.proxies, self.proxies_at = ips, now()
+        return peer in self.proxies
+
     def admit(self, invite_id, key, address, client):
         if address == self.chain.faucet_address():
             return 400, {"error": "the faucet cannot pay itself"}
@@ -819,9 +840,12 @@ def make_handler(f):
             self.wfile.write(data)
 
         def _client(self):
-            if f.c["trust_forwarded_for"] and self.headers.get("X-Forwarded-For"):
+            # The forwarded address counts only when the TCP peer is the gateway, which sets it itself; anyone else
+            # (or a spoofed header) is limited by its own address.
+            peer = self.client_address[0]
+            if self.headers.get("X-Forwarded-For") and f.trusted_proxy(peer):
                 return self.headers["X-Forwarded-For"].split(",")[0].strip()[:64]
-            return self.client_address[0]
+            return peer
 
         def _rate(self):
             c, t = self._client(), now()

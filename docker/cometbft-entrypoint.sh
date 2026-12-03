@@ -104,6 +104,7 @@ esac
 # transport (the only user of pion/dtls, pion/stun) and a remote signer (FilePV only, ADR-0037) are refused. CometBFT
 # also reads CMT_* environment overrides (viper): none is accepted, so the file above is the whole configuration.
 [ -z "$(value rpc grpc_laddr)" ] || die "rpc.grpc_laddr must be empty: the gRPC listener is not a supported configuration (M2.9.1)"
+[ "$(value '' abci)" = "socket" ] || die "abci must be \"socket\": the gRPC ABCI client is not a supported configuration (M2.9.1)"
 [ "$(value p2p.libp2p enabled)" != "true" ] || die "p2p.libp2p.enabled must be false: the experimental go-libp2p transport is not supported (M2.9.1)"
 [ -z "$(value '' priv_validator_laddr)" ] || die "priv_validator_laddr must be empty: only the file signer is supported (ADR-0037)"
 if env | grep -q '^CMT_'; then

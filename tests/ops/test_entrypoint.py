@@ -81,7 +81,7 @@ def main():
         os.remove(os.path.join(home, "data", "RETIRED"))
         open(os.path.join(home, "data", "priv_validator_state.json"), "w").write("{}")
         open(os.path.join(home, "config", "genesis.json"), "w").write('{"app_state": {"params": {"max_tx_bytes": 1024}}}')
-        base = {"": {"proxy_app": '"unix:///run/yap/abci/yapd.sock"', "priv_validator_laddr": '""'},
+        base = {"": {"proxy_app": '"unix:///run/yap/abci/yapd.sock"', "abci": '"socket"', "priv_validator_laddr": '""'},
                 "rpc": {"laddr": '"tcp://0.0.0.0:26657"', "grpc_laddr": '""'},
                 "p2p.libp2p": {"enabled": "false"},
                 "mempool": {"recheck": "true", "type": '"flood"', "max_tx_bytes": "1048576", "max_txs_bytes": "67108864"},
@@ -114,7 +114,8 @@ def main():
         check(rc == 0 and ran.startswith("start"), f"the supported configuration starts: {rc} {ran!r} {err[-200:]}")
         for over, word in (({("rpc", "grpc_laddr"): '"tcp://0.0.0.0:9090"'}, "grpc_laddr"),
                            ({("p2p.libp2p", "enabled"): "true"}, "libp2p"),
-                           ({("", "priv_validator_laddr"): '"tcp://0.0.0.0:26659"'}, "priv_validator_laddr")):
+                           ({("", "priv_validator_laddr"): '"tcp://0.0.0.0:26659"'}, "priv_validator_laddr"),
+                           ({("", "abci"): '"grpc"'}, "gRPC ABCI client")):
             write_config(over)
             rc, ran, err = start()
             check(rc != 0 and not ran and word in err, f"M2.9.1 {word} refused: {rc} {err[-160:]}")

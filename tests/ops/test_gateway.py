@@ -178,11 +178,13 @@ def main(yap=None):
                 check(429 in codes, f"G4 per-token rate limit: {codes.count(429)} of 40 refused")
                 # G6
                 st, body = req("POST", "/faucet/v1/requests", {"address": "tyap1x"}, token="inv-token-xyz",
-                               headers={"Idempotency-Key": "k1"})
+                               headers={"Idempotency-Key": "k1", "X-Forwarded-For": "6.6.6.6, 7.7.7.7"})
                 check(st == 200, f"G6 faucet forwarded: {st}")
                 fh = fc.requests[-1]["headers"] if fc.requests else {}
                 check(fh.get("Authorization") == "Bearer inv-token-xyz" and fh.get("Idempotency-Key") == "k1"
                       and fc.requests[-1]["path"] == "/v1/requests", f"G6 faucet headers and path: {fc.requests[-1:]}")
+                check(fh.get("X-Forwarded-For") == "127.0.0.1",
+                      f"G6 the gateway replaces a client-supplied X-Forwarded-For: {fh.get('X-Forwarded-For')}")
                 # G7
                 if yap:
                     tf = os.path.join(d, "tok")

@@ -847,7 +847,7 @@ def testnet_init(d, chain_id, reward_addresses, accounts, uid=None, gid=None, pr
              "heartbeat_s": int(heartbeat_s), "window_s": max(600, int(heartbeat_s) + 60),
              # Reachable only on the private "rpc" network, where yapgw is its only client and sets X-Forwarded-For
              # to the real client address itself: the per-client abuse limit then applies per client, not globally.
-             "trust_forwarded_for": True}
+             "trust_forwarded_for": True, "trusted_proxies": ["gateway"]}
     write_atomic(os.path.join(d, "faucet.json"), json.dumps(f_cfg, indent=2) + "\n", 0o644)
     gw_cfg = {"listen": "0.0.0.0:8443", "tls_cert": "/run/secrets/gateway/tls.crt",
               "tls_key": "/run/secrets/gateway/tls.key", "tokens_file": "/run/secrets/gateway/rpc-tokens.json",
@@ -887,7 +887,16 @@ IMAGE_BINARIES = {"yapchain": ["/usr/local/bin/yapd", "/usr/local/bin/yap", "/us
                   "cometbft": ["/usr/local/bin/cometbft", "/usr/local/bin/yap-abci-probe"],
                   "services": ["/usr/local/bin/yap", "/opt/yapchain/gateway/yapgw.py", "/opt/yapchain/faucet/yapfaucet.py"]}
 PROFILE_KEYS = ("create_empty_blocks_interval", "create_empty_blocks", "recheck", "type", "max_tx_bytes",
-                "max_txs_bytes", "size", "pex", "unsafe", "cors_allowed_origins", "indexer", "double_sign_check_height")
+                "max_txs_bytes", "size", "pex", "unsafe", "cors_allowed_origins", "indexer", "double_sign_check_height",
+                "abci", "proxy_app", "grpc_laddr", "priv_validator_laddr", "enabled")
+# The supported configuration on which the M2.9.1 vulnerability exceptions depend (docs/security/m2.9.1-...): any other
+# value invalidates the corresponding exceptions; the CometBFT entrypoint refuses to start with it.
+SUPPORTED_PROFILE = {".abci": '"socket"', "rpc.grpc_laddr": '""', ".priv_validator_laddr": '""',
+                     "p2p.libp2p.enabled": "false"}
+
+
+def unsupported(profile):
+    return {k: profile.get(k) for k, v in SUPPORTED_PROFILE.items() if profile.get(k) != v}
 
 
 def dockerfile_args():
@@ -946,9 +955,10 @@ def inventory(d, images=None, allow_dirty=False):
     nodes = {}
     for n, info in dep["nodes"].items():
         nd = info["dir"]
+        prof = node_profile(nd)
         nodes[n] = {"role": info["role"], "node_id": info["node_id"], "validator_address": info["validator_address"],
                     "genesis_sha256": sha256_file(os.path.join(nd, "cometbft", "config", "genesis.json")),
-                    "profile": node_profile(nd)}
+                    "profile": prof, "supported_configuration": not unsupported(prof)}
     inv = {"inventory_version": 1, "profile": dep["profile"], "source_commit": rev, "dirty": rev.endswith("-dirty"),
            "images": recs, "base_images": dockerfile_args(), "chain_id": dep["chain_id"],
            "genesis_sha256": dep["genesis_sha256"], "genesis_hash": dep["genesis_hash"], "nodes": nodes,
@@ -986,6 +996,9 @@ def inventory_verify(d, manifest):
         cmp(f"images.{t}.files", w.get("files"), h.get("files"))
     for n in sorted(set(want["nodes"]) | set(have["nodes"])):
         cmp(f"nodes.{n}", want["nodes"].get(n), have["nodes"].get(n))
+        bad = unsupported((have["nodes"].get(n) or {}).get("profile", {}))
+        if bad:
+            diffs.append(f"nodes.{n}: unsupported configuration {bad}: invalidates the M2.9.1 vulnerability exceptions")
     cmp("files", want.get("files"), have.get("files"))
     # the containers actually running must use the manifest's images
     r = run([DOCKER, "ps", "--filter", f"label=com.docker.compose.project={read_compose_env(d).get('COMPOSE_PROJECT_NAME', '')}",
