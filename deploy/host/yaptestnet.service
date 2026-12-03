@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# The single-host testnet stack (M2.9a). Start order inside the stack is enforced by compose health dependencies:
+# each yapd before its CometBFT, the full node before the faucet, the faucet before the gateway.
+# Install: copy to /etc/systemd/system/, set NET_DIR and REPO, `systemctl daemon-reload && systemctl enable --now`.
+[Unit]
+Description=YapChain single-host closed testnet
+Requires=docker.service
+After=docker.service network-online.target chrony.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=NET_DIR=/srv/yaptestnet
+Environment=REPO=/opt/yapchain
+ExecStart=/usr/bin/docker compose --env-file ${NET_DIR}/compose.env -f ${REPO}/deploy/compose/testnet.yml up -d --wait
+ExecStop=/usr/bin/docker compose --env-file ${NET_DIR}/compose.env -f ${REPO}/deploy/compose/testnet.yml stop --timeout 60
+TimeoutStartSec=600
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target

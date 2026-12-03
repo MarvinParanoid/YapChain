@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# OPTIONAL (owner decision O-6): WireGuard for remote administration only; internal services use private Docker
+# networks. Generate keys on each side (`wg genkey`); never commit them. SSH may then be restricted to wg0.
+[Interface]
+Address = 10.99.0.1/24
+ListenPort = 51820
+PrivateKey = <server private key: generated on the VPS, never copied>
+
+[Peer]
+# operator workstation
+PublicKey = <operator public key>
+AllowedIPs = 10.99.0.2/32
