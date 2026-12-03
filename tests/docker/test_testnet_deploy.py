@@ -131,6 +131,11 @@ def main():
         fd = os.open(tokfile, os.O_WRONLY | os.O_CREAT, 0o600)
         os.write(fd, (tok_op + "\n").encode())
         os.close(fd)
+        # Rehearsal only: the faucet's window (and so its startup quarantine) follows the 3 s heartbeat (>= hb + 60 s)
+        # instead of the production 600 s, to keep the test short.
+        fcfg = json.load(open(os.path.join(d, "faucet.json")))
+        fcfg["window_s"] = 63
+        json.dump(fcfg, open(os.path.join(d, "faucet.json"), "w"), indent=2)
         inv_file = os.path.join(d, "secrets", "faucet", "invitations.json")
         invite = sh([sys.executable, "-I", FAUCET, "invite", "new", "--invitations-file", inv_file, "--id",
                      "tester-1"]).stdout.strip()
@@ -246,7 +251,7 @@ def main():
             time.sleep(1)
         s, req = fapi("POST", "/v1/requests", {"address": addrs["user1"]}, token=invite, key="deploy-test-0001")
         check(s == 202, f"faucet request through the gateway: {s} {req}")
-        deadline = time.time() + 180
+        deadline = time.time() + 300   # includes the startup quarantine (63 s of consensus time)
         while time.time() < deadline:
             st = fapi("GET", f"/v1/requests/{req.get('id')}", token=invite)[1]
             if st.get("status") == "EXECUTED":
@@ -261,7 +266,7 @@ def main():
         json.dump(bad, open(badp, "w"))
         r = sh(["docker", "run", "--rm", "--network", f"{PROJECT}-rpc", "--read-only", "--user",
                 f"{dep['uid']}:{dep['gid']}", "-v", f"{badp}:/etc/yapchain/faucet.json:ro",
-                "-v", f"{os.path.join(d, 'secrets', 'faucet')}:/run/secrets/faucet:ro", "--tmpfs", "/var/lib/yapsvc",
+                "-v", f"{os.path.join(d, 'secrets', 'faucet')}:/run/secrets/faucet:ro", "--tmpfs", f"/var/lib/yapsvc:uid={dep['uid']},gid={dep['gid']},mode=0700",
                 SERVICES, "/opt/yapchain/faucet/yapfaucet.py", "serve", "--config", "/etc/yapchain/faucet.json"],
                check_rc=False, timeout=120)
         check(r.returncode == 2 and "refusing to start" in r.stderr, f"A-7 faucet refuses another genesis: {r.returncode} {r.stderr[-300:]}")

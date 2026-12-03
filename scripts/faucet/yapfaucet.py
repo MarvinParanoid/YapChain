@@ -906,14 +906,16 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(c):
-    f = Faucet(c)
-    f.chain.faucet_address()  # the key must exist before serving
-    # Fail closed on another network (contract §2.1): an identity mismatch refuses to start. An unreachable node does
-    # not: the worker checks the identity before every signing and broadcast anyway.
+    # Fail closed on another network (contract §2.1), before anything else: an identity mismatch refuses to start. An
+    # unreachable node does not: the worker checks the identity before every signing and broadcast anyway.
     try:
-        f.observe()
+        rc, ch = Chain(c).net("query", "chain")
+        if rc == 0 and (ch.get("chain_id") != c["chain_id"] or ch.get("genesis_hash") != c["genesis_hash"]):
+            raise Halt(f"network identity mismatch: {ch.get('chain_id')!r} {ch.get('genesis_hash')!r}")
     except Halt as h:
         raise ConfigError(f"refusing to start: {h}")
+    f = Faucet(c)
+    f.chain.faucet_address()  # the key must exist before serving
     worker = threading.Thread(target=f.run_forever, name="signer", daemon=True)
     worker.start()
     host, port = c["listen"].rsplit(":", 1)
