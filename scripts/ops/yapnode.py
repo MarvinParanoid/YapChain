@@ -919,11 +919,11 @@ def node_profile(node_dir):
     prof = {}
     section = ""
     for line in text.splitlines():
-        m = re.match(r"^\[([a-z_.]+)\]", line)
+        m = re.match(r"^\[([a-z0-9_.]+)\]", line)
         if m:
             section = m.group(1)
             continue
-        m = re.match(r"^([a-z_]+)\s*=\s*(.+)$", line)
+        m = re.match(r"^([a-z0-9_]+)\s*=\s*(.+)$", line)
         if m and m.group(1) in PROFILE_KEYS:
             prof[f"{section}.{m.group(1)}"] = m.group(2).strip()
     return prof
