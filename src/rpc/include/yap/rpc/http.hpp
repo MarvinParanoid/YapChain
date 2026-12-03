@@ -18,6 +18,9 @@ struct HttpOptions {
     long total_timeout_ms = 30'000;    ///< the whole request
     std::size_t max_response_bytes = 16u << 20;
     std::string ca_file;               ///< extra trust anchor (PEM); empty = system CA store
+    /// Sent as "Authorization: Bearer <token>" when not empty (an authenticating gateway, M2.9a). The caller
+    /// guarantees the charset (no CR/LF) and never sends it over plain http to another host.
+    std::string bearer_token;
 };
 
 enum class TransportErrorKind {

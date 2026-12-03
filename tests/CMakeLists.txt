@@ -109,6 +109,7 @@ if(YAP_BUILD_TESTS)
   add_test(NAME ops:profile COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_profile_ops.py)
   add_test(NAME ops:recovery COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_recovery_ops.py)
   add_test(NAME ops:entrypoint COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_entrypoint.py)
+  add_test(NAME ops:gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_gateway.py $<TARGET_FILE:yap>)
   add_test(NAME e2e:workflow COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_e2e_workflow.py $<TARGET_FILE:yap>)
   add_test(NAME cli:tx COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_tx_cli.py $<TARGET_FILE:yap>)
 
@@ -229,6 +230,8 @@ if(YAP_BUILD_TESTS)
     add_test(NAME cli:net_safety COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_net_safety.py $<TARGET_FILE:yap>)
     # Consumer procedures of integration contract v1, revision 1 (M2.8.5a): deposit scanning by inclusion against
     # repeated inclusions of the reference model, the safe non-execution observation, exit 0/6 scope, identity pin.
+    # Bearer token for the authenticating gateway (M2.9a).
+    add_test(NAME cli:net_token COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_net_token.py $<TARGET_FILE:yap>)
     add_test(NAME cli:contract_consumer COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_contract_consumer.py $<TARGET_FILE:yap>)
   endif()
 

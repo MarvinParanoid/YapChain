@@ -100,6 +100,18 @@ HttpResponse http_post(const std::string& url, const std::string& body, const Ht
     std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
         curl_slist_append(nullptr, "Content-Type: application/json"), curl_slist_free_all);
     if (!headers) throw TransportError(TransportErrorKind::Other, false, "libcurl: out of memory");
+    if (!opts.bearer_token.empty()) {
+        for (const char ch : opts.bearer_token) {
+            if (static_cast<unsigned char>(ch) <= 0x20 || static_cast<unsigned char>(ch) >= 0x7f) {
+                throw TransportError(TransportErrorKind::InvalidUrl, false, "the RPC token contains invalid characters");
+            }
+        }
+        const std::string auth = "Authorization: Bearer " + opts.bearer_token;
+        // Appends to the list (the head stays the same); on failure the list is unchanged.
+        if (curl_slist_append(headers.get(), auth.c_str()) == nullptr) {
+            throw TransportError(TransportErrorKind::Other, false, "libcurl: out of memory");
+        }
+    }
 
     sink.stall_ms = opts.read_timeout_ms <= 0 ? 1 : opts.read_timeout_ms;
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());

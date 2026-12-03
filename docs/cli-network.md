@@ -207,3 +207,11 @@ CLI: `network query tx-id TX_ID` и `network query executed ADDR NONCE`. Это 
 полученное процедурой наблюдения контракта §6.3 (один доверенный узел; `query chain` → высота `H` и время `T > w1`
 строго; затем `query account` с высотой ответа ≥ `H`). Сканирование депозитов — по включению `(высота, индекс)`,
 контракт §7.2; процедура «`tx <hash>`, засчитывать код 0» отменена.
+
+## Аутентифицирующий шлюз RPC (M2.9a)
+Публичная точка доступа закрытого тестнета — HTTPS-шлюз `yapgw` с токеном на каждого интегратора. Токен передаётся
+только из файла: `--rpc-token-file FILE`, `$YAP_RPC_TOKEN_FILE` или ключ `rpc_token_file` в `network.json`
+(`network config set --rpc-token-file`). Файл — режим 600 (иначе отказ), в нём один токен. CLI отправляет его
+заголовком `Authorization: Bearer` только по https или на этот же компьютер; по plain http на другой хост — отказ
+(код 1) до соединения. Токен нигде не печатается (`config show` пишет `(set; not shown)`), в аргументах командной
+строки его нет. Пример: `yap network --rpc https://testnet.example/rpc --rpc-token-file ~/.yap/rpc.token status`.

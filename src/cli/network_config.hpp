@@ -63,6 +63,9 @@ struct NetworkConfig {
     /// Expected genesis hash (64 lower-case hex, the application's /chain genesis_hash); empty = not pinned.
     /// Pins the network beyond its chain id: a reset network that reuses the id is refused (exit 10).
     Setting<std::string> genesis_hash{"", "unset"};
+    /// File holding a bearer token for an authenticating RPC gateway (M2.9a); the token itself is never shown.
+    Setting<std::string> rpc_token_file{"", "unset"};
+    std::string rpc_token;  ///< read from rpc_token_file by resolve_network_config(); never printed
 
     [[nodiscard]] rpc::HttpOptions http() const;
     [[nodiscard]] bool has_chain_id() const { return !chain_id.value.empty(); }
@@ -79,6 +82,7 @@ struct NetworkFlags {
     std::string ca_file;
     std::string max_fee;  ///< amount text (integer yip or e.g. 0.5YAP); empty = not given
     std::string genesis_hash;
+    std::string rpc_token_file;
     bool json = false;
 };
 

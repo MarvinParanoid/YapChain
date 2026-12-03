@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <sstream>
 
@@ -58,6 +59,45 @@ Json read_file_json(const std::filesystem::path& p) {
     return j;
 }
 
+/// True for http(s) URLs whose host is this machine (the token may then travel without TLS).
+bool loopback_url(const std::string& url) {
+    const auto start = url.find("://");
+    if (start == std::string::npos) return false;
+    std::string host = url.substr(start + 3, url.find_first_of("/?#", start + 3) - (start + 3));
+    if (host.starts_with('[')) {
+        host = host.substr(1, host.find(']') - 1);
+    } else if (const auto colon = host.rfind(':'); colon != std::string::npos) {
+        host = host.substr(0, colon);
+    }
+    return host == "localhost" || host == "::1" || host.starts_with("127.");
+}
+
+/// The token of an authenticating gateway (M2.9a). Only from a file that nobody but the owner can read; never
+/// over plain http to another host; charset limited so that it can only ever be one header value.
+std::string read_rpc_token(const std::string& file, const std::string& rpc_url) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto st = fs::status(file, ec);
+    if (ec || !fs::is_regular_file(st)) throw CliError(kExitUsage, "RPC token file " + file + " does not exist");
+    if ((st.permissions() & (fs::perms::group_all | fs::perms::others_all)) != fs::perms::none) {
+        throw CliError(kExitUsage, "RPC token file " + file + " is readable by others (chmod 600)");
+    }
+    if (rpc_url.starts_with("http://") && !loopback_url(rpc_url)) {
+        throw CliError(kExitUsage, "refusing to send the RPC token over plain http to another host (use https)");
+    }
+    std::ifstream in(file, std::ios::binary);
+    std::string tok((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    while (!tok.empty() && (tok.back() == '\n' || tok.back() == '\r')) tok.pop_back();
+    const bool ok_chars = std::ranges::all_of(tok, [](char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' ||
+               ch == '_' || ch == '.' || ch == '~' || ch == '+' || ch == '/' || ch == '=';
+    });
+    if (tok.size() < 16 || tok.size() > 512 || !ok_chars) {
+        throw CliError(kExitUsage, "RPC token file " + file + " does not hold one token (16..512 characters, base64url)");
+    }
+    return tok;
+}
+
 }  // namespace
 
 rpc::HttpOptions NetworkConfig::http() const {
@@ -67,6 +107,7 @@ rpc::HttpOptions NetworkConfig::http() const {
     o.total_timeout_ms = timeout_ms.value;
     o.max_response_bytes = static_cast<std::size_t>(max_response_bytes.value);
     o.ca_file = ca_file.value;
+    o.bearer_token = rpc_token;
     return o;
 }
 
@@ -101,6 +142,9 @@ NetworkConfig load_network_config(const Context& ctx) {
         } else if (k == "genesis_hash") {
             if (!v.is_string()) throw bad();
             c.genesis_hash = {v.get<std::string>(), src};
+        } else if (k == "rpc_token_file") {
+            if (!v.is_string()) throw bad();
+            c.rpc_token_file = {v.get<std::string>(), src};
         } else if (k == "max_fee") {
             if (!v.is_string()) throw bad();
             c.max_fee = {parse_max_fee(v.get<std::string>(), path.string()), src};
@@ -116,6 +160,7 @@ NetworkConfig resolve_network_config(const Context& ctx, const NetworkFlags& f) 
     if (const char* e = std::getenv("YAP_RPC"); e != nullptr && *e != '\0') c.rpc = {e, "env"};
     if (const char* e = std::getenv("YAP_CHAIN_ID"); e != nullptr && *e != '\0') c.chain_id = {e, "env"};
     if (const char* e = std::getenv("YAP_GENESIS_HASH"); e != nullptr && *e != '\0') c.genesis_hash = {e, "env"};
+    if (const char* e = std::getenv("YAP_RPC_TOKEN_FILE"); e != nullptr && *e != '\0') c.rpc_token_file = {e, "env"};
     if (!f.rpc.empty()) c.rpc = {f.rpc, "flag"};
     if (!f.chain_id.empty()) c.chain_id = {f.chain_id, "flag"};
     if (f.connect_timeout_ms) c.connect_timeout_ms = {*f.connect_timeout_ms, "flag"};
@@ -125,6 +170,7 @@ NetworkConfig resolve_network_config(const Context& ctx, const NetworkFlags& f) 
     if (!f.ca_file.empty()) c.ca_file = {f.ca_file, "flag"};
     if (!f.max_fee.empty()) c.max_fee = {parse_max_fee(f.max_fee, "--max-fee"), "flag"};
     if (!f.genesis_hash.empty()) c.genesis_hash = {f.genesis_hash, "flag"};
+    if (!f.rpc_token_file.empty()) c.rpc_token_file = {f.rpc_token_file, "flag"};
     check_genesis_hash(c.genesis_hash.value, c.genesis_hash.source);
 
     if (const auto e = rpc::check_endpoint(c.rpc.value); !e.empty()) {
@@ -140,6 +186,7 @@ NetworkConfig resolve_network_config(const Context& ctx, const NetworkFlags& f) 
     if (!c.ca_file.value.empty() && !std::filesystem::is_regular_file(c.ca_file.value)) {
         throw CliError(kExitUsage, "CA file " + c.ca_file.value + " does not exist");
     }
+    if (!c.rpc_token_file.value.empty()) c.rpc_token = read_rpc_token(c.rpc_token_file.value, c.rpc.value);
     return c;
 }
 
@@ -159,6 +206,7 @@ void save_network_config(const Context& ctx, const NetworkFlags& v) {
     if (v.timeout_ms) j["timeout_ms"] = *v.timeout_ms;
     if (v.max_response_bytes) j["max_response_bytes"] = *v.max_response_bytes;
     if (!v.ca_file.empty()) j["ca_file"] = std::filesystem::absolute(v.ca_file).string();
+    if (!v.rpc_token_file.empty()) j["rpc_token_file"] = std::filesystem::absolute(v.rpc_token_file).string();
     if (!v.max_fee.empty()) j["max_fee"] = std::to_string(parse_max_fee(v.max_fee, "--max-fee"));
     if (!v.genesis_hash.empty()) {
         check_genesis_hash(v.genesis_hash, "--genesis-hash");

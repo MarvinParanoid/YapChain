@@ -214,6 +214,9 @@ void add_network_flags(CLI::App* app, NetState& st) {
     app->add_option("--max-response-bytes", st.flags.max_response_bytes, "Largest accepted RPC response");
     app->add_option("--ca-file", st.flags.ca_file,
                     "Trusted CA certificate(s) (PEM) for https endpoints; replaces the system CA store for these calls");
+    app->add_option("--rpc-token-file", st.flags.rpc_token_file,
+                    "File (mode 600) with the bearer token of an authenticating RPC gateway (default: config, "
+                    "$YAP_RPC_TOKEN_FILE); sent only over https or to this machine, never shown");
     app->add_option("--max-fee", st.flags.max_fee,
                     "Local fee limit: never sign a fee above it, --yes included (integer yip or e.g. 0.5YAP; default: "
                     "config, then " + wallet::format_amount(kDefaultMaxFee) + ")");
@@ -236,6 +239,8 @@ void cmd_config_show(const Context& ctx, const NetState& st) {
     r.u64("timeout_ms", static_cast<std::uint64_t>(c.timeout_ms.value));
     r.u64("max_response_bytes", c.max_response_bytes.value);
     r.str("ca_file", c.ca_file.value.empty() ? "(system CA store)" : c.ca_file.value);
+    r.str("rpc_token_file", c.rpc_token_file.value.empty() ? "(none)" : c.rpc_token_file.value);
+    r.str("rpc_token", c.rpc_token.empty() ? "(none)" : "(set; not shown)");
     amount(r, "max_fee", c.max_fee.value);
     r.str("max_fee_source", c.max_fee.source);
     r.finish();
