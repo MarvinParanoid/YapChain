@@ -1,0 +1,49 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# yap-apt — bounded APT transport retries for the image build (M2.9.1a). Removed from every final image.
+#
+#   yap-apt update           apt-get update --error-on=any: an incomplete package index is an error, never "old ones
+#                            used"; at most 3 attempts with pauses of 60 s and 120 s, all within
+#                            YAP_APT_UPDATE_BUDGET_S (default 600 s)
+#   yap-apt install ARGS...  apt-get install -y --no-install-recommends ARGS..., within YAP_APT_INSTALL_BUDGET_S
+#                            (default 900 s); per-file retries come from /etc/apt/apt.conf.d/80yap-retries
+#
+# On exhaustion it fails explicitly (exit 100) with the reason. It changes no source, date, pin or verification.
+# YAP_APT_DELAYS overrides the pauses for tests only.
+set -u
+now() { date +%s; }
+case "${1:-}" in
+update)
+    budget="${YAP_APT_UPDATE_BUDGET_S:-600}"
+    start=$(now)
+    attempt=0
+    for pause in ${YAP_APT_DELAYS:-60 120} last; do
+        attempt=$((attempt + 1))
+        left=$((budget - ($(now) - start)))
+        [ "$left" -gt 0 ] || break
+        if timeout --kill-after=10 "$left" apt-get update --error-on=any; then
+            exit 0
+        fi
+        [ "$pause" = last ] && break
+        left=$((budget - ($(now) - start)))
+        [ "$left" -gt "$pause" ] || break
+        echo "yap-apt: package indexes incomplete or unreachable (attempt $attempt); retrying in ${pause} s" >&2
+        sleep "$pause"
+    done
+    echo "yap-apt: ERROR: package indexes still incomplete after $attempt attempt(s) within ${budget} s; the snapshot archive is unavailable (build stopped)" >&2
+    exit 100
+    ;;
+install)
+    shift
+    if timeout --kill-after=10 "${YAP_APT_INSTALL_BUDGET_S:-900}" apt-get install -y --no-install-recommends "$@"; then
+        exit 0
+    fi
+    echo "yap-apt: ERROR: package installation failed or exceeded ${YAP_APT_INSTALL_BUDGET_S:-900} s (build stopped)" >&2
+    exit 100
+    ;;
+*)
+    echo "usage: yap-apt update | yap-apt install ARGS..." >&2
+    exit 2
+    ;;
+esac

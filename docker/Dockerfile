@@ -33,22 +33,26 @@ ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 # the snapshot of the main archive carries all architectures) points at the dated snapshot, and
 # ca-certificates is pinned to the snapshot's own version, so the package set depends only on
 # UBUNTU_SNAPSHOT.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+# Transport only (M2.9.1a): bounded retries and an index check for the snapshot archive (docker/apt/); removed again
+# in every final image, so runtime images carry neither file.
+COPY docker/apt/80yap-retries /etc/apt/apt.conf.d/80yap-retries
+COPY docker/apt/yap-apt /usr/local/sbin/yap-apt
+RUN yap-apt update \
+ && yap-apt install ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && snap="https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" \
  && sed -i "s|http://archive.ubuntu.com/ubuntu/|${snap}|; s|http://security.ubuntu.com/ubuntu/|${snap}|; s|http://ports.ubuntu.com/ubuntu-ports/|${snap}|" \
       /etc/apt/sources.list.d/ubuntu.sources \
  && ! grep -E '^URIs:' /etc/apt/sources.list.d/ubuntu.sources | grep -v "${snap}" \
- && apt-get update \
+ && yap-apt update \
  && v="$(apt-cache policy ca-certificates | awk '/Candidate:/ {print $2}')" \
- && apt-get install -y --no-install-recommends --allow-downgrades "ca-certificates=${v}" \
+ && yap-apt install --allow-downgrades "ca-certificates=${v}" \
  && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------- deps: pinned source archives
 FROM ubuntu-base AS deps
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 \
+RUN yap-apt update \
+ && yap-apt install python3 \
  && rm -rf /var/lib/apt/lists/*
 COPY tools/deps/fetch_deps.py /opt/yap/fetch_deps.py
 RUN python3 -I /opt/yap/fetch_deps.py --dest /deps --group build \
@@ -58,8 +62,8 @@ RUN python3 -I /opt/yap/fetch_deps.py --dest /deps --group build \
 
 # ---------------------------------------------------------------- build: C++23 Release, offline
 FROM ubuntu-base AS build
-RUN apt-get update \
- && apt-get install -y --no-install-recommends g++-14 cmake ninja-build make python3 libcurl4-openssl-dev \
+RUN yap-apt update \
+ && yap-apt install g++-14 cmake ninja-build make python3 libcurl4-openssl-dev \
  && rm -rf /var/lib/apt/lists/* \
  && dpkg-query -W -f '${Package} ${Version}\n' g++-14 cmake ninja-build libcurl4-openssl-dev > /opt/build-packages.txt
 COPY --from=deps /deps /deps
@@ -85,8 +89,8 @@ RUN cmake --preset release -DYAP_BUILD_TESTS=OFF -DYAP_DEPS_DIR=/deps "-DYAP_GIT
 # ---------------------------------------------------------------- cometbft-build: ADR-0027 procedure
 FROM ${GO_IMAGE} AS go-toolchain
 FROM ubuntu-base AS cometbft-build
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 \
+RUN yap-apt update \
+ && yap-apt install python3 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=go-toolchain /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:${PATH} GOTOOLCHAIN=local GOPATH=/tmp/go GOCACHE=/tmp/go-cache
@@ -106,9 +110,10 @@ RUN groupadd --gid 10001 yap \
 # ---------------------------------------------------------------- yapchain: yapd + yap
 FROM runtime-base AS yapchain
 # libcurl for the network commands of yap (yapd itself does not use it); nothing else is added.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libcurl4t64 \
+RUN yap-apt update \
+ && yap-apt install libcurl4t64 \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
+ && rm -f /usr/local/sbin/yap-apt /etc/apt/apt.conf.d/80yap-retries \
  && install -d -o 10001 -g 10001 -m 0700 /var/lib/yapd
 COPY --from=build /out/yap /out/yapd /out/yap-abci-probe /usr/local/bin/
 COPY --from=build /out/SHA256SUMS /usr/local/share/yapchain/SHA256SUMS
@@ -133,6 +138,7 @@ COPY --from=build /out/yap-abci-probe /usr/local/bin/yap-abci-probe
 COPY docker/cometbft-entrypoint.sh /usr/local/bin/cometbft-entrypoint
 COPY docker/cometbft-healthcheck.sh /usr/local/bin/cometbft-healthcheck
 RUN chmod 0755 /usr/local/bin/cometbft-entrypoint /usr/local/bin/cometbft-healthcheck \
+ && rm -f /usr/local/sbin/yap-apt /etc/apt/apt.conf.d/80yap-retries \
  && install -d -o 10001 -g 10001 -m 0700 /var/lib/cometbft \
  && dpkg-query -W -f '${Package} ${Version}\n' > /usr/local/share/yapchain/runtime-packages.txt
 USER 10001:10001
@@ -146,9 +152,10 @@ STOPSIGNAL SIGTERM
 # The Python services of a deployment (standard library only) and the same `yap` binary they drive; python3 from the
 # same Ubuntu snapshot. No compiler, no pip, no package caches, no keys; non-root like the other images.
 FROM runtime-base AS services
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libcurl4t64 python3 \
+RUN yap-apt update \
+ && yap-apt install libcurl4t64 python3 \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
+ && rm -f /usr/local/sbin/yap-apt /etc/apt/apt.conf.d/80yap-retries \
  && install -d -o 10001 -g 10001 -m 0700 /var/lib/yapsvc
 COPY --from=build /out/yap /usr/local/bin/
 COPY --from=build /out/SHA256SUMS /usr/local/share/yapchain/SHA256SUMS
