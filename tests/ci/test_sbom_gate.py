@@ -7,6 +7,8 @@ S2 an owner-approved, unexpired exception for exactly (id, package) passes; expi
    another package does not
 S3 a report whose scan did not complete blocks (never treated as clean)
 S4 with Docker available: a scan of a missing image writes status "failed" and exits 3
+S5 a configuration-dependent exception applies only to an image whose entrypoint carries all its guards
+S6 every finding needs its own exception
 """
 import json
 import os
@@ -55,6 +57,14 @@ def main():
         check(gate(tmp, [rep], [dict(good, package="liby")]) == 1, "S2 exception for another package blocks")
         check(gate(tmp, [{"name": "x", "status": "failed", "error": "db unavailable"}], []) == 1,
               "S3 an incomplete scan blocks")
+        cfgdep = dict(good, requires_guards=["no-grpc-listener", "abci-socket"])
+        check(gate(tmp, [rep], [cfgdep]) == 1, "S5 a configuration-dependent exception without the image's guards blocks")
+        check(gate(tmp, [dict(rep, entrypoint_guards=["no-grpc-listener"])], [cfgdep]) == 1,
+              "S5 a partial set of guards blocks")
+        check(gate(tmp, [dict(rep, entrypoint_guards=["abci-socket", "no-grpc-listener", "no-libp2p"])], [cfgdep]) == 0,
+              "S5 a configuration-dependent exception applies to an image with every required guard")
+        two = dict(rep, findings=[high, dict(high, id="CVE-9")])
+        check(gate(tmp, [two], [good]) == 1, "S6 exceptions match individually: an unexcepted second High blocks")
         if shutil.which("docker") and subprocess.run(["docker", "info"], capture_output=True).returncode == 0:
             r = subprocess.run([sys.executable, "-I", TOOL, "scan", "--image", "yap-no-such-image:never", "--name",
                                 "yapchain", "--out", tmp], capture_output=True, text=True)

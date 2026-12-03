@@ -33,6 +33,12 @@ SYFT_IMAGE = "anchore/syft:v1.38.0@sha256:825cad3a952c87676a6d07e9a3bb05ac9c401d
 GRYPE_IMAGE = "anchore/grype:v0.104.0@sha256:e4e8ddb34f01da61a7b25155dcd71a1851802077a564b624c61f2f534d9c9c0b"
 DOCKER = os.environ.get("DOCKER", "docker")
 BLOCKING = ("Critical", "High")
+# Fail-closed start-up guards of the CometBFT entrypoint (M2.9.1). A configuration-dependent exception applies only to
+# an image whose entrypoint carries every guard it names ("requires_guards"); the scan records what the image holds.
+ENTRYPOINT = "/usr/local/bin/cometbft-entrypoint"
+GUARDS = {"no-grpc-listener": "rpc.grpc_laddr must be empty", "abci-socket": "abci must be",
+          "no-libp2p": "p2p.libp2p.enabled must be false", "file-signer-only": "priv_validator_laddr must be empty",
+          "no-cmt-env": "CMT_* environment overrides are refused"}
 SHIPPED = {"yapchain": ["/usr/local/bin/yapd", "/usr/local/bin/yap", "/usr/local/bin/yap-abci-probe"],
            "cometbft": ["/usr/local/bin/cometbft", "/usr/local/bin/yap-abci-probe"],
            "services": ["/usr/local/bin/yap", "/usr/bin/python3"]}
@@ -130,6 +136,8 @@ def scan(a):
     with open(os.path.join(out, "grype.json"), "w") as fh:
         json.dump(g, fh)
     linked = linked_packages(a.image, SHIPPED.get(a.name, []))
+    ep = run([DOCKER, "run", "--rm", "--network", "none", "--entrypoint", "/bin/cat", a.image, ENTRYPOINT])
+    report["entrypoint_guards"] = sorted(g for g, text in GUARDS.items() if ep.returncode == 0 and text in ep.stdout)
     findings = []
     for m in g.get("matches", []):
         v, art = m.get("vulnerability", {}), m.get("artifact", {})
@@ -172,8 +180,12 @@ def gate(a):
             cover = [e for e in exc if e.get("id") == f["id"] and e.get("package") == f["package"]
                      and e.get("owner_approved") is True and e.get("reason") and e.get("expires")]
             valid = [e for e in cover if datetime.date.fromisoformat(e["expires"]) >= today]
-            if not valid:
-                why = "expired exception" if cover else "no owner-approved exception"
+            guarded = [e for e in valid if set(e.get("requires_guards", [])) <= set(rep.get("entrypoint_guards", []))]
+            if not guarded:
+                why = ("expired exception" if cover and not valid else
+                       f"configuration-dependent exception, but the image lacks guards "
+                       f"{sorted(set(valid[0].get('requires_guards', [])) - set(rep.get('entrypoint_guards', [])))}"
+                       if valid else "no owner-approved exception")
                 bad.append(f"{rep['name']}: {f['severity']} {f['id']} in {f['package']} {f['version']} "
                            f"(fix: {f['fix_state']}, {f['exposure']}): {why}")
     for b in bad:
