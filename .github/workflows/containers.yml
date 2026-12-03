@@ -42,7 +42,7 @@ jobs:
   images:
     name: images + acceptance (${{ matrix.arch }}, native)
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -72,6 +72,21 @@ jobs:
           ! docker run --rm --entrypoint sh yapchain:local -c 'command -v gcc g++ cc go cmake'
       - name: Container acceptance suite (scenarios 1-20)
         run: python3 -I tests/docker/test_container_suite.py --base "$RUNNER_TEMP/yapdock"
+      - name: Single-host deployment acceptance (A-1..A-9) and monitoring/backup rehearsal (M2.9, D-10)
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends age nftables
+          # the CLI of the image under test, used from the host as the operator's wallet
+          cid=$(docker create yapchain:local) && docker cp "$cid:/usr/local/bin/yap" "$RUNNER_TEMP/yap" && docker rm "$cid"
+          base="$RUNNER_TEMP/m29"
+          python3 -I tests/docker/test_testnet_deploy.py "$RUNNER_TEMP/yap" --base "$base" --keep
+          python3 -I tests/docker/test_monitor_rehearsal.py "$RUNNER_TEMP/yap" --base "$base"
+      - name: Tear down the rehearsal stack (always, deterministic)
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/m29/net/compose.env" ]; then
+            docker compose --env-file "$RUNNER_TEMP/m29/net/compose.env" -f deploy/compose/testnet.yml down --timeout 60 --volumes
+          fi
+          rm -rf "$RUNNER_TEMP/m29"
       - name: SBOM and vulnerability scan (pinned Syft/Grype; a failed scan fails, never "clean")
         run: |
           for x in "yapchain:local yapchain" "yapchain-cometbft:local cometbft" "yapchain-services:local services"; do

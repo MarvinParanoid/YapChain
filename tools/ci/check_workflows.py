@@ -39,7 +39,9 @@ except ImportError:  # reported as "skipped" by CTest (SKIP_RETURN_CODE 77), nev
     sys.exit(77)
 
 FINDINGS = []
-REQUIRED_LIVE_JOBS = ("live", "tsan")  # jobs that must check the registration of the live tests
+# Jobs that must check the registration of their live tests: (expected count, tests that must be selected).
+# M2.9.1 / owner decision D-10: the live faucet acceptance joins the live job (the tsan job runs it through -LE).
+REQUIRED_LIVE_JOBS = {"live": (5, ("live_contract", "live_faucet")), "tsan": (4, ("live_contract",))}
 # Jobs that compile first-party code, and the build directory whose compile commands each must check.
 CXX_STD_CHECKED = {"build-test": "build/${{ matrix.preset }}", "fuzz": "build/fuzz", "live": "build/debug",
                    "tsan": "build/tsan"}
@@ -162,7 +164,9 @@ def main(root):
             finding(f"ci.yml: no '{job}' job")
             continue
         steps = " ".join(s.get("run", "") for s in ci["jobs"][job]["steps"])
-        if "test \"$n\" -eq 4" not in steps or "live_contract" not in steps + json.dumps(ci["jobs"][job].get("env", {})):
+        count, names = REQUIRED_LIVE_JOBS[job]
+        where = steps + json.dumps(ci["jobs"][job].get("env", {}))
+        if f"test \"$n\" -eq {count}" not in steps or any(t not in where for t in names):
             finding(f"ci.yml {job}: the registration of the live tests is not checked")
     ext = docs.get("extended.yml")
     if ext is None:

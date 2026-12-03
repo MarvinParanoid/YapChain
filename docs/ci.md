@@ -268,7 +268,7 @@ python3 -I tools/cxx23-probes/run_probes.py --tc "GCC 14=g++-14" \
 
 | Задание | Что делает |
 |---|---|
-| `live` | Go 1.27.4 (`actions/setup-go`, без кеша), CometBFT v0.40.0 из архива тега с проверкой SHA-256 и `go mod verify` (`localnet.py build-cometbft --download`, ADR-0027; с M2.7 — через `tools/deps/fetch_deps.py`: ограниченные повторы с задержкой, осторожная обработка HTTP 403, атомарная публикация проверенного архива); GCC 14 Debug с `YAP_COMETBFT_BIN`; проверка, что зарегистрированы ровно 4 теста `integration:(live_cometbft|live_multival|live_netcli|live_contract)` (с M2.8.5 — конформанс контракта интеграции) (пустой выбор — ошибка); их запуск |
+| `live` | Go 1.27.4 (`actions/setup-go`, без кеша), CometBFT v0.40.0 из архива тега с проверкой SHA-256 и `go mod verify` (`localnet.py build-cometbft --download`, ADR-0027; с M2.7 — через `tools/deps/fetch_deps.py`: ограниченные повторы с задержкой, осторожная обработка HTTP 403, атомарная публикация проверенного архива); GCC 14 Debug с `YAP_COMETBFT_BIN`; проверка, что зарегистрированы ровно 5 тестов `integration:(live_cometbft|live_multival|live_netcli|live_contract|live_faucet)` (с M2.8.5 — конформанс контракта интеграции; с M2.9.1, решение D-10 — приёмка faucet F-1…F-18, ≈ 5 мин) (пустой выбор — ошибка); их запуск |
 | `tsan` | то же с Clang 18 и пресетом `tsan` (TSan-сборка `yapd` в живых тестах); весь набор, кроме долгих сценариев `fault` и `recovery`; только задокументированные подавления LMDB (`cmake/tsan-suppressions.txt`) |
 
 Ограничения TSan на GitHub runners: LLVM 18 TSan не размещает теневую память при 32-битной рандомизации mmap новых
@@ -323,3 +323,12 @@ restore, single) и soak (`-C soak`), x86_64, GCC 14 Debug, по 180 минут.
 без `aarch64/gcc/asan` и без уменьшенного масштаба), `arm64-gcc-asan` в `extended.yml`, сохранность
 `asan-arm64-diagnose.yml` и пресетов `asan`/`tsan`/`fuzz`. Тест `ci:workflows-checker` проверяет сам checker:
 каждое ослабление (16 мутаций) должно давать находку.
+
+## M2.9.1: приёмка развёртывания, faucet и шлюз выпуска (решение D-10)
+- `ci.yml`, задание `live`: + `integration:live_faucet` (5 зарегистрированных живых тестов); задание `tsan` выполняет его
+  через `-LE "fault|recovery"`. Политику проверяет `tools/ci/check_workflows.py` (`REQUIRED_LIVE_JOBS`).
+- `containers.yml`, задание `images` (x86_64 и aarch64): после набора контейнеров — приёмка развёртывания на одном хосте
+  (`tests/docker/test_testnet_deploy.py`, A-1…A-9) и репетиция мониторинга/резервного копирования
+  (`tests/docker/test_monitor_rehearsal.py`), изолированные временные сети, тома, учётные данные и тестовые ключи;
+  детерминированная очистка (`if: always()`); затем SBOM и сканирование. Задание `release-gate` блокирует публикацию
+  образов при Critical/High без одобренного и действующего исключения. `continue-on-error` нигде не используется.
