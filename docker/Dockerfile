@@ -37,17 +37,35 @@ ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 # in every final image, so runtime images carry neither file.
 COPY docker/apt/80yap-retries /etc/apt/apt.conf.d/80yap-retries
 COPY docker/apt/yap-apt /usr/local/sbin/yap-apt
-RUN yap-apt update \
+# Every package the bootstrap brings from the live release pocket (ca-certificates and its dependencies, e.g. openssl,
+# libssl3t64) is then replaced by the snapshot's version as a fresh install: the snapshot packages are downloaded (the
+# live certificates are needed only for that), the bootstrap packages purged and the snapshot ones installed with dpkg.
+# apt never picks an older version as the candidate over an installed newer one, and a downgrade in place would keep
+# the newer package's configuration (the trust store), so neither is used (M2.9.1a).
+RUN dpkg-query -W -f '${Package} ${Version}\n' | sort > /tmp/pkgs.before \
+ && yap-apt update \
  && yap-apt install ca-certificates \
- && rm -rf /var/lib/apt/lists/* \
+ && dpkg-query -W -f '${Package} ${Version}\n' | sort > /tmp/pkgs.after \
+ && boot="$(comm -13 /tmp/pkgs.before /tmp/pkgs.after | cut -d' ' -f1)" \
+ && rm -rf /var/lib/apt/lists/* /tmp/pkgs.before /tmp/pkgs.after \
  && snap="https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/" \
  && sed -i "s|http://archive.ubuntu.com/ubuntu/|${snap}|; s|http://security.ubuntu.com/ubuntu/|${snap}|; s|http://ports.ubuntu.com/ubuntu-ports/|${snap}|" \
       /etc/apt/sources.list.d/ubuntu.sources \
  && ! grep -E '^URIs:' /etc/apt/sources.list.d/ubuntu.sources | grep -v "${snap}" \
  && yap-apt update \
- && v="$(apt-cache policy ca-certificates | awk '/Candidate:/ {print $2}')" \
- && yap-apt install --allow-downgrades "ca-certificates=${v}" \
- && rm -rf /var/lib/apt/lists/*
+ && pins="" \
+ && for p in $boot; do \
+      v="$(apt-cache madison "$p" | awk -v s="snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT} " 'index($0, s) {print $3; exit}')"; \
+      [ -n "$v" ] || { echo "no snapshot version of bootstrap package $p" >&2; exit 1; }; \
+      pins="$pins $p=$v"; \
+    done \
+ && echo "bootstrap packages at snapshot versions:$pins" \
+ && mkdir /tmp/snapdebs && cd /tmp/snapdebs \
+ && timeout --kill-after=10 900 apt-get download $pins \
+ && dpkg --purge --force-depends $boot \
+ && dpkg -i /tmp/snapdebs/*.deb \
+ && cd / && rm -rf /tmp/snapdebs /var/lib/apt/lists/* \
+ && apt-get check
 
 # ---------------------------------------------------------------- deps: pinned source archives
 FROM ubuntu-base AS deps
