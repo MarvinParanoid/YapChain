@@ -12,6 +12,8 @@
 !tools/deps/fetch_deps.py
 !scripts/localnet/localnet.py
 !docker/
+!scripts/gateway/yapgw.py
+!scripts/faucet/*.py
 # never, even inside whitelisted directories
 **/*.key
 **/*.pem

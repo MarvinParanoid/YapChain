@@ -65,6 +65,7 @@ TOOL_VERSION = 1
 DOCKER = os.environ.get("YAP_DOCKER", "docker")
 YAPCHAIN_IMAGE = os.environ.get("YAPCHAIN_IMAGE", "yapchain:local")
 COMETBFT_IMAGE = os.environ.get("COMETBFT_IMAGE", "yapchain-cometbft:local")
+SERVICES_IMAGE = os.environ.get("SERVICES_IMAGE", "yapchain-services:local")
 DEFAULT_UID = 10001
 CMT = "/var/lib/cometbft"      # CometBFT home inside the container
 YAPD = "/var/lib/yapd"         # yapd home inside the container
@@ -366,7 +367,8 @@ def source_commit():
 
 
 def build(tag_suffix="local", platform=None, out=None, no_cache=False):
-    images = {"yapchain": f"yapchain:{tag_suffix}", "cometbft": f"yapchain-cometbft:{tag_suffix}"}
+    images = {"yapchain": f"yapchain:{tag_suffix}", "cometbft": f"yapchain-cometbft:{tag_suffix}",
+              "services": f"yapchain-services:{tag_suffix}"}
     report = {"images": {}, "platform": platform or "native"}
     commit = source_commit()
     report["source_commit"] = commit
@@ -750,6 +752,248 @@ def localnet_init(d, validators=4, full_nodes=0, chain_id="yapchain-docker-1", t
         env[f"RPC_PORT_{n.upper()}"] = rpc_port_base + 10 * i
     write_atomic(os.path.join(d, "compose.env"), "".join(f"{k}={v}\n" for k, v in env.items()), 0o600)
     return net
+
+
+# ------------------------------------------------------------------ single-host testnet profile (M2.9a)
+
+TESTNET_VALIDATORS = 4
+ADDRESS_RE = r"tyap1[02-9ac-hj-np-z]{6,90}"
+AMOUNT_RE = r"[0-9]+(\.[0-9]{1,6})?(YAP)?"
+
+
+def parse_assignments(items, what, key_re):
+    out = {}
+    for it in items or ():
+        k, sep, v = it.partition("=")
+        if not sep or not re.fullmatch(key_re, k) or not v:
+            raise OpsError(f"{what}: expected KEY=VALUE, got {it!r}")
+        if k in out:
+            raise OpsError(f"{what}: {k} given twice")
+        out[k] = v
+    return out
+
+
+def testnet_init(d, chain_id, reward_addresses, accounts, uid=None, gid=None, project="yaptestnet",
+                 subnet_prefix="172.31.240", rpc_port_base=26657, heartbeat=localnet.DEFAULT_HEARTBEAT,
+                 gateway_port=443, gateway_bind="0.0.0.0"):
+    """The production single-host profile (M2.9 plan O-2): four equal-power validators and one full node on one
+    host, created with the same init/export/genesis/configure steps an operator uses on separate hosts.
+
+    Unlike `localnet` it creates no wallet and no account key: genesis accounts and validator reward addresses are
+    public addresses supplied by the operator, whose keys never touch the host. Every node's keys are generated in
+    its own directory here and never leave it (no manifest, image or backup carries them)."""
+    d = os.path.abspath(d)
+    if os.path.exists(os.path.join(d, "deploy.json")) or os.path.exists(os.path.join(d, "network.json")):
+        raise OpsError(f"{d} already holds a deployment")
+    if not re.fullmatch(r"(\d{1,3}\.){2}\d{1,3}", subnet_prefix):
+        raise OpsError("--subnet-prefix: three octets, e.g. 172.31.240")
+    vals = [f"validator{i}" for i in range(TESTNET_VALIDATORS)]
+    names = vals + ["fullnode0"]
+    missing = [v for v in vals if v not in reward_addresses]
+    extra = [k for k in reward_addresses if k not in vals]
+    if missing or extra:
+        raise OpsError(f"--reward-address needed exactly for {', '.join(vals)} (missing {missing}, unknown {extra})")
+    for a in list(reward_addresses.values()) + list(accounts):
+        if not re.fullmatch(ADDRESS_RE, a):
+            raise OpsError(f"not a testnet address: {a!r}")
+    for a, amt in accounts.items():
+        if not re.fullmatch(AMOUNT_RE, amt):
+            raise OpsError(f"--account {a}: amount {amt!r} (integer yip or decimal YAP like 5000YAP)")
+    uid, gid = runtime_ids(uid, gid)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    nodes = {n: init(os.path.join(d, n), "validator" if n in vals else "full", n, chain_id, uid, gid) for n in names}
+    exports = [export(os.path.join(d, n), reward_address=reward_addresses[n]) for n in vals]
+    gpath = os.path.join(d, "genesis.json")
+    digest, ghash = make_genesis(chain_id, exports, accounts, gpath, uid=uid, gid=gid)
+    ips = {n: f"{subnet_prefix}.{10 + int(n[-1]) if n in vals else 20 + int(n[-1])}" for n in names}
+    for i, n in enumerate(names):
+        peers = [f"{nodes[p]['node_id']}@{ips[p]}:26656" for p in vals if p != n]
+        configure(os.path.join(d, n), gpath, digest, peers, rpc_port=rpc_port_base + 10 * i, publish_p2p=False,
+                  private_network=True, peer_dial_period="2s", project=project, heartbeat=heartbeat)
+    secrets_dir = os.path.join(d, "secrets")
+    for sd in (secrets_dir, os.path.join(secrets_dir, "gateway"), os.path.join(secrets_dir, "faucet")):
+        os.makedirs(sd, mode=0o700, exist_ok=True)
+    tokens = os.path.join(secrets_dir, "gateway", "rpc-tokens.json")
+    if not os.path.exists(tokens):
+        write_atomic(tokens, json.dumps({"version": 1, "tokens": []}, indent=2) + "\n", 0o600)
+    # The faucet's own account key (M2.9b): generated here, on the host that uses it, in its own keystore with a random
+    # password; never the operator budget, a validator or a YapBet key. Funded later by an ordinary transfer.
+    fdir = os.path.join(secrets_dir, "faucet")
+    fwallet, fpw = os.path.join(fdir, "wallet"), os.path.join(fdir, "wallet.password")
+    os.makedirs(fwallet, mode=0o700, exist_ok=True)
+    if not os.path.exists(fpw):
+        fd = os.open(fpw, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_urlsafe(32) + "\n")
+    if os.geteuid() == 0:
+        os.chown(fwallet, uid, gid)
+        os.chown(fpw, uid, gid)
+    r = yap(["--home", "/wallet", "--password-file", "/wallet.password", "keys", "create", "faucet"],
+            [(fwallet, "/wallet", "rw"), (fpw, "/wallet.password", "ro")], uid, gid)
+    faucet_address = localnet.kv(r.stdout)["address"]
+    inv = os.path.join(fdir, "invitations.json")
+    if not os.path.exists(inv):
+        write_atomic(inv, json.dumps({"version": 1, "invitations": []}, indent=2) + "\n", 0o600)
+    fdata = os.path.join(d, "faucet", "data")
+    os.makedirs(fdata, mode=0o700, exist_ok=True)
+    if os.geteuid() == 0:
+        os.chown(os.path.join(d, "faucet"), uid, gid)
+        os.chown(fdata, uid, gid)
+    heartbeat_s = heartbeat_seconds(f'create_empty_blocks_interval = "{heartbeat}"')
+    f_cfg = {"listen": "0.0.0.0:8080", "rpc": "http://fullnode0:26657", "chain_id": chain_id, "genesis_hash": ghash,
+             "db": "/var/lib/yapsvc/faucet.sqlite", "yap": "/usr/local/bin/yap", "wallet_home": "/run/secrets/faucet/wallet",
+             "password_file": "/run/secrets/faucet/wallet.password",
+             "invitations_file": "/run/secrets/faucet/invitations.json", "key_name": "faucet",
+             "heartbeat_s": int(heartbeat_s), "window_s": max(600, int(heartbeat_s) + 60)}
+    write_atomic(os.path.join(d, "faucet.json"), json.dumps(f_cfg, indent=2) + "\n", 0o644)
+    gw_cfg = {"listen": "0.0.0.0:8443", "tls_cert": "/run/secrets/gateway/tls.crt",
+              "tls_key": "/run/secrets/gateway/tls.key", "tokens_file": "/run/secrets/gateway/rpc-tokens.json",
+              "upstream_rpc": "http://fullnode0:26657", "faucet": "http://faucet:8080"}
+    write_atomic(os.path.join(d, "gateway.json"), json.dumps(gw_cfg, indent=2) + "\n", 0o644)
+    if os.geteuid() == 0:
+        for root_dir in (secrets_dir,):
+            for base, dirs, files in os.walk(root_dir):
+                os.chown(base, uid, gid)
+                for f in files:
+                    os.chown(os.path.join(base, f), uid, gid)
+        os.chown(os.path.join(d, "gateway.json"), uid, gid)
+        os.chown(os.path.join(d, "faucet.json"), uid, gid)
+    deploy = {"profile": "single-host-testnet", "version": 1, "chain_id": chain_id, "genesis_sha256": digest,
+              "genesis_hash": ghash, "heartbeat": heartbeat, "validators": TESTNET_VALIDATORS, "full_nodes": 1,
+              "nodes": {n: {"dir": os.path.join(d, n), "node_id": nodes[n]["node_id"], "role": nodes[n]["role"],
+                            "validator_address": nodes[n]["validator_address"],
+                            "rpc": f"http://127.0.0.1:{rpc_port_base + 10 * i}", "ip": ips[n]}
+                        for i, n in enumerate(names)},
+              "reward_addresses": reward_addresses, "genesis_accounts": accounts, "faucet_address": faucet_address,
+              "uid": uid, "gid": gid,
+              "project": project, "subnet_prefix": subnet_prefix}
+    write_json(os.path.join(d, "deploy.json"), deploy)
+    env = {"NET_DIR": d, "YAP_UID": uid, "YAP_GID": gid, "YAPCHAIN_IMAGE": YAPCHAIN_IMAGE,
+           "COMETBFT_IMAGE": COMETBFT_IMAGE, "SERVICES_IMAGE": SERVICES_IMAGE, "COMPOSE_PROJECT_NAME": project,
+           "YAPNET_PREFIX": subnet_prefix, "RPC_BIND": "127.0.0.1", "GATEWAY_BIND": gateway_bind,
+           "GATEWAY_PORT": gateway_port}
+    for i, n in enumerate(names):
+        env[f"RPC_PORT_{n.upper()}"] = rpc_port_base + 10 * i
+    write_atomic(os.path.join(d, "compose.env"), "".join(f"{k}={v}\n" for k, v in env.items()), 0o600)
+    return deploy
+
+
+# ------------------------------------------------------------------ deployment inventory (M2.9a)
+
+IMAGE_BINARIES = {"yapchain": ["/usr/local/bin/yapd", "/usr/local/bin/yap", "/usr/local/bin/yap-abci-probe"],
+                  "cometbft": ["/usr/local/bin/cometbft", "/usr/local/bin/yap-abci-probe"],
+                  "services": ["/usr/local/bin/yap", "/opt/yapchain/gateway/yapgw.py", "/opt/yapchain/faucet/yapfaucet.py"]}
+PROFILE_KEYS = ("create_empty_blocks_interval", "create_empty_blocks", "recheck", "type", "max_tx_bytes",
+                "max_txs_bytes", "size", "pex", "unsafe", "cors_allowed_origins", "indexer", "double_sign_check_height")
+
+
+def dockerfile_args():
+    text = open(os.path.join(ROOT, "docker", "Dockerfile")).read()
+    return {k: v for k, v in re.findall(r"(?m)^ARG (UBUNTU_IMAGE|GO_IMAGE|UBUNTU_SNAPSHOT)=(\S+)", text)}
+
+
+def image_record(target, tag):
+    info = json.loads(run([DOCKER, "image", "inspect", tag]).stdout)[0]
+    rev = (info["Config"].get("Labels") or {}).get("org.opencontainers.image.revision", "")
+    files = IMAGE_BINARIES[target]
+    out = run([DOCKER, "run", "--rm", "--network", "none", "--entrypoint", "/usr/bin/sha256sum", tag, *files]).stdout
+    hashes = {ln_.split()[1]: ln_.split()[0] for ln_ in out.splitlines() if ln_.strip()}
+    return {"tag": tag, "id": info["Id"], "repo_digests": info.get("RepoDigests") or [], "revision": rev,
+            "architecture": info.get("Architecture"), "user": info["Config"].get("User"), "files": hashes}
+
+
+def node_profile(node_dir):
+    text = open(os.path.join(node_dir, "cometbft", "config", "config.toml")).read()
+    prof = {}
+    section = ""
+    for line in text.splitlines():
+        m = re.match(r"^\[([a-z_.]+)\]", line)
+        if m:
+            section = m.group(1)
+            continue
+        m = re.match(r"^([a-z_]+)\s*=\s*(.+)$", line)
+        if m and m.group(1) in PROFILE_KEYS:
+            prof[f"{section}.{m.group(1)}"] = m.group(2).strip()
+    return prof
+
+
+def inventory(d, images=None, allow_dirty=False):
+    """The deployment manifest: what exactly runs (M2.9a A-1). Contains no secret: public node ids and addresses,
+    hashes and digests only."""
+    d = os.path.abspath(d)
+    dep = read_json(os.path.join(d, "deploy.json"))
+    env = read_compose_env(d)
+    images = images or {"yapchain": env.get("YAPCHAIN_IMAGE", YAPCHAIN_IMAGE),
+                        "cometbft": env.get("COMETBFT_IMAGE", COMETBFT_IMAGE),
+                        "services": env.get("SERVICES_IMAGE", SERVICES_IMAGE)}
+    recs = {t: image_record(t, tag) for t, tag in images.items()}
+    revs = {r["revision"] for r in recs.values()}
+    if len(revs) != 1:
+        raise OpsError(f"the images come from different revisions: {sorted(revs)}")
+    rev = revs.pop()
+    if not re.fullmatch(r"[0-9a-f]{40}(-dirty)?", rev):
+        raise OpsError(f"the images record no source revision ({rev!r}): build them with `yapnode.py build`")
+    if rev.endswith("-dirty") and not allow_dirty:
+        raise OpsError(f"the images were built from a dirty tree ({rev}); commit first (or --allow-dirty for a rehearsal)")
+    files = {}
+    for rel in ["genesis.json", "gateway.json", "faucet.json"]:
+        if os.path.exists(os.path.join(d, rel)):
+            files[rel] = sha256_file(os.path.join(d, rel))
+    files["deploy/compose/testnet.yml"] = sha256_file(os.path.join(ROOT, "deploy", "compose", "testnet.yml"))
+    nodes = {}
+    for n, info in dep["nodes"].items():
+        nd = info["dir"]
+        nodes[n] = {"role": info["role"], "node_id": info["node_id"], "validator_address": info["validator_address"],
+                    "genesis_sha256": sha256_file(os.path.join(nd, "cometbft", "config", "genesis.json")),
+                    "profile": node_profile(nd)}
+    inv = {"inventory_version": 1, "profile": dep["profile"], "source_commit": rev, "dirty": rev.endswith("-dirty"),
+           "images": recs, "base_images": dockerfile_args(), "chain_id": dep["chain_id"],
+           "genesis_sha256": dep["genesis_sha256"], "genesis_hash": dep["genesis_hash"], "nodes": nodes,
+           "faucet_address": dep.get("faucet_address"), "files": files}
+    return inv
+
+
+def inventory_write(d, out, allow_dirty=False):
+    inv = inventory(d, allow_dirty=allow_dirty)
+    write_json(out, inv)
+    sums = [f"{sha256_file(out)}  {os.path.basename(out)}"]
+    for t, r in sorted(inv["images"].items()):
+        for f, h in sorted(r["files"].items()):
+            sums.append(f"{h}  {t}:{f}")
+    for f, h in sorted(inv["files"].items()):
+        sums.append(f"{h}  {f}")
+    write_atomic(os.path.join(os.path.dirname(os.path.abspath(out)), "SHA256SUMS"), "\n".join(sums) + "\n", 0o644)
+    return inv
+
+
+def inventory_verify(d, manifest):
+    """Differences between a running deployment and its manifest (A-2). Empty list = identical."""
+    want = read_json(manifest)
+    have = inventory(d, allow_dirty=True)
+    diffs = []
+
+    def cmp(path, a, b):
+        if a != b:
+            diffs.append(f"{path}: manifest {a!r} != deployment {b!r}")
+    for k in ("source_commit", "chain_id", "genesis_sha256", "genesis_hash", "faucet_address"):
+        cmp(k, want.get(k), have.get(k))
+    for t in sorted(set(want["images"]) | set(have["images"])):
+        w, h = want["images"].get(t, {}), have["images"].get(t, {})
+        cmp(f"images.{t}.id", w.get("id"), h.get("id"))
+        cmp(f"images.{t}.files", w.get("files"), h.get("files"))
+    for n in sorted(set(want["nodes"]) | set(have["nodes"])):
+        cmp(f"nodes.{n}", want["nodes"].get(n), have["nodes"].get(n))
+    cmp("files", want.get("files"), have.get("files"))
+    # the containers actually running must use the manifest's images
+    r = run([DOCKER, "ps", "--filter", f"label=com.docker.compose.project={read_compose_env(d).get('COMPOSE_PROJECT_NAME', '')}",
+             "--format", "{{.ID}}"], check=False)
+    ids = [x for x in r.stdout.split() if x]
+    allowed = {img["id"] for img in want["images"].values()}
+    for cid in ids:
+        info = json.loads(run([DOCKER, "inspect", cid]).stdout)[0]
+        if info["Image"] not in allowed:
+            diffs.append(f"container {info['Name']}: image {info['Image']} is not in the manifest")
+    return diffs
 
 
 # ------------------------------------------------------------------ status
@@ -1682,6 +1926,24 @@ def main(argv):
     ln.add_argument("--project", default="yapnet", help="compose project / network name")
     ln.add_argument("--rpc-port-base", type=int, default=26657)
     ln.add_argument("--subnet-prefix", default="172.31.250", help="the compose network's /24 (three octets)")
+    tn = sub.add_parser("testnet-init", help="the production single-host profile: 4 validators + 1 full node (M2.9a)")
+    tn.add_argument("--dir", required=True)
+    tn.add_argument("--chain-id", required=True)
+    tn.add_argument("--reward-address", action="append", required=True, metavar="validatorN=tyap1...",
+                    help="reward address of each validator (its key is kept off this host); four times")
+    tn.add_argument("--account", action="append", default=[], metavar="tyap1...=AMOUNT",
+                    help="genesis account (public address only), e.g. the operator budget")
+    tn.add_argument("--heartbeat", default=localnet.DEFAULT_HEARTBEAT)
+    tn.add_argument("--project", default="yaptestnet")
+    tn.add_argument("--subnet-prefix", default="172.31.240")
+    tn.add_argument("--rpc-port-base", type=int, default=26657)
+    tn.add_argument("--gateway-port", type=int, default=443)
+    tn.add_argument("--gateway-bind", default="0.0.0.0")
+    iv = sub.add_parser("inventory", help="write (or --verify) the deployment manifest: revision, images, hashes, identity")
+    iv.add_argument("--dir", required=True)
+    iv.add_argument("--out", help="manifest file to write (a SHA256SUMS file is written next to it)")
+    iv.add_argument("--verify", help="compare the running deployment with this manifest")
+    iv.add_argument("--allow-dirty", action="store_true", help="rehearsals only: accept images from a dirty tree")
     s = sub.add_parser("status")
     s.add_argument("--dir", required=True)
     s.add_argument("--json", action="store_true")
@@ -1761,6 +2023,26 @@ def main(argv):
                                 rpc_port_base=a.rpc_port_base, project=a.project, subnet_prefix=a.subnet_prefix,
                                 heartbeat=a.heartbeat)
             print(json.dumps({k: net[k] for k in ("chain_id", "genesis_sha256", "genesis_hash", "nodes")}, indent=2))
+        elif a.cmd == "testnet-init":
+            dep = testnet_init(a.dir, a.chain_id,
+                               parse_assignments(a.reward_address, "--reward-address", r"validator[0-3]"),
+                               parse_assignments(a.account, "--account", ADDRESS_RE), project=a.project,
+                               subnet_prefix=a.subnet_prefix, rpc_port_base=a.rpc_port_base, heartbeat=a.heartbeat,
+                               gateway_port=a.gateway_port, gateway_bind=a.gateway_bind)
+            print(json.dumps({k: dep[k] for k in ("chain_id", "genesis_sha256", "genesis_hash", "nodes")}, indent=2))
+        elif a.cmd == "inventory":
+            if bool(a.out) == bool(a.verify):
+                raise OpsError("inventory: give exactly one of --out or --verify")
+            if a.out:
+                inv = inventory_write(a.dir, a.out, allow_dirty=a.allow_dirty)
+                print(json.dumps({"source_commit": inv["source_commit"], "manifest": a.out}, indent=2))
+            else:
+                diffs = inventory_verify(a.dir, a.verify)
+                for x in diffs:
+                    print(f"DIFF {x}")
+                if diffs:
+                    return 1
+                print("inventory: the deployment matches the manifest")
         elif a.cmd == "status":
             rows = status(a.dir)
             if a.json:

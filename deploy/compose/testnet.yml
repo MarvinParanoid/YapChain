@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Single-host closed testnet (M2.9a; owner decision O-2): four equal-power validators, one full node, the gateway
+# and (M2.9b) the faucet on ONE host. Generated layout from
+#   python3 -I scripts/ops/yapnode.py testnet-init --dir NET --chain-id ID --reward-address validator0=tyap1... ...
+#   docker compose --env-file NET/compose.env -f deploy/compose/testnet.yml up -d --wait
+#
+# Isolation (containers on one host are NOT independent hosts; this is logical redundancy only):
+#   p2p    chain nodes only; never published
+#   rpc    the full node's RPC for the gateway and the faucet; never published
+#   edge   the gateway alone; the only port published beyond loopback (GATEWAY_BIND:GATEWAY_PORT -> 8443)
+# Every network has IP masquerading disabled: no container can open connections to the internet. Each node's RPC is
+# also published on 127.0.0.1 for host operations (yapnode status, the monitor), never beyond loopback. yapd has no
+# network at all (ABCI over a per-node Unix socket). Secrets are files mounted read-only; none is passed through the
+# environment or a command line.
+x-hardening: &hardening
+  restart: unless-stopped
+  user: "${YAP_UID:-10001}:${YAP_GID:-10001}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  stop_grace_period: 60s
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "3"}
+
+x-yapd: &yapd
+  <<: *hardening
+  image: ${YAPCHAIN_IMAGE:-yapchain:local}
+  network_mode: none
+  mem_limit: ${YAPD_MEM_LIMIT:-512m}
+  cpus: ${YAPD_CPUS:-0.5}
+  environment:  # ADR-0032: LMDB map (address space, not disk) and storage thresholds (defaults = yapd defaults)
+    YAPD_MAP_SIZE_MIB: ${YAPD_MAP_SIZE_MIB:-16384}
+    YAPD_STORAGE_WARN_PERCENT: ${YAPD_STORAGE_WARN_PERCENT:-80}
+    YAPD_STORAGE_CRITICAL_PERCENT: ${YAPD_STORAGE_CRITICAL_PERCENT:-90}
+
+x-cometbft: &cometbft
+  <<: *hardening
+  image: ${COMETBFT_IMAGE:-yapchain-cometbft:local}
+  mem_limit: ${COMETBFT_MEM_LIMIT:-768m}
+  cpus: ${COMETBFT_CPUS:-1.0}
+
+services:
+  validator0-yapd:
+    <<: *yapd
+    volumes:
+      - {type: bind, source: "${NET_DIR:?}/validator0/yapd", target: /var/lib/yapd, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator0/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator0", io.yapchain.service: yapd}
+
+  validator0:
+    <<: *cometbft
+    hostname: validator0
+    networks:
+      p2p: {ipv4_address: "${YAPNET_PREFIX:-172.31.240}.10"}
+    depends_on:
+      validator0-yapd: {condition: service_healthy, restart: true}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/validator0/cometbft", target: /var/lib/cometbft, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator0/cometbft/config", target: /var/lib/cometbft/config, bind: {create_host_path: false}, read_only: true}
+      - {type: bind, source: "${NET_DIR}/validator0/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    ports: ["${RPC_BIND:-127.0.0.1}:${RPC_PORT_VALIDATOR0:?}:26657"]
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator0", io.yapchain.service: cometbft}
+
+  validator1-yapd:
+    <<: *yapd
+    volumes:
+      - {type: bind, source: "${NET_DIR:?}/validator1/yapd", target: /var/lib/yapd, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator1/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator1", io.yapchain.service: yapd}
+
+  validator1:
+    <<: *cometbft
+    hostname: validator1
+    networks:
+      p2p: {ipv4_address: "${YAPNET_PREFIX:-172.31.240}.11"}
+    depends_on:
+      validator1-yapd: {condition: service_healthy, restart: true}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/validator1/cometbft", target: /var/lib/cometbft, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator1/cometbft/config", target: /var/lib/cometbft/config, bind: {create_host_path: false}, read_only: true}
+      - {type: bind, source: "${NET_DIR}/validator1/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    ports: ["${RPC_BIND:-127.0.0.1}:${RPC_PORT_VALIDATOR1:?}:26657"]
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator1", io.yapchain.service: cometbft}
+
+  validator2-yapd:
+    <<: *yapd
+    volumes:
+      - {type: bind, source: "${NET_DIR:?}/validator2/yapd", target: /var/lib/yapd, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator2/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator2", io.yapchain.service: yapd}
+
+  validator2:
+    <<: *cometbft
+    hostname: validator2
+    networks:
+      p2p: {ipv4_address: "${YAPNET_PREFIX:-172.31.240}.12"}
+    depends_on:
+      validator2-yapd: {condition: service_healthy, restart: true}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/validator2/cometbft", target: /var/lib/cometbft, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator2/cometbft/config", target: /var/lib/cometbft/config, bind: {create_host_path: false}, read_only: true}
+      - {type: bind, source: "${NET_DIR}/validator2/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    ports: ["${RPC_BIND:-127.0.0.1}:${RPC_PORT_VALIDATOR2:?}:26657"]
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator2", io.yapchain.service: cometbft}
+
+  validator3-yapd:
+    <<: *yapd
+    volumes:
+      - {type: bind, source: "${NET_DIR:?}/validator3/yapd", target: /var/lib/yapd, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator3/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator3", io.yapchain.service: yapd}
+
+  validator3:
+    <<: *cometbft
+    hostname: validator3
+    networks:
+      p2p: {ipv4_address: "${YAPNET_PREFIX:-172.31.240}.13"}
+    depends_on:
+      validator3-yapd: {condition: service_healthy, restart: true}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/validator3/cometbft", target: /var/lib/cometbft, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/validator3/cometbft/config", target: /var/lib/cometbft/config, bind: {create_host_path: false}, read_only: true}
+      - {type: bind, source: "${NET_DIR}/validator3/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    ports: ["${RPC_BIND:-127.0.0.1}:${RPC_PORT_VALIDATOR3:?}:26657"]
+    labels: {io.yapchain.node-dir: "${NET_DIR}/validator3", io.yapchain.service: cometbft}
+
+  fullnode0-yapd:
+    <<: *yapd
+    volumes:
+      - {type: bind, source: "${NET_DIR:?}/fullnode0/yapd", target: /var/lib/yapd, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/fullnode0/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    labels: {io.yapchain.node-dir: "${NET_DIR}/fullnode0", io.yapchain.service: yapd}
+
+  fullnode0:
+    <<: *cometbft
+    hostname: fullnode0
+    networks:
+      p2p: {ipv4_address: "${YAPNET_PREFIX:-172.31.240}.21"}
+      rpc: {}
+    depends_on:
+      fullnode0-yapd: {condition: service_healthy, restart: true}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/fullnode0/cometbft", target: /var/lib/cometbft, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/fullnode0/cometbft/config", target: /var/lib/cometbft/config, bind: {create_host_path: false}, read_only: true}
+      - {type: bind, source: "${NET_DIR}/fullnode0/abci", target: /run/yap/abci, bind: {create_host_path: false}}
+    ports: ["${RPC_BIND:-127.0.0.1}:${RPC_PORT_FULLNODE0:?}:26657"]
+    labels: {io.yapchain.node-dir: "${NET_DIR}/fullnode0", io.yapchain.service: cometbft}
+
+  faucet:
+    <<: *hardening
+    image: ${SERVICES_IMAGE:-yapchain-services:local}
+    command: ["/opt/yapchain/faucet/yapfaucet.py", "serve", "--config", "/etc/yapchain/faucet.json"]
+    mem_limit: ${FAUCET_MEM_LIMIT:-256m}
+    cpus: ${FAUCET_CPUS:-0.5}
+    pids_limit: 128
+    networks: {rpc: {}}
+    depends_on:
+      fullnode0: {condition: service_healthy}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/faucet.json", target: /etc/yapchain/faucet.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/secrets/faucet", target: /run/secrets/faucet, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/faucet/data", target: /var/lib/yapsvc, bind: {create_host_path: false}}
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-I", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/v1/status', timeout=5)"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 20s
+    labels: {io.yapchain.service: faucet}
+
+  gateway:
+    <<: *hardening
+    image: ${SERVICES_IMAGE:-yapchain-services:local}
+    command: ["/opt/yapchain/gateway/yapgw.py", "serve", "--config", "/etc/yapchain/gateway.json"]
+    mem_limit: ${GATEWAY_MEM_LIMIT:-128m}
+    cpus: ${GATEWAY_CPUS:-0.5}
+    pids_limit: 128
+    networks: {rpc: {}, edge: {}}
+    depends_on:
+      fullnode0: {condition: service_healthy}
+      faucet: {condition: service_healthy}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/gateway.json", target: /etc/yapchain/gateway.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/secrets/gateway", target: /run/secrets/gateway, read_only: true, bind: {create_host_path: false}}
+    ports: ["${GATEWAY_BIND:-0.0.0.0}:${GATEWAY_PORT:-443}:8443"]
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-I", "-c", "import socket; socket.create_connection(('127.0.0.1', 8443), 3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels: {io.yapchain.service: gateway}
+
+networks:
+  p2p:
+    name: ${COMPOSE_PROJECT_NAME:-yaptestnet}-p2p
+    driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
+    ipam:
+      config:
+        - subnet: "${YAPNET_PREFIX:-172.31.240}.0/24"
+  rpc:
+    name: ${COMPOSE_PROJECT_NAME:-yaptestnet}-rpc
+    driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
+  edge:
+    name: ${COMPOSE_PROJECT_NAME:-yaptestnet}-edge
+    driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}

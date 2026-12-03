@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# YapChain container images (M2.7, ADR-0031). One Dockerfile, two final targets:
+# YapChain container images (M2.7, ADR-0031; services M2.9a). One Dockerfile, three final targets:
 #
 #   docker build -f docker/Dockerfile --target yapchain -t yapchain:dev .   # yapd + yap + yap-abci-probe
 #   docker build -f docker/Dockerfile --target cometbft -t yapchain-cometbft:dev .  # CometBFT v0.40.0 + probe
+#   docker build -f docker/Dockerfile --target services -t yapchain-services:dev .  # yap + python3: gateway, faucet
 #
 # (or `python3 -I scripts/ops/yapnode.py build`, which passes the build arguments below and records the
 # image digests). Build context = repository root, filtered by the whitelist in .dockerignore.
@@ -140,3 +141,24 @@ ENTRYPOINT ["/usr/local/bin/cometbft-entrypoint"]
 CMD ["start"]
 HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --retries=3 CMD ["/usr/local/bin/cometbft-healthcheck"]
 STOPSIGNAL SIGTERM
+
+# ---------------------------------------------------------------- services: gateway and faucet (M2.9a/b)
+# The Python services of a deployment (standard library only) and the same `yap` binary they drive; python3 from the
+# same Ubuntu snapshot. No compiler, no pip, no package caches, no keys; non-root like the other images.
+FROM runtime-base AS services
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libcurl4t64 python3-minimal \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
+ && install -d -o 10001 -g 10001 -m 0700 /var/lib/yapsvc
+COPY --from=build /out/yap /usr/local/bin/
+COPY --from=build /out/SHA256SUMS /usr/local/share/yapchain/SHA256SUMS
+COPY scripts/gateway/yapgw.py /opt/yapchain/gateway/yapgw.py
+COPY scripts/faucet/ /opt/yapchain/faucet/
+COPY LICENSE /usr/local/share/yapchain/LICENSE
+RUN python3 -I -m py_compile /opt/yapchain/gateway/yapgw.py \
+ && find /opt/yapchain -name '__pycache__' -prune -exec rm -rf {} + \
+ && dpkg-query -W -f '${Package} ${Version}\n' > /usr/local/share/yapchain/runtime-packages.txt
+USER 10001:10001
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENTRYPOINT ["/usr/bin/python3", "-I"]
+CMD ["/opt/yapchain/gateway/yapgw.py", "--help"]

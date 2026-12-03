@@ -1,0 +1,4 @@
+{
+  "comment": "Owner-approved, time-limited exceptions to the release gate (tools/ci/sbom_scan.py gate). One entry per (vulnerability id, package): {\"id\", \"package\", \"reason\", \"owner_approved\": true, \"approved_on\": \"YYYY-MM-DD\", \"expires\": \"YYYY-MM-DD\"}. An entry without owner approval, without a reason or past its expiry does not count. Empty: no exception is approved.",
+  "exceptions": []
+}
