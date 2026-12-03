@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Daily backup (M2.9c, O-9): stops only the full node, never a validator; encrypted to the owner's age recipients
+# (public keys only on this host); copied to the mounted off-site destination; 7 daily / 4 weekly / 3 monthly.
+[Unit]
+Description=YapChain testnet daily off-site backup
+After=yaptestnet.service
+RequiresMountsFor=/mnt/offsite
+
+[Service]
+Type=oneshot
+Environment=NET_DIR=/srv/yaptestnet
+Environment=REPO=/opt/yapchain
+ExecStart=/usr/bin/python3 -I ${REPO}/scripts/ops/yapbackup.py run --dir ${NET_DIR} --dest /mnt/offsite/yaptestnet --recipients /etc/yapchain/backup-recipients.txt --state /var/lib/yapmon --staging /var/tmp
+TimeoutStartSec=3h

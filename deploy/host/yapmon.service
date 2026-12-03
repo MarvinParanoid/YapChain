@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Monitoring (M2.9c): collect host and container facts as root (no network listener), then check as the deployment's
+# runtime user (RPC on 127.0.0.1, Telegram, dead man's switch). Run every minute by yapmon.timer.
+[Unit]
+Description=YapChain testnet monitor
+After=yaptestnet.service
+
+[Service]
+Type=oneshot
+Environment=NET_DIR=/srv/yaptestnet
+Environment=REPO=/opt/yapchain
+Environment=STATE=/var/lib/yapmon
+ExecStart=/usr/bin/python3 -I ${REPO}/scripts/ops/yapmon.py collect --dir ${NET_DIR} --state ${STATE}
+ExecStart=/usr/bin/setpriv --reuid=10001 --regid=10001 --clear-groups /usr/bin/python3 -I ${REPO}/scripts/ops/yapmon.py check --dir ${NET_DIR} --state ${STATE} --config /etc/yapchain/yapmon.json
+TimeoutStartSec=170

@@ -1,0 +1,14 @@
+{
+  "telegram_token_file": "/etc/yapchain/secrets/telegram.token",
+  "telegram_chat_id_file": "/etc/yapchain/secrets/telegram.chat",
+  "dms_url_file": "/etc/yapchain/secrets/dms.url",
+  "gateway_url": "https://testnet.example.org",
+  "gateway_ca": "",
+  "gateway_cert": "/srv/yaptestnet/secrets/gateway/tls.crt",
+  "storage_warn_pct": 80,
+  "storage_crit_pct": 90,
+  "early_used_pct": 60,
+  "early_projected_free_pct": 30,
+  "repeat_warning_s": 21600,
+  "repeat_critical_s": 3600
+}
