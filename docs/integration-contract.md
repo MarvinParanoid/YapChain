@@ -1,7 +1,8 @@
 # YapChain integration contract, version 1
 
-**Status:** v1, introduced in M2.8.5 (final core acceptance). It is the minimum stable surface for the closed testnet
-and the YapBet beta. Normative protocol rules stay in [protocol.md](protocol.md) (v2). This document states what an
+**Status:** v1, introduced in M2.8.5 (final core acceptance); **clarification revision 1** (M2.8.5a, 2026-12-03,
+non-breaking, see "Revisions" at the end). It is the minimum stable surface for the closed testnet and the YapBet
+beta. Normative protocol rules stay in [protocol.md](protocol.md) (v2). This document states what an
 integrator may rely on and how to use it safely.
 
 **Audience:** engineers of services that hold user funds on YapChain (deposits, withdrawals, wallets) and of
@@ -46,6 +47,16 @@ A network is identified by its **chain id plus its genesis hash**. A reset netwo
   pinned, the genesis hash all match. A mismatch is **exit 10**; nothing is signed or sent.
 - The chain id signed into a transaction is always the configured one, never the node's answer.
 - Addresses: Bech32m, HRP `tyap` on test networks (protocol.md §5.3).
+
+### 2.1 Financial-service profile (normative, revision 1)
+
+A service that moves or accounts for value (a faucet, a custodial gateway, a deposit or withdrawal service) MUST be
+configured with **both** the expected chain id **and** the expected genesis hash. It MUST fail closed:
+- it refuses to start, sign or initiate any financial operation when either value is absent;
+- it validates the network identity (`query chain`: `chain_id`, `genesis_hash`) before signing or broadcasting, and
+  refuses on any mismatch (the CLI reports exit 10 when the pin is passed to it).
+
+The generic CLI is unchanged: for it the genesis pin stays optional.
 
 ## 3. Identifiers
 
@@ -120,17 +131,34 @@ The regression is reproduced:
 
 ## 6. Finality, outcomes and proofs
 
-**Finality.** CometBFT commits are final: a block included in the chain is never reverted. An **executed** transaction
+### 6.1 Fault assumptions behind finality (revision 1)
+
+Everything in this section holds under these assumptions; outside them no finality claim is made:
+- **less than one third of the voting power is Byzantine** (CometBFT's safety bound). With four equal-power
+  validators that is **at most one** faulty or malicious validator;
+- the nodes run the accepted software (protocol v2, `app_version` 2) and the network identity is pinned (§2);
+- the observing node is trusted, synchronized and serves committed state that only moves forward (§6.3).
+
+**One signing identity active in two places is Byzantine behaviour**, not redundancy: it can double-sign. H3 (validator
+recovery) is open; peer observations, local `RETIRED` markers and archive consumption markers are **not** distributed
+fencing (M2.8.5 report §3a). Operators must make sure that each validator key runs exactly once.
+
+**Finality.** Under §6.1 CometBFT commits are final: a committed block is never reverted. An **executed** transaction
 (a successful inclusion) is final. The proof is `network query tx-id <tx_id>` → `executed: true`, or `network query
 executed <sender> <nonce>` naming its tx_id.
 
-**Failed inclusion.** A failed inclusion (code ≠ 0, e.g. `ERR_INSUFFICIENT_FUNDS`) does not consume the nonce, and the
-same bytes may still execute later while the window is open. It is **not** final non-execution.
+**Failed inclusions do not occur on an honest network.** A proposer includes only transactions that execute with
+`OK` (`PrepareProposal`), and honest validators reject any proposal with a failing transaction (`ProcessProposal`;
+protocol.md §10, ADR-0010). A transaction that would fail, for example one whose window closes before the next block,
+is dropped and never included (verified live, `integration:live_contract` C7–C8). A committed inclusion with code ≠ 0
+can therefore exist only beyond §6.1 (≥ 1/3 Byzantine power) or after an implementation defect. The history (D17)
+records such inclusions faithfully: a failed inclusion does not consume the nonce, the same bytes may still execute
+later while the window is open, and it is **not** final non-execution. Consumers must handle it anyway (§7.2).
 
-**Proof of non-execution** (protocol.md §6.4, normative). Let the transaction have sender `s`, nonce `n` and
-`expires_at_ms = w1`. Read a trusted, consistent state at a height whose block time is past `w1`
-(`network query chain` → `last_block_time_ms > w1`, together with `query account s` at that height), and let `N` be
-the sender's nonce there:
+### 6.2 Proof of non-execution
+
+**Rule** (protocol.md §6.4, normative). Let the transaction have sender `s`, nonce `n` and `expires_at_ms = w1`. In a
+committed state at a height whose block time is past `w1`, let `N` be the sender's nonce:
 - `N ≤ n`: no transaction of `s` with nonce `n` has executed, and this one never will (T1; block time never
   decreases). **Final non-execution.**
 - `N > n`: exactly one transaction of `s` with nonce `n` executed. `network query executed s n` names it: this
@@ -141,9 +169,35 @@ the sender's nonce there:
 `network query tx-id` (`executed: false`, with the inclusions and their codes) is the application's history for the
 same question. An empty answer of the CometBFT index (exit 7) proves nothing.
 
+### 6.3 Safe observation procedure (normative, revision 1)
+
+The query API answers from the **latest** committed state only (§8); there are no historical queries. Two queries
+are two observations, possibly at different heights. The proof of §6.2 is established only like this:
+1. Query `network query chain` on **one** trusted, synchronized node.
+2. Take its committed height `H` (`height`) and consensus time `T` (`last_block_time_ms`).
+3. Require `T > w1`, **strictly**. `T = w1` is not a proof: a block at time `w1` may still execute the transaction (T1).
+4. Query `network query account s` on **the same node**.
+5. Require the account observation height (`height` of that answer) to be **≥ H**. Committed state only moves forward,
+   so the nonce read at `H' ≥ H` lies in a state whose block time is ≥ `T > w1`.
+6. Apply §6.2 to that nonce `N`: `N ≤ n` is final non-execution. If `N > n`, query `network query executed s n` on
+   the same node, with an observation height ≥ the account's, and compare tx_ids.
+
+Reject, and keep the outcome **UNKNOWN**: a missing or malformed height, time or nonce; an account observed below `H`;
+an answer for another address or another network (chain id, genesis hash); a failed or refused query; observations
+from different nodes (e.g. behind a load balancer) unless their consistency is established some other way.
+
+Never infer non-execution from: a wall clock past `w1`; a missing CometBFT index entry (exit 7); a failed RPC request
+or any exit 6; `ERR_EXPIRED` from CheckTx; `inclusion_window: closed` of `network wait`.
+
+The procedure is implemented by the reference consumer (`tests/integration/contract_consumer.py`,
+`observe_non_execution`) and tested live (`integration:live_contract` C7) and against a deterministic node model
+(`cli:contract_consumer` N1).
+
 **Trust.** The application's history (D17) is written in the same commit as the state and is complete per node, but
 answers through RPC are unverified. Decide on your own node, or require agreement of several nodes; D16
 `verify-history` is consistency with the node's own block store, not authenticated history.
+
+### 6.4 Ambiguous outcomes
 
 **Ambiguous outcomes (exit 8, `unknown`).** The CLI broadcasts once and never re-sends by itself. When the request may
 have reached a node but the result is unknown (timeout, closed connection, malformed answer, ERR_NONCE without a known
@@ -155,9 +209,10 @@ executing transaction), the report keeps the locally computed `hash`, `tx_id` an
 - A deliberate replacement must reuse the **same nonce**. Then at most one of the two executes, and the other is
   reported `superseded`.
 
-**No exit code authorizes a replacement with a new nonce.** Only exit 6 proves that the request never left the
-machine. After any other outcome, replace a payment only with the **same nonce** (at most one of the two executes), or
-after the proof of non-execution above.
+**No exit code authorizes a replacement with a new nonce.** Exit 6 of a broadcasting command
+(`transfer`, `burn`, `send`) proves only that **this** broadcast operation never left the machine (§7). It says nothing
+about any earlier broadcast of the same payment. After any other outcome, replace a payment only with the **same
+nonce** (at most one of the two executes), or after the proof of non-execution (§6.3).
 
 **Identical-byte resubmission** is always safe: a transaction executes at most once (its nonce), and a mempool
 that already holds the bytes answers `already_known`. Verified live in `integration:live_contract` C5.
@@ -172,13 +227,13 @@ that already holds the bytes answers `already_known`. Verified live in `integrat
 
 | Code | Meaning |
 |---|---|
-| 0 | success: final success, or a query answered |
+| 0 | the command completed. **Not by itself finality**: a broadcast without `--wait` exits 0 with `accepted_mempool`, and `already_known` may exit 0. Only `status: finalized` (or a query answer such as `executed: true`) is an executed transaction |
 | 1 | usage |
 | 2 | rejected or invalid: the node refused this broadcast. **Not** a proof of non-execution: the signed bytes stay valid until `expires_at_ms` |
 | 3 | storage |
 | 4 | authentication: keystore password |
 | 5 | internal error before any broadcast |
-| 6 | network error **before** sending ("not sent"), or a malformed or refused answer to a query |
+| 6 | network error. For a broadcasting command (`transfer`, `burn`, `send`): the failure happened **before** this operation sent anything ("not sent", for this operation only). For a query or `wait`: a failed, malformed or refused answer; it carries **no information** about any broadcast |
 | 7 | not found in the node's CometBFT index; this is **not** proof of non-execution |
 | 8 | **unknown outcome** after a possible broadcast, or `superseded` (§6). Resolve before any replacement |
 | 9 | executed with an error code (`finalized_failed`); not final while the window is open |
@@ -192,6 +247,30 @@ that already holds the bytes answers `already_known`. Verified live in `integrat
 Their exact meaning is in [cli-network.md](cli-network.md). CheckTx and execution codes are protocol.md §13; they
 are stable and never reused.
 
+### 7.1 Reading exit codes and statuses (normative, revision 1)
+
+A financial consumer decides on the structured `status` and on the application's execution record, never on the exit
+code alone:
+- **Final execution** only from `status: finalized`, `query tx-id` → `executed: true`, or `query executed` naming the
+  tx_id. Mempool acceptance (`accepted_mempool`, `already_known` without a final result) never credits a deposit and
+  never completes a withdrawal.
+- **Exit 6 is scoped.** It means "not sent" only as the result of the broadcasting command that would have sent the
+  bytes. Representative cases:
+
+  | Sequence | What it proves |
+  |---|---|
+  | `transfer ... --yes` → exit 6 (node unreachable before broadcast) | these bytes were not sent by this command; if they were written with `--out` and sent elsewhere, that is separate |
+  | `send f` → exit 8 (timeout after the request was written), then `network tx <hash>` → exit 6 | nothing about the broadcast: it stays **unknown** (exit 8) |
+  | `transfer --wait` → exit 8, then `wait <hash>` → exit 6 (index disabled or node down) | nothing; resolve on a trusted node with `query tx-id` / `query executed` |
+  | `query account` → exit 6 | the query failed; no state was observed |
+
+  No consumer may authorize a replacement, release a reserved amount or close an obligation because of an exit 6 of
+  an unrelated operation.
+- **`tx` and `wait` read the CometBFT hash index**, which is not authoritative for an individual inclusion (§7.2). The
+  authority for execution is the application's history (`query tx-id`, `query executed`).
+
+Tested in `cli:contract_consumer` E1 and `cli:net_send`.
+
 **Commands an integrator needs**
 
 | Need | Command (all `yap network ... --json`) |
@@ -203,11 +282,65 @@ are stable and never reused.
 | outcome by hash | `tx <hash>`, `wait <hash> [--expires ms]` |
 | outcome by tx_id | `query tx-id <tx_id>` |
 | who used a nonce | `query executed <address> <nonce>` |
-| deposits | scan `query block <height>` from your last processed height; for each `tx_hashes[i]`, `tx <hash>` gives the decoded sender, recipient, amount, `tx_id` and code; count only code 0 (final) |
+| deposits | §7.2 (by inclusion; the hash-only procedure of the first v1 text is superseded) |
 
 The existing CLI is sufficient for independently controlled user wallets (`keys create`, `network transfer`,
 `query balance`) and for a service's deposits and withdrawals. It needs the CometBFT tx index (enabled by default)
-for `tx`, `wait` and deposit scanning.
+for `tx`, `wait` and procedure A of §7.2.
+
+### 7.2 Deposit scanning (normative, revision 1)
+
+**Superseded.** The first v1 text (published at `b5b5ecf`) said: "scan `query block <height>`; for each
+`tx_hashes[i]`, `tx <hash>` gives the decoded sender, recipient, amount, `tx_id` and code; count only code 0". That
+procedure is **unsafe** and must not be used. CometBFT v0.40.0 keys its transaction index by the hash of the bytes and
+overwrites the entry with every later inclusion of the same bytes (`state/txindex/kv/kv.go`, `AddBatch`, called by
+`state/txindex/indexer_service.go`). If identical bytes are included more than once, `tx <hash>` answers for the
+**last** inclusion, whichever block is being scanned:
+- failure at `h1`, success at `h2`: a scan of `h1` after `h2` reads code 0 and credits, and the scan of `h2` credits
+  again (double credit);
+- success at `h1`, failure at `h2`: `tx <hash>` reports `finalized_failed` for an executed transaction, and the deposit
+  is missed.
+
+Repeated inclusions exist only beyond the fault assumptions of §6.1 ("Failed inclusions do not occur on an honest network"); the
+procedure must be safe regardless. Both cases are reproduced against the reference model in `cli:contract_consumer`
+D1–D2 (negative control); they cannot be produced on an honest live network.
+
+**Transaction identity vs inclusion identity.** A transaction is identified by its tx_id (or its bytes); an
+**inclusion** by `(height, index)`. A deposit is credited for one successful inclusion, exactly once. A successful
+result reported for another inclusion of the same bytes is no evidence about the inclusion being scanned. The
+CometBFT hash index is not authoritative for individual inclusion results.
+
+**Procedure A (CLI).** From the durable cursor, for each committed height `h` on one trusted node and each
+`tx_hashes[i]` of `query block h`:
+1. `network tx <hash>`: identity of the signed bytes. The CLI checks that SHA-256 of the returned bytes equals the
+   hash and computes the tx_id from the bytes; it decodes sender, nonce, recipient, operation and amount. Exit 0 or 9
+   are both usable here (only for identity and decoding; the code it shows is not used).
+2. `network query tx-id <tx_id>`: the native inclusion record (D17). Require exactly one inclusion at `(h, i)`, and its
+   code `0`. A non-zero code at `(h, i)` is never credited.
+3. Validate operation (`transfer`), recipient (a watched address), amount and your attribution data.
+4. Credit exactly once (below).
+
+It needs the CometBFT tx index on that node (`tx_index.indexer = "kv"`, the default). If the index is disabled or an
+entry is missing, use procedure B.
+
+**Procedure B (RPC, height-based; used by YapBet).** For height `h`: `/block` gives the transactions, `/block_results`
+gives `txs_results[i].code` for that height (exact per inclusion, not overwritten). Compute the tx_id from the bytes
+(`H_tag("YAP/txid/v1", bytes)`), then cross-check with the application's history (`abci_query` path `/tx/<tx_id>`):
+an inclusion at `(h, i)` with code `0` must exist. Disagreement stops processing.
+
+**Exactly once.** Keep durable, transactional deduplication by **tx_id** and by **(sender, nonce)** (at most one
+transaction executes per nonce). Write the credit, the deduplication keys and the scanner cursor in **one** database
+transaction per block (or finer), so that a crash leaves either all or nothing. A credit whose tx_id or
+(sender, nonce) already exists at the same inclusion is a no-op; any other conflict stops processing. Repeated scans,
+overlapping ranges and restarts must not produce a second credit.
+
+**Fail closed.** If any required evidence is unavailable or inconsistent (block, index entry, history, an inclusion
+missing at `(h, i)`, bytes that do not decode, an observation below `h`), stop at that item without crediting it and
+without moving the cursor past it.
+
+Reference implementation: `tests/integration/contract_consumer.py` (`DepositScanner`), tested live
+(`integration:live_contract` C9: exactly once under rescans, a crash inside a block transaction and a restart) and
+deterministically (`cli:contract_consumer` D1–D4).
 
 ## 8. Application query paths (`abci_query`, latest committed height)
 
@@ -225,4 +358,13 @@ All answers are JSON with u64 as decimal strings. Unknown or malformed paths ret
 
 `integration:live_contract` checks this contract on a live network using only the surface above, with expected
 values from the independent Python reference (`tools/refgen`). It runs in the mandatory CI (`live` and `tsan`
-jobs). A downstream service should run its own equivalent against the network it uses.
+jobs). `cli:contract_consumer` checks the consumer procedures of revision 1 (§2.1, §6.3, §7.1, §7.2) with the real CLI
+against a node model computed by the reference, including repeated inclusions that a live honest network cannot
+produce. A downstream service should run its own equivalent against the network it uses.
+
+## Revisions
+
+| Revision | Date | Change |
+|---|---|---|
+| v1 | 2026-12-02 (M2.8.5, published `b5b5ecf`) | first version |
+| v1, clarification revision 1 | 2026-12-03 (M2.8.5a) | non-breaking normative clarifications; protocol, encoding, identifiers, exit codes, statuses and query paths unchanged: C1 exit 0 is not finality (§7, §7.1); C2 exit 6 is scoped to the current broadcast (§6.4, §7, §7.1); C3 safe observation procedure for the non-execution proof (§6.3); C4 deposit scanning by inclusion, **superseding the hash-only procedure** (§7.2); C5 fault assumptions (§6.1); C6 mandatory identity pin for financial services (§2.1) |
