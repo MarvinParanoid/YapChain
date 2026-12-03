@@ -1,4 +1,430 @@
 {
-  "comment": "Owner-approved, time-limited exceptions to the release gate (tools/ci/sbom_scan.py gate). One entry per (vulnerability id, package): {\"id\", \"package\", \"reason\", \"owner_approved\": true, \"approved_on\": \"YYYY-MM-DD\", \"expires\": \"YYYY-MM-DD\"}. An entry without owner approval, without a reason or past its expiry does not count. Empty: no exception is approved.",
-  "exceptions": []
+  "comment": "Owner-approved, time-limited exceptions to the release gate (tools/ci/sbom_scan.py gate). Decision: owner, 2026-12-03 (M2.9.1, option 1). Each entry covers exactly one (vulnerability id, package); configuration-dependent entries apply only to an image whose entrypoint carries the listed guards. No wildcard, no severity suppression, no automatic renewal. Review by 2027-02-17 (docs/security/exception-maintenance.md).",
+  "decision": {
+    "by": "owner",
+    "on": "2026-12-03",
+    "milestone": "M2.9.1",
+    "option": "1: individually documented, time-limited exceptions; no dependency upgrade"
+  },
+  "exceptions": [
+    {
+      "id": "GHSA-7c2r-jhm9-43vf",
+      "cve": "CVE-2026-135388",
+      "severity": "Critical",
+      "package": "github.com/pion/dtls/v2",
+      "installed_version": "2.2.12",
+      "fixed_versions": [],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "DTLS is compiled in only through go-libp2p's WebRTC transport (package cometbft/lp2p), constructed only with p2p.libp2p.enabled=true; the privval noise listener uses libp2p's noise security only, not WebRTC/DTLS, and is refused anyway",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-7c2r-jhm9-43vf",
+      "cve": "CVE-2026-135388",
+      "severity": "Critical",
+      "package": "github.com/pion/dtls/v3",
+      "installed_version": "3.0.11",
+      "fixed_versions": [
+        "3.1.13"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "as above",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-jm57-r6vj-mwg9",
+      "cve": "CVE-2026-135392",
+      "severity": "High",
+      "package": "github.com/pion/dtls/v2",
+      "installed_version": "2.2.12",
+      "fixed_versions": [],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "as above",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-jm57-r6vj-mwg9",
+      "cve": "CVE-2026-135392",
+      "severity": "High",
+      "package": "github.com/pion/dtls/v3",
+      "installed_version": "3.0.11",
+      "fixed_versions": [
+        "3.1.13"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "as above",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GO-2026-6612",
+      "cve": "CVE-2026-78663",
+      "severity": "Critical",
+      "package": "golang.org/x/net",
+      "installed_version": "0.57.0",
+      "fixed_versions": [
+        "0.60.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "x/net/http2 is imported only by google.golang.org/grpc/internal/transport; grpc is used by the gRPC listener (rpc.grpc_laddr) and the gRPC ABCI client (abci=\"grpc\"), both refused; CometBFT's JSON-RPC server is net/http (stdlib) without x/net/http2",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GO-2026-6603",
+      "cve": "CVE-2026-78659",
+      "severity": "High",
+      "package": "golang.org/x/net",
+      "installed_version": "0.57.0",
+      "fixed_versions": [
+        "0.60.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "as GO-2026-6612",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GO-2026-6610",
+      "cve": "CVE-2026-78660",
+      "severity": "High",
+      "package": "golang.org/x/net",
+      "installed_version": "0.57.0",
+      "fixed_versions": [
+        "0.60.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "as GO-2026-6612 (no HTTP/2 reverse proxy)",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GO-2026-6611",
+      "cve": "CVE-2026-78669",
+      "severity": "High",
+      "package": "golang.org/x/net",
+      "installed_version": "0.57.0",
+      "fixed_versions": [
+        "0.60.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "as GO-2026-6612",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GO-2026-6617",
+      "cve": "CVE-2026-97032",
+      "severity": "High",
+      "package": "golang.org/x/net",
+      "installed_version": "0.57.0",
+      "fixed_versions": [
+        "0.60.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "as GO-2026-6612",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-2v4p-qf9q-27wj",
+      "cve": "CVE-2026-84445",
+      "severity": "High",
+      "package": "google.golang.org/grpc",
+      "installed_version": "1.82.1",
+      "fixed_versions": [
+        "1.82.2"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "affects xDS servers; CometBFT compiles no xDS; no gRPC server or gRPC ABCI client in the supported configuration",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-vp52-pcj8-j9qc",
+      "cve": "CVE-2026-84304",
+      "severity": "High",
+      "package": "google.golang.org/grpc",
+      "installed_version": "1.82.1",
+      "fixed_versions": [
+        "1.83.1"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: gRPC listener and gRPC ABCI client disabled and refused",
+      "reason": "no gRPC server (rpc.grpc_laddr empty) and no gRPC client (abci=\"socket\"; file signer only) in the supported configuration",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-grpc-listener",
+        "abci-socket",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses rpc.grpc_laddr, abci other than socket and CMT_* overrides; yapnode inventory --verify reports an unsupported profile; node RPC private; gateway forwards allow-listed JSON-RPC only",
+      "invalidated_by": "setting rpc.grpc_laddr, abci = \"grpc\", or bypassing the image entrypoint"
+    },
+    {
+      "id": "GO-2026-6860",
+      "cve": "CVE-2026-78661",
+      "severity": "High",
+      "package": "golang.org/x/net",
+      "installed_version": "0.57.0",
+      "fixed_versions": [
+        "0.62.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "vulnerable code not compiled into the binary",
+      "reason": "scanner false positive: golang.org/x/net/html is not compiled into the binary (go list -deps: 0 packages; govulncheck v1.10.0 module level only)",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "compensating_controls": "none needed; re-verified by govulncheck / go list -deps at each review",
+      "invalidated_by": "a CometBFT build that compiles the affected package"
+    },
+    {
+      "id": "GO-2026-6303",
+      "cve": "CVE-2026-56854",
+      "severity": "High",
+      "package": "golang.org/x/crypto",
+      "installed_version": "0.54.0",
+      "fixed_versions": [
+        "0.55.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "vulnerable code not compiled into the binary",
+      "reason": "scanner false positive: golang.org/x/crypto/ssh is not compiled into the binary (0 packages)",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "compensating_controls": "none needed; re-verified by govulncheck / go list -deps at each review",
+      "invalidated_by": "a CometBFT build that compiles the affected package"
+    },
+    {
+      "id": "GO-2026-6354",
+      "cve": "CVE-2026-78662",
+      "severity": "High",
+      "package": "golang.org/x/crypto",
+      "installed_version": "0.54.0",
+      "fixed_versions": [
+        "0.56.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "vulnerable code not compiled into the binary",
+      "reason": "as GO-2026-6303",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "compensating_controls": "none needed; re-verified by govulncheck / go list -deps at each review",
+      "invalidated_by": "a CometBFT build that compiles the affected package"
+    },
+    {
+      "id": "GO-2026-6355",
+      "cve": "CVE-2026-56855",
+      "severity": "High",
+      "package": "golang.org/x/crypto",
+      "installed_version": "0.54.0",
+      "fixed_versions": [
+        "0.56.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "vulnerable code not compiled into the binary",
+      "reason": "as GO-2026-6303",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "compensating_controls": "none needed; re-verified by govulncheck / go list -deps at each review",
+      "invalidated_by": "a CometBFT build that compiles the affected package"
+    },
+    {
+      "id": "GO-2026-6629",
+      "cve": "CVE-2026-56851",
+      "severity": "High",
+      "package": "golang.org/x/text",
+      "installed_version": "0.40.0",
+      "fixed_versions": [
+        "0.41.0"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "vulnerable code not compiled into the binary",
+      "reason": "scanner false positive: golang.org/x/text/secure/precis is not compiled into the binary (0 packages)",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-03",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "compensating_controls": "none needed; re-verified by govulncheck / go list -deps at each review",
+      "invalidated_by": "a CometBFT build that compiles the affected package"
+    }
+  ]
 }
