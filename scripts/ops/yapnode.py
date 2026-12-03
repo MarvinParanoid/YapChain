@@ -844,7 +844,10 @@ def testnet_init(d, chain_id, reward_addresses, accounts, uid=None, gid=None, pr
              "db": "/var/lib/yapsvc/faucet.sqlite", "yap": "/usr/local/bin/yap", "wallet_home": "/run/secrets/faucet/wallet",
              "password_file": "/run/secrets/faucet/wallet.password",
              "invitations_file": "/run/secrets/faucet/invitations.json", "key_name": "faucet",
-             "heartbeat_s": int(heartbeat_s), "window_s": max(600, int(heartbeat_s) + 60)}
+             "heartbeat_s": int(heartbeat_s), "window_s": max(600, int(heartbeat_s) + 60),
+             # Reachable only on the private "rpc" network, where yapgw is its only client and sets X-Forwarded-For
+             # to the real client address itself: the per-client abuse limit then applies per client, not globally.
+             "trust_forwarded_for": True}
     write_atomic(os.path.join(d, "faucet.json"), json.dumps(f_cfg, indent=2) + "\n", 0o644)
     gw_cfg = {"listen": "0.0.0.0:8443", "tls_cert": "/run/secrets/gateway/tls.crt",
               "tls_key": "/run/secrets/gateway/tls.key", "tokens_file": "/run/secrets/gateway/rpc-tokens.json",

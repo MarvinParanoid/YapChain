@@ -228,9 +228,11 @@ def evaluate(d, state, c, host=None, observed=None):
         samples = [s for s in read_json(os.path.join(state, "disk.json"), []) if t - s[0] < 30 * 86400] + [[t, disk["used"]]]
         write_json(os.path.join(state, "disk.json"), samples[-5000:])
         if used >= c["storage_crit_pct"]:
-            A("disk.level", "critical", f"data disk {used:.0f}% used")
+            A("disk.level", "critical", f"data disk {used:.0f}% used: free space now (old logs, staging; never chain data) "
+              f"and plan a larger volume (operations §16); the CometBFT WAL can overshoot under load")
         elif used >= c["storage_warn_pct"]:
-            A("disk.level", "warning", f"data disk {used:.0f}% used")
+            A("disk.level", "warning", f"data disk {used:.0f}% used: schedule the move to a larger volume before 90% "
+              f"(operations §16, §19)")
         rate = 0.0
         if len(samples) >= 2 and samples[-1][0] - samples[0][0] >= 3600:
             rate = (samples[-1][1] - samples[0][1]) / (samples[-1][0] - samples[0][0])
@@ -239,7 +241,8 @@ def evaluate(d, state, c, host=None, observed=None):
         if used >= c["early_used_pct"] or 100 - projected * 100 / disk["total"] < c["early_projected_free_pct"]:
             A("disk.capacity_plan", "warning",
               f"capacity planning: {used:.0f}% used, {facts['projected_used_pct']:.0f}% projected in "
-              f"{c['projection_days']} days (keep 30% free; H2: plan retention or a larger disk)")
+              f"{c['projection_days']} days: the 30% operational reserve will be reached; decide a larger disk or the "
+              f"retention design (H2) now, before it is urgent")
     bk = host.get("backup")
     if not bk or not bk.get("last_success_at") or t - bk["last_success_at"] > c["backup_max_age_s"]:
         A("backup.stale", "critical", "no verified off-site backup in the last 26 h")

@@ -89,7 +89,9 @@ def main():
         cfg = open(os.path.join(dflt, "validator0", "cometbft", "config", "config.toml")).read()
         check('create_empty_blocks_interval = "5m0s"' in cfg or 'create_empty_blocks_interval = "5m"' in cfg,
               "A-5 the production profile has the 5 min heartbeat")
-        check(json.load(open(os.path.join(dflt, "faucet.json")))["window_s"] >= 360, "A-5 faucet window >= 360 s")
+        fj = json.load(open(os.path.join(dflt, "faucet.json")))
+        check(fj["window_s"] >= 360 and fj["trust_forwarded_for"] is True and fj["genesis_hash"] and fj["chain_id"],
+              "A-5 faucet profile: window >= 360 s, identity pinned, per-client limit behind the gateway")
         shutil.rmtree(dflt, ignore_errors=True)
 
         # ---- the running rehearsal (3 s heartbeat to keep it short)
@@ -200,8 +202,11 @@ def main():
         rpcn = sh(["docker", "run", "--rm", "--network", f"{PROJECT}-rpc", "--entrypoint", "/usr/bin/python3", SERVICES,
                    "-I", "-c", probe, "fullnode0:26657", f"{PREFIX}.10:26657", "faucet:8080"]).stdout.split()
         check(rpcn == ["open", "closed", "open"], f"A-4 rpc network: full node and faucet only, never a validator: {rpcn}")
-        r = sh(["unshare", "-rn", "nft", "-c", "-f", os.path.join(ROOT, "deploy", "host", "nftables.conf")], check_rc=False)
-        check(r.returncode == 0, f"A-4 nftables template valid: {r.stderr}")
+        nft_conf = os.path.join(ROOT, "deploy", "host", "nftables.conf")
+        r = sh(["unshare", "-rn", "nft", "-c", "-f", nft_conf], check_rc=False)
+        if r.returncode != 0 and shutil.which("sudo"):   # CI runners restrict unprivileged user namespaces
+            r = sh(["sudo", "-n", "nft", "-c", "-f", nft_conf], check_rc=False)
+        check(r.returncode == 0, f"A-4 nftables template valid (nft -c): {r.stderr}")
 
         # ---- A-8 gateway with the real chain
         gw = f"https://localhost:{GW_PORT}/rpc"
