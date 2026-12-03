@@ -105,7 +105,7 @@ def main(yap, yapd, cometbft):
             invites[name] = r.stdout.strip()
             return invites[name]
 
-        for i in range(40):
+        for i in range(50):
             invite(f"user-{i:02d}")
         db = os.path.join(base, "faucet.sqlite")
         port = free_port()
@@ -113,7 +113,8 @@ def main(yap, yapd, cometbft):
         cfg = {"listen": f"127.0.0.1:{port}", "rpc": rpc, "chain_id": chain_id, "genesis_hash": genesis, "db": db,
                "yap": yap, "wallet_home": fhome, "password_file": fpw, "invitations_file": inv_file,
                "key_name": "faucet", "heartbeat_s": HB, "window_s": HB + 60, "poll_s": 1, "global_max_yip": 60 * YIP,
-               "client_rate_per_minute": 10_000, "allow_test_hooks": True}
+               "client_rate_per_minute": 10_000, "allow_test_hooks": True,
+               "startup_quarantine": False}  # quarantine: step Q
         json.dump(cfg, open(cfg_path, "w"))
 
         def start(crash_at=None, config=cfg_path, expect_exit=None):
@@ -211,6 +212,7 @@ def main(yap, yapd, cometbft):
                   key="k-seed-0001")[0] == 400, "F-14 a seed phrase is refused")
         check(api("POST", "/v1/requests", {"address": "ab" * 32}, token=invites["user-00"],
                   key="k-hex-00001")[0] == 400, "F-14 a hex secret is refused")
+        check(ask("user-00", "k-self-0001", faucet_addr)[0] == 400, "F-14 the faucet's own address is refused")
         check(st()["queued"] == 0, "F-14 nothing reserved by refused requests")
 
         # ================================================================ F-1 amounts and fees
@@ -392,6 +394,7 @@ def main(yap, yapd, cometbft):
 
         # ================================================================ F-11 foreign nonce consumption
         step("F-11", "a transaction signed with the faucet key outside the faucet: signing halts")
+        stop(p)
         _, fn = balance(faucet_addr)
         x = os.path.join(base, "foreign.hex")
         t_ms = int(q("query", "chain")[1]["last_block_time_ms"])
@@ -401,18 +404,74 @@ def main(yap, yapd, cometbft):
         check(r.returncode == 0, f"foreign signature: {r.stderr}")
         r = cli("network", "--rpc", rpc, "--chain-id", chain_id, "send", x, "--wait")
         check(r.returncode == 0, f"foreign tx executed: {r.stdout}")
-        r11 = new_key("r11")
-        s, a11 = ask("user-27", "k-f11-00001", r11)
+        p = start()
         wait_until(lambda: st()["halted"], 60, "the faucet halts")
-        check("foreign" in st()["halt_reason"] or "stale" in st()["halt_reason"], f"F-11 reason: {st()['halt_reason']}")
+        check("foreign" in st()["halt_reason"], f"F-11 reason: {st()['halt_reason']}")
+        r11 = new_key("r11")
+        check(ask("user-27", "k-f11-00002", r11)[0] == 503, "F-11 new requests refused while halted")
         time.sleep(2 * HB + 2)
-        check(balance(r11)[0] == 0, "F-11 nothing signed while halted")
-        check(ask("user-28", "k-f11-00002", new_key("r11b"))[0] == 503, "F-11 new requests refused while halted")
+        check(balance(faucet_addr)[1] == fn + 1, "F-11 nothing signed while halted")
+        r = subprocess.run([sys.executable, "-I", FAUCET, "unhalt", "--config", cfg_path, "--expected-nonce",
+                            str(fn), "--note", "wrong nonce"], capture_output=True, text=True)
+        check(r.returncode == 2, "F-11 unhalt with a nonce that does not match the chain is refused")
         r = subprocess.run([sys.executable, "-I", FAUCET, "unhalt", "--config", cfg_path, "--expected-nonce",
                             str(fn + 1), "--note", "test: foreign transfer of 1 yip verified"], capture_output=True, text=True)
         check(r.returncode == 0, f"F-11 operator unhalt: {r.stderr}")
+        s, a11 = ask("user-27", "k-f11-00001", r11)
         res = wait_done("user-27", a11["id"], timeout=120)
         check(res["status"] == "EXECUTED", "F-11 resumes after the operator's review")
+
+        # ================================================================ F-11b foreign use of an UNRESOLVED nonce
+        step("F-11b", "a foreign transaction consumes the nonce of an unresolved issuance: halt; closed by the operator")
+        stop(p)
+        p = start(crash_at="after_sign")
+        rb = new_key("r11c")
+        s, ab = ask("user-40", "k-f11b-0001", rb)
+        p.wait(60)
+        attb = [x for x in journal()[1] if x["issuance_id"] == ab["id"]][0]
+        t_ms = int(q("query", "chain")[1]["last_block_time_ms"])
+        x2 = os.path.join(base, "foreign2.hex")
+        r = cli("tx", "transfer", "--from", "faucet", "--to", alice, "--amount", "2", "--fee", str(MIN_FEE),
+                "--nonce", str(attb["nonce"]), "--expires", str(t_ms + 600_000), "--chain-id", chain_id, "--out", x2,
+                "--yes", home=fhome, pw=fpw)
+        r = cli("network", "--rpc", rpc, "--chain-id", chain_id, "send", x2, "--wait")
+        check(r.returncode == 0, f"F-11b foreign tx at the unresolved nonce executed: {r.stdout}")
+        p = start()
+        wait_until(lambda: st()["halted"], 60, "halt on the foreign tx at the unresolved nonce")
+        check("did not sign" in st()["halt_reason"] and st()["unresolved"] == 1, f"F-11b: {st()}")
+        r = subprocess.run([sys.executable, "-I", FAUCET, "unhalt", "--config", cfg_path, "--expected-nonce",
+                            str(attb["nonce"] + 1), "--note", "x"], capture_output=True, text=True)
+        check(r.returncode == 2 and "unresolved" in r.stderr, "F-11b unhalt refused while unresolved")
+        r = subprocess.run([sys.executable, "-I", FAUCET, "close-foreign", "--config", cfg_path, "--issuance",
+                            str(ab["id"]), "--note", "foreign transfer of 2 yip verified"], capture_output=True, text=True)
+        check(r.returncode == 0, f"F-11b close-foreign: {r.stderr}")
+        r = subprocess.run([sys.executable, "-I", FAUCET, "unhalt", "--config", cfg_path, "--expected-nonce",
+                            str(attb["nonce"] + 1), "--note", "closed"], capture_output=True, text=True)
+        check(r.returncode == 0, f"F-11b unhalt after closing: {r.stderr}")
+        check([x["status"] for x in journal()[0] if x["id"] == ab["id"]] == ["HALTED"] and balance(rb)[0] == 0,
+              "F-11b the closed issuance paid nothing")
+        rq = new_key("r11d")
+        s, ad = ask("user-41", "k-f11b-0002", rq)
+        check(wait_done("user-41", ad["id"])["status"] == "EXECUTED", "F-11b issuing resumes")
+        stop(p)
+
+        # ================================================================ Q startup quarantine
+        step("Q", "startup quarantine: no new nonce until consensus time passes the first observation + window")
+        qcfg = dict(cfg, startup_quarantine=True)
+        qp = os.path.join(base, "quarantine.json")
+        json.dump(qcfg, open(qp, "w"))
+        t_start = int(q("query", "chain")[1]["last_block_time_ms"])
+        p = start(config=qp)
+        rq2 = new_key("rq2")
+        s, aq = ask("user-42", "k-q-000001", rq2)
+        time.sleep(10)
+        check([x["status"] for x in journal()[0] if x["id"] == aq["id"]] == ["QUEUED"], "Q nothing signed at once")
+        res = wait_done("user-42", aq["id"], timeout=240)
+        signed_at_ms = [x for x in journal()[1] if x["issuance_id"] == aq["id"]][0]["expires_at_ms"] - cfg["window_s"] * 1000
+        check(res["status"] == "EXECUTED" and signed_at_ms > t_start + cfg["window_s"] * 1000 - 5_000,
+              f"Q signed only after the quarantine: {signed_at_ms - t_start} ms after start")
+        stop(p)
+        p = start()
 
         # ================================================================ F-16 status without secrets
         step("F-16", "status: balance, reservations, limits, counts; no secrets")
@@ -494,7 +553,8 @@ def main(yap, yapd, cometbft):
             rc, e = q("query", "executed", faucet_addr, str(n))
             check(rc == 0 and e["exists"] and e["tx_id"] not in seen, f"F-15 nonce {n} executed exactly once")
             seen.add(e["tx_id"])
-        recipients = {"r1": r1, "r4": r4, "r5": r5, "r6": r6, "r8": r8, "r8b": r8b, "r9": r9, "r11": r11}
+        recipients = {"r1": r1, "r4": r4, "r5": r5, "r6": r6, "r8": r8, "r8b": r8b, "r9": r9, "r11": r11, "r11d": rq,
+                      "rq2": rq2}
         for name, addr in recipients.items():
             check(balance(addr)[0] == GRANT, f"F-15 {name} holds exactly one grant")
         note(f"faucet nonces 0..{final_nonce - 1} each executed once (one foreign transfer at nonce {fn})")

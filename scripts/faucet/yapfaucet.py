@@ -111,8 +111,11 @@ DEFAULTS = {
     "client_rate_per_minute": 10,
     "poll_s": 5,
     "allow_test_hooks": False,
+    "trust_forwarded_for": False,          # true only behind yapgw on a private network (the only client)
+    "startup_quarantine": True,            # no new nonce until consensus time passes start + window (see Faucet)
 }
 INT_KEYS = [k for k, v in DEFAULTS.items() if isinstance(v, int) and not isinstance(v, bool)]
+BOOL_KEYS = [k for k, v in DEFAULTS.items() if isinstance(v, bool)]
 
 
 class ConfigError(Exception):
@@ -121,6 +124,10 @@ class ConfigError(Exception):
 
 class Halt(Exception):
     """Stop signing until an operator investigates (foreign nonce use, inconsistent evidence, identity)."""
+
+
+class SignRefused(Exception):
+    """The CLI deterministically refused to sign this issuance (usage or validation error): it can never succeed."""
 
 
 def now():
@@ -148,6 +155,9 @@ def load_config(path):
     for k in INT_KEYS:
         if not isinstance(c[k], int) or isinstance(c[k], bool) or c[k] < 0:
             raise ConfigError(f"config: '{k}' must be a non-negative integer (yip or seconds)")
+    for k in BOOL_KEYS:
+        if not isinstance(c[k], bool):
+            raise ConfigError(f"config: '{k}' must be true or false")
     for k in ("grant_yip", "global_max_yip", "per_address_max", "per_invite_max", "heartbeat_s", "window_s"):
         if c[k] <= 0:
             raise ConfigError(f"config: '{k}' must be positive")
@@ -197,7 +207,9 @@ class Invitations:
             try:
                 self._reload()
             except (OSError, ValueError, ConfigError) as e:
-                log(f"invitations not reloaded: {type(e).__name__}")
+                # Fail closed: a revocation that cannot be read must not leave old invitations usable.
+                log(f"invitations unreadable ({type(e).__name__}): refusing requests until fixed")
+                return None
             h = hashlib.sha256(token.encode()).hexdigest()
             for k, i in self.items.items():
                 if hmac.compare_digest(k, h):
@@ -314,6 +326,13 @@ class Faucet:
         self.lock = threading.Lock()          # serialises request admission
         self.stop = threading.Event()
         self.client_hits = {}
+        self.hits_lock = threading.Lock()
+        self.worker_tick_at = None            # last completed worker loop (liveness, /v1/status)
+        self.pending_halt = None              # a halt that could not be persisted yet (retried every loop)
+        # Startup quarantine: a restored (stale) journal may not know a transaction the faucet signed after the backup.
+        # Until consensus time passes (first observation at start + window), any such transaction has either executed
+        # (the chain nonce then exceeds the journal: halt) or can never execute; only then is a new nonce signed.
+        self.quarantine_until_ms = None
         with self.db() as db:
             db.executescript(SCHEMA)
         self.observed = {}                    # last chain observation (status endpoint)
@@ -339,11 +358,13 @@ class Faucet:
     def halt(self, reason):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if self.meta(db, "halted") is None:
+            first = self.meta(db, "halted") is None
+            if first:
                 self.set_meta(db, "halted", reason)
                 self.audit(db, "halt", {"reason": reason})
             db.execute("COMMIT")
-        log(f"SIGNING HALTED: {reason}")
+        if first:
+            log(f"SIGNING HALTED: {reason}")
 
     def test_hook(self, point):
         if self.c.get("allow_test_hooks") and os.environ.get("YAPFAUCET_TEST_CRASH_AT") == point:
@@ -352,6 +373,8 @@ class Faucet:
 
     # ---- request admission (HTTP thread)
     def admit(self, invite_id, key, address, client):
+        if address == self.chain.faucet_address():
+            return 400, {"error": "the faucet cannot pay itself"}
         payload = hashlib.sha256(json.dumps({"address": address}, sort_keys=True).encode()).hexdigest()
         rkey = f"{invite_id}:{key}"
         grant = self.c["grant_yip"]
@@ -434,6 +457,8 @@ class Faucet:
                            "per_invite": self.c["per_invite_max"], "global_max_yip": str(self.c["global_max_yip"]),
                            "window_s": self.c["global_window_s"]},
                 "chain": self.observed,
+                "worker_last_tick_age_s": None if self.worker_tick_at is None else round(t - self.worker_tick_at, 1),
+                "quarantine_until_ms": self.quarantine_until_ms,
             }
 
     # ---- the signing worker (one thread, the only signer)
@@ -467,20 +492,39 @@ class Faucet:
     def run_forever(self):
         while not self.stop.is_set():
             try:
+                if self.pending_halt is not None:
+                    self.halt(self.pending_halt)
+                    self.pending_halt = None
                 self.tick()
             except Halt as h:
-                self.halt(str(h))
+                self.pending_halt = str(h)
+                try:
+                    self.halt(self.pending_halt)
+                    self.pending_halt = None
+                except Exception as e:  # noqa: BLE001 - retried next loop; tick() refuses to sign meanwhile
+                    log(f"halt not persisted yet ({type(e).__name__}); retrying")
             except Exception as e:  # noqa: BLE001 - the worker never dies silently; nothing is signed after an error
                 log(f"worker error: {type(e).__name__}: {e}")
+            self.worker_tick_at = now()
             self.stop.wait(self.c["poll_s"])
 
+    def halted(self, db=None):
+        if self.pending_halt is not None:
+            return True
+        if db is not None:
+            return self.meta(db, "halted") is not None
+        with self.db() as d:
+            return self.meta(d, "halted") is not None
+
     def tick(self):
-        with self.db() as db:
-            if self.meta(db, "halted") is not None:
-                return
+        if self.halted():
+            return
         obs = self.observe()
         if obs is None:
             return
+        if self.quarantine_until_ms is None:
+            self.quarantine_until_ms = (obs["block_time_ms"] + self.c["window_s"] * 1000
+                                        if self.c["startup_quarantine"] else 0)
         me = self.chain.faucet_address()
         acct = self.account(me)
         if acct is None or acct["height"] < obs["height"]:
@@ -495,10 +539,20 @@ class Faucet:
         self.reconcile_nonce(acct)
         if obs["stale"]:
             return                                    # no new signing on a stalled or skewed chain
+        if obs["block_time_ms"] <= self.quarantine_until_ms:
+            return                                    # startup quarantine (consensus time)
         with self.db() as db:
             nxt = db.execute("SELECT * FROM issuance WHERE status = 'QUEUED' ORDER BY id LIMIT 1").fetchone()
         if nxt is not None:
-            self.issue(nxt, obs, acct)
+            try:
+                self.issue(nxt, obs, acct)
+            except SignRefused as e:
+                with self.db() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.execute("UPDATE issuance SET status = 'REFUSED', reason = ?, updated_at = ? WHERE id = ? AND "
+                               "status = 'QUEUED'", (str(e)[:200], now(), nxt["id"]))
+                    self.audit(db, "refused_unsignable", {"issuance": nxt["id"], "reason": str(e)[:200]})
+                    db.execute("COMMIT")
 
     def reconcile_nonce(self, acct):
         """With nothing unresolved, the chain nonce must equal the journal's next nonce."""
@@ -555,12 +609,16 @@ class Faucet:
                 "tx", "transfer", "--from", self.c["key_name"], "--to", row["address"], "--amount", str(row["amount_yip"]),
                 "--fee", str(fee), "--nonce", str(nonce), "--expires", str(expires), "--chain-id", self.c["chain_id"],
                 "--max-fee", str(self.c["max_fee_yip"] + self.c["max_creation_fee_yip"]), "--out", path, "--yes")
+            if rc in (1, 2) and attempt_no == 1:
+                raise SignRefused(f"the CLI refused to sign (exit {rc}): {err.strip()[-160:]}")
             if rc != 0:
                 raise RuntimeError(f"offline signing failed (exit {rc}): {err.strip()[-200:]}")
             rc, out, err = self.chain.local("tx", "inspect", path)
             if rc != 0:
                 raise RuntimeError(f"tx inspect failed (exit {rc})")
             info = kv(out)
+            info["tx_id"] = info.get("tx_id", "").lower()
+            info["hash"] = info.get("hash", "").upper()
             tx_hex = open(path).read().strip()
         finally:
             if os.path.exists(path):
@@ -580,6 +638,9 @@ class Faucet:
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
+                if self.halted(db):
+                    db.execute("ROLLBACK")
+                    return                         # halted meanwhile: nothing recorded, nothing sent
                 db.execute("INSERT INTO attempt (issuance_id, attempt_no, nonce, tx_hex, tx_id, hash, expires_at_ms, fee_yip,"
                            " recipient, amount_yip, signed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                            (row["id"], attempt_no, nonce, tx_hex, info["tx_id"], info["hash"], expires, fee,
@@ -602,6 +663,8 @@ class Faucet:
     def send(self, issuance_id):
         """Broadcasts the identical persisted bytes of the latest attempt (never anything else)."""
         with self.db() as db:
+            if self.halted(db):
+                return                             # halted: never broadcast (the issuance stays unresolved)
             att = self.latest_attempt(db, issuance_id)
         fd, path = tempfile.mkstemp(prefix="send-", suffix=".hex", dir=os.path.dirname(os.path.abspath(self.db_path)))
         with os.fdopen(fd, "w") as f:
@@ -624,13 +687,14 @@ class Faucet:
     def resolve(self, row, obs, acct):
         nonce = row["nonce"]
         with self.db() as db:
-            ours = {r["tx_id"]: r for r in db.execute("SELECT * FROM attempt WHERE issuance_id = ?", (row["id"],))}
+            ours = {r["tx_id"].lower(): r for r in db.execute("SELECT * FROM attempt WHERE issuance_id = ?", (row["id"],))}
             att = self.latest_attempt(db, row["id"])
         if acct["nonce"] > nonce:
             rc, e = self.chain.net("query", "executed", self.chain.faucet_address(), str(nonce))
-            if rc != 0 or e.get("exists") is not True:
+            if rc != 0 or e.get("exists") is not True or not isinstance(e.get("tx_id"), str):
                 return                                     # inconclusive: stays unresolved
-            if e.get("tx_id") not in ours:
+            e["tx_id"] = e["tx_id"].lower()
+            if e["tx_id"] not in ours:
                 raise Halt(f"nonce {nonce} of the faucet was consumed by a transaction it did not sign "
                            f"({e.get('tx_id')}); issuance {row['id']} is left unresolved for review")
             done = ours[e["tx_id"]]
@@ -663,6 +727,9 @@ class Faucet:
             return                                          # observation below the proof height: UNKNOWN
         if a2["nonce"] > nonce:
             return                                          # executed meanwhile: resolved on the next tick
+        if a2["nonce"] < nonce:
+            raise Halt(f"the chain nonce {a2['nonce']} is below the issued nonce {nonce} in the proof observation: "
+                       f"inconsistent evidence")
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("UPDATE attempt SET proof_height = ?, proof_block_time_ms = ?, proof_nonce = ? WHERE id = ? AND "
@@ -679,9 +746,38 @@ class Faucet:
         fee = self.fees(rcp["exists"])
         if fee is None:
             return
+        if a2["balance"] < row["amount_yip"] + fee:
+            log(f"issuance {row['id']}: proven not executed, but the balance does not cover a replacement; waiting")
+            return
         self.sign_and_record(row, nonce, fee, proof_obs, attempt_no=att["attempt_no"] + 1)
 
     # ---- operator
+    def close_foreign(self, issuance_id, note):
+        """Operator: an unresolved issuance whose nonce a foreign transaction consumed (verified on the chain) is
+        closed as HALTED (nothing was paid by it); the journal's next nonce follows the chain. Signing stays halted."""
+        obs = self.observe()
+        me = self.chain.faucet_address()
+        acct = self.account(me)
+        if obs is None or acct is None or acct["height"] < obs["height"]:
+            raise ConfigError("chain unavailable; cannot verify")
+        with self.db() as db:
+            row = db.execute("SELECT * FROM issuance WHERE id = ? AND status IN ('SIGNED','SENT')", (issuance_id,)).fetchone()
+            if row is None:
+                raise ConfigError(f"issuance {issuance_id} is not unresolved")
+            ours = {r["tx_id"].lower() for r in db.execute("SELECT tx_id FROM attempt WHERE issuance_id = ?", (issuance_id,))}
+        if acct["nonce"] <= row["nonce"]:
+            raise ConfigError("its nonce is not consumed on the chain; it may still execute (never closed by hand)")
+        rc, e = self.chain.net("query", "executed", me, str(row["nonce"]))
+        if rc != 0 or e.get("exists") is not True or str(e.get("tx_id", "")).lower() in ours:
+            raise ConfigError("the chain does not show a foreign transaction at this nonce")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE issuance SET status = 'HALTED', reason = ?, updated_at = ? WHERE id = ?",
+                       (f"nonce consumed by foreign transaction {e['tx_id']}", now(), issuance_id))
+            self.set_meta(db, "next_nonce", acct["nonce"])
+            self.audit(db, "closed_foreign", {"issuance": issuance_id, "foreign_tx_id": e["tx_id"], "note": note})
+            db.execute("COMMIT")
+
     def unhalt(self, expected_nonce, note):
         obs = self.observe()
         acct = self.account(self.chain.faucet_address())
@@ -723,19 +819,22 @@ def make_handler(f):
             self.wfile.write(data)
 
         def _client(self):
-            return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()[:64]
+            if f.c["trust_forwarded_for"] and self.headers.get("X-Forwarded-For"):
+                return self.headers["X-Forwarded-For"].split(",")[0].strip()[:64]
+            return self.client_address[0]
 
         def _rate(self):
             c, t = self._client(), now()
-            hits = [x for x in f.client_hits.get(c, []) if t - x < 60]
-            if len(hits) >= f.c["client_rate_per_minute"]:
+            with f.hits_lock:
+                hits = [x for x in f.client_hits.get(c, []) if t - x < 60]
+                if len(hits) >= f.c["client_rate_per_minute"]:
+                    f.client_hits[c] = hits
+                    return False
+                hits.append(t)
+                if len(f.client_hits) > 4096:
+                    f.client_hits.clear()
                 f.client_hits[c] = hits
-                return False
-            hits.append(t)
-            if len(f.client_hits) > 4096:
-                f.client_hits.clear()
-            f.client_hits[c] = hits
-            return True
+                return True
 
         def _invite(self):
             a = self.headers.get("Authorization", "")
@@ -770,7 +869,7 @@ def make_handler(f):
             if not KEY_RE.fullmatch(key):
                 return self._send(400, {"error": "Idempotency-Key header required (8..128 of [A-Za-z0-9_-])"})
             n = self.headers.get("Content-Length", "")
-            if not n.isdigit() or int(n) > 1024:
+            if not (n.isascii() and n.isdigit()) or int(n) > 1024:
                 return self._send(413, {"error": "body required, at most 1 KiB"})
             try:
                 body = json.loads(self.rfile.read(int(n)))
@@ -852,6 +951,10 @@ def main(argv=None):
     u.add_argument("--config", required=True)
     u.add_argument("--expected-nonce", type=int, required=True)
     u.add_argument("--note", required=True)
+    cf = sub.add_parser("close-foreign")
+    cf.add_argument("--config", required=True)
+    cf.add_argument("--issuance", type=int, required=True)
+    cf.add_argument("--note", required=True)
     b = sub.add_parser("backup")
     b.add_argument("--config", required=True)
     b.add_argument("--out", required=True)
@@ -869,6 +972,9 @@ def main(argv=None):
             print("unhalted")
         elif a.cmd == "backup":
             backup(c, a.out)
+        elif a.cmd == "close-foreign":
+            Faucet(c).close_foreign(a.issuance, a.note)
+            print("closed; signing stays halted until `unhalt`")
         return 0
     except (ConfigError, OSError, ValueError, Halt) as e:
         print(f"yapfaucet: {e}", file=sys.stderr)
