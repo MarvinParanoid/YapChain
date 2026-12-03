@@ -227,6 +227,9 @@ if(YAP_BUILD_TESTS)
     add_test(NAME cli:net_wait COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_net_wait.py $<TARGET_FILE:yap>)
     # Outcomes after a broadcast and the local fee limit (audit M2.8.1 M7, M8).
     add_test(NAME cli:net_safety COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_net_safety.py $<TARGET_FILE:yap>)
+    # Consumer procedures of integration contract v1, revision 1 (M2.8.5a): deposit scanning by inclusion against
+    # repeated inclusions of the reference model, the safe non-execution observation, exit 0/6 scope, identity pin.
+    add_test(NAME cli:contract_consumer COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_contract_consumer.py $<TARGET_FILE:yap>)
   endif()
 
   # Crash-recovery tests fork child processes that are killed with SIGKILL.

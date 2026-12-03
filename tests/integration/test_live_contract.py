@@ -19,7 +19,17 @@ C5 identical-byte resubmission executes once
 C6 a re-signed transaction with a used nonce is "superseded" (exit 8: ambiguous for the payment) and never executes
 C7 consensus-time expiry after an idle heartbeat (the YapBet M1.5 regression, scaled to the 3 s heartbeat): a window
    of one heartbeat expires before the next block; its non-execution is proven by the application's history at a
-   block time past expires_at_ms; a heartbeat + 60 s window executes
+   block time past expires_at_ms; a heartbeat + 60 s window executes. The expired transaction was never included: an
+   honest proposer drops a transaction that would fail (PrepareProposal), so no failed inclusion exists; the consumer's
+   safe observation procedure (contract §6.3) proves its non-execution
+C8 no failed or repeated inclusion on an honest network (protocol.md §10, ADR-0010): every committed transaction has
+   exactly one inclusion, at its own (height, index), with code 0
+C9 deposit scanning by inclusion (contract §7.2, M2.8.5a): the reference consumer credits each deposit exactly once,
+   under repeated and overlapping scans, a crash inside a block transaction and a restart; financial identity profile
+
+A repeated inclusion of identical bytes (failure then success, or success then failure) cannot be produced here
+without changing validation: only decided blocks that honest validators reject contain one. Its consumer-side
+handling is tested deterministically in tests/cli/test_contract_consumer.py against the reference model.
 """
 import hashlib
 import json
@@ -38,6 +48,7 @@ from livenet import Fail, check, step, note, wait_until, ln  # noqa: E402
 import bech32m_ref  # noqa: E402
 import ed25519_ref  # noqa: E402
 import tx_ref  # noqa: E402
+import contract_consumer as cc  # noqa: E402
 
 CHAIN = "yapchain-localnet-1"
 HEARTBEAT_S = 3
@@ -184,10 +195,90 @@ def main(yap, yapd, cometbft):
              f"{c['last_block_time_ms']} > expires_at_ms {expires} (consensus time; final)")
         rc, wt, _ = jcli("wait", hashlib.sha256(narrow).hexdigest().upper(), "--expires", str(expires), "--timeout", "5")
         check(rc == 8 and wt.get("inclusion_window") == "closed", f"`network wait` reports the closed window: {rc} {wt}")
+
+        def ccli(*args):
+            return jcli(*args)[:2]
+
+        v, proof = cc.observe_non_execution(ccli, dep_addr, 1, expires)
+        check(v == "NOT_EXECUTED" and proof["account_nonce"] <= 1 and proof["block_time_ms"] > expires and
+              proof["account_height"] >= proof["height"], f"safe observation procedure (§6.3): {v} {proof}")
+        note(f"proof: height {proof['height']}, block time {proof['block_time_ms']} > {expires}, account nonce "
+             f"{proof['account_nonce']} observed at height {proof['account_height']}")
         t_a = int(chain()["last_block_time_ms"])
         safe, spath = ref_tx(1, YIP, t_a + (HEARTBEAT_S + 60) * 1000)  # heartbeat + 60 s
         rc, s1, err = jcli("send", spath, "--wait")
         check(rc == 0 and s1["status"] == "finalized", f"heartbeat + 60 s window executes: {rc} {s1} {err}")
+        check(h["inclusions"] == [], f"the expired transaction was never included (dropped, not failed): {h}")
+        r = cli("tx", hashlib.sha256(narrow).hexdigest().upper())
+        check(r.returncode == 7, f"not in the CometBFT index (exit 7, which alone proves nothing): {r.returncode}")
+
+        v, proof = cc.observe_non_execution(ccli, dep_addr, 1, expires)
+        check(v == "EXECUTED_TX" and proof == tx_ref.tx_id(safe).hex(),
+              f"nonce 1 is now used by the safe replacement (same nonce): {v} {proof}")
+        note("the narrow window's nonce was reused by the same-nonce replacement: at most one of them executed")
+
+        # ---------------------------------------------------------------- C8
+        step("C8", "no failed or repeated inclusion on an honest network (PrepareProposal / ProcessProposal)")
+        tip = int(chain()["height"])
+        seen, n_tx = set(), 0
+        for hh in range(1, tip + 1):
+            rc, blk, err = jcli("query", "block", str(hh))
+            check(rc == 0, f"block {hh}: {err}")
+            for i, txh in enumerate(blk["tx_hashes"]):
+                n_tx += 1
+                rc, t, _ = jcli("tx", txh)
+                check(rc == 0 and t["height"] == str(hh) and t["index"] == str(i) and t["code"] == "0",
+                      f"committed tx {txh} at ({hh}, {i}): {rc} {t}")
+                rc, hist, _ = jcli("query", "tx-id", t["tx_id"])
+                check([(x["height"], x["index"], x["code"]) for x in hist["inclusions"]] == [(str(hh), str(i), "0")],
+                      f"exactly one inclusion, successful, at ({hh}, {i}): {hist}")
+                check(t["tx_id"] not in seen, f"bytes {t['tx_id']} included twice")
+                seen.add(t["tx_id"])
+        note(f"{n_tx} committed transactions in {tip} blocks: each included once with code 0")
+
+        # ---------------------------------------------------------------- C9
+        step("C9", "deposit scanning by inclusion: exactly-once credit, idempotent, crash-safe")
+        try:
+            cc.require_identity(ccli, CHAIN, None)
+            check(False, "a financial profile without the genesis hash is refused")
+        except cc.Refused:
+            pass
+        cc.require_identity(ccli, CHAIN, genesis)
+        want = sorted([(tx_ref.tx_id(deposit).hex(), 2 * YIP), (tx_ref.tx_id(safe).hex(), YIP)])
+        db = os.path.join(base, "deposits.sqlite")
+        scanner = cc.DepositScanner(db, ccli, {alice})
+        scanner.scan_to(tip)
+        got = sorted((c[0], c[4]) for c in scanner.credits())
+        check(got == want, f"credited exactly the executed deposits to alice: {got} vs {want}")
+        scanner.rescan(1, tip)
+        scanner.rescan(max(1, tip - 5), tip)
+        check(sorted((c[0], c[4]) for c in scanner.credits()) == want, "repeated and overlapping scans add nothing")
+        scanner.close()
+        db2 = os.path.join(base, "deposits-crash.sqlite")
+        crashing = cc.DepositScanner(db2, ccli, {alice})
+        crashing.crash_after = 1
+        try:
+            crashing.scan_to(tip)
+            check(False, "the simulated crash fired")
+        except cc.SimulatedCrash:
+            pass
+        stopped_at = crashing.next_height()
+        check(crashing.credits() == [], f"the crashed block kept no credit: {crashing.credits()}")
+        crashing.close()
+        restarted = cc.DepositScanner(db2, ccli, {alice})
+        restarted.scan_to(tip)
+        restarted.rescan(1, tip)
+        check(sorted((c[0], c[4]) for c in restarted.credits()) == want and restarted.next_height() == tip + 1,
+              f"after the restart: exactly once, cursor {restarted.next_height()}")
+        restarted.close()
+        legacy = cc.LegacyHashScanner(ccli, {alice})
+        legacy.scan(1, tip)
+        check(sorted((c[0], c[2]) for c in legacy.credited) == want,
+              "on an honest network the superseded hash-only scan happens to agree (no repeated inclusion exists)")
+        rc, a, _ = jcli("query", "account", dep_addr)
+        check(a["balance_yip"] == str(5 * YIP - 2 * YIP - YIP - 2 * 1000) and a["nonce"] == "2",
+              f"reference balance and nonce of the depositor: {a}")
+        note(f"deposits credited once (crash at height {stopped_at}, restart, rescans): {len(want)}")
 
         ok = True
         print("CONTRACT CONFORMANCE PASSED")
