@@ -407,6 +407,7 @@ void Application::query(const pb::RequestQuery& req, pb::ResponseQuery& r) const
         j["state_root"] = to_hex(info.last_state_root);
         j["genesis_hash"] = to_hex(engine_.meta().genesis_hash);
         j["query_api"] = "1";  // version of these query paths (docs/integration-contract.md); additive changes keep it
+        j["events_api"] = "1";  // version of the block/tx event vocabulary (integration-contract.md section 8.1)
         j["last_block_time_ms"] = u64s(engine_.meta().last_block_time_ms);
         j["last_change_height"] = u64s(cs.last_change_height);
         j["last_change_time_ms"] = u64s(cs.last_change_time_ms);

@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      LIVE_TESTS: "integration:(live_cometbft|live_multival|live_netcli|live_contract|live_faucet)$"
+      LIVE_TESTS: "integration:(live_cometbft|live_multival|live_netcli|live_contract|live_events|live_faucet)$"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
@@ -154,7 +154,7 @@ jobs:
       - name: The live tests are registered (an empty selection is a failure)
         run: |
           n=$(ctest --preset debug -N -R "$LIVE_TESTS" | grep -c "Test *#")
-          echo "registered live tests: $n"; test "$n" -eq 5
+          echo "registered live tests: $n"; test "$n" -eq 6
       - name: Run the live tests
         run: ctest --preset debug -R "$LIVE_TESTS"
       - name: Keep logs
