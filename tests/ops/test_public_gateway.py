@@ -476,6 +476,22 @@ def main(yap=None):
         check(yappub.ip_key("2001:db8:1:2::1") == yappub.ip_key("2001:db8:1:2:ffff::9") != yappub.ip_key("2001:db8:1:3::1"),
               "P8 IPv6 addresses are keyed by /64")
         check(yappub.ip_key("192.0.2.1") == "192.0.2.1", "P8 IPv4 keyed by itself")
+        # dual-stack listener: IPv4 peers arrive as ::ffff:a.b.c.d and must stay distinct hosts, keyed like plain IPv4
+        check(yappub.ip_key("::ffff:192.0.2.1") == "192.0.2.1" and yappub.ip_key("::ffff:192.0.2.2") == "192.0.2.2",
+              "P8 IPv4-mapped IPv6 peers are keyed as the IPv4 address")
+        check(yappub.ip_key("::1") == "::1" and yappub.ip_key("fe80::1") == "fe80::1" and yappub.ip_key("fe80::2%eth0") == "fe80::2"
+              and yappub.ip_key("fe80::1") != yappub.ip_key("fe80::2"), "P8 loopback and link-local IPv6 are one host each, not a shared /64")
+        check(yappub.ip_key("2001:db8::1") == "2001:db8::", "P8 global IPv6 keyed by /64")
+        import ipaddress
+        pc = {"_proxies": [ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("::1/128")]}
+        check(yappub.client_ip("::ffff:10.0.0.5", "::ffff:203.0.113.7", pc) == "203.0.113.7",
+              "P8 trusted IPv4 proxy network matches an IPv4-mapped peer; a mapped XFF hop is normalised")
+        check(yappub.client_ip("10.0.0.5", "203.0.113.7, ::ffff:10.0.0.9", pc) == "203.0.113.7",
+              "P8 a mapped hop inside the trusted network is skipped like a plain one")
+        check(yappub.client_ip("::ffff:198.51.100.1", "203.0.113.7", pc) == "::ffff:198.51.100.1",
+              "P8 an untrusted mapped peer's X-Forwarded-For is ignored")
+        check(yappub.client_ip("::1", "203.0.113.9", pc) == "203.0.113.9", "P8 a trusted ::1 proxy is honoured")
+        check(yappub.client_ip("2001:db8::5", "203.0.113.9", pc) == "2001:db8::5", "P8 an untrusted IPv6 peer is not a proxy")
 
         def rss(pid):
             return int([x for x in open(f"/proc/{pid}/status") if x.startswith("VmRSS")][0].split()[1])

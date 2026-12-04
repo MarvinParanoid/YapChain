@@ -156,32 +156,42 @@ def parse_request(body, cfg):
 
 
 # ------------------------------------------------------------------------------------------------ server
+def norm_ip(text):
+    """An ipaddress object for `text`: an IPv4-mapped IPv6 address (::ffff:a.b.c.d, what a dual-stack listener reports for an
+    IPv4 peer) becomes the IPv4 address; a zone id (fe80::1%eth0) is dropped. ValueError if it is no address."""
+    a = ipaddress.ip_address(text.split("%", 1)[0])
+    if a.version == 6 and a.ipv4_mapped is not None:
+        return a.ipv4_mapped
+    return a
+
+
 def client_ip(peer, xff, cfg):
     """Peer address, or — only when the peer is a configured trusted proxy — the rightmost untrusted X-Forwarded-For hop."""
     def trusted(a):
         try:
-            return any(ipaddress.ip_address(a) in n for n in cfg["_proxies"])
+            return any(norm_ip(a) in n for n in cfg["_proxies"] if n.version == norm_ip(a).version)
         except ValueError:
             return False
     if not trusted(peer) or not xff:
         return peer
     for hop in reversed([h.strip() for h in xff.split(",")]):
         try:
-            ipaddress.ip_address(hop)
+            norm_ip(hop)
         except ValueError:
             return peer  # malformed: do not trust anything in it
         if not trusted(hop):
-            return hop
+            return str(norm_ip(hop))
     return peer
 
 
 def ip_key(ip):
-    """Bucket key: an IPv6 address stands for its whole /64 (one subscriber), an IPv4 address for itself."""
+    """Bucket key: an IPv4 address (also when IPv4-mapped) stands for itself; loopback and link-local IPv6 addresses for
+    themselves (one host each, not one shared /64); any other IPv6 address for its whole /64 (one subscriber)."""
     try:
-        a = ipaddress.ip_address(ip)
+        a = norm_ip(ip)
     except ValueError:
         return ip
-    if a.version == 6:
+    if a.version == 6 and not (a.is_loopback or a.is_link_local):
         return str(ipaddress.ip_network(f"{a}/64", strict=False).network_address)
     return str(a)
 
