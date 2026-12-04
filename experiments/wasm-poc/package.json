@@ -1,0 +1,8 @@
+{
+  "name": "yap-wasm-poc",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Disposable M2.11c WebAssembly feasibility experiment (not a product).",
+  "type": "module",
+  "devDependencies": { "playwright": "1.65.2" }
+}
