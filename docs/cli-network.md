@@ -215,3 +215,20 @@ CLI: `network query tx-id TX_ID` и `network query executed ADDR NONCE`. Это 
 заголовком `Authorization: Bearer` только по https или на этот же компьютер; по plain http на другой хост — отказ
 (код 1) до соединения. Токен нигде не печатается (`config show` пишет `(set; not shown)`), в аргументах командной
 строки его нет. Пример: `yap network --rpc https://testnet.example/rpc --rpc-token-file ~/.yap/rpc.token status`.
+
+## Дифференциальный тест против принятого CLI (M2.11e)
+
+`tests/cli/test_cli_differential.py <новый yap> <базовый yap>` запускает оба бинарника против одного и того же
+детерминированного mock-узла (`tests/cli/mock_rpc.py`) на матрице сценариев (отправка и все исходы broadcast,
+ERR_NONCE, `--wait`, `network wait`, запросы `tx-id`/`executed`, несовпадение chain id/genesis, лимит комиссии,
+обрыв после отправки, таймауты) и требует одинаковых кода выхода, stdout (человеческий и `--json`), stderr и
+последовательности RPC-запросов. Нормализуются только порт mock-узла и секунды «behind this machine's clock».
+
+В CTest тест регистрируется, только если задан базовый бинарник:
+`cmake -DYAP_CLI_BASELINE=/path/to/accepted/yap ...` (по умолчанию пусто: тест не регистрируется, CI не затронут).
+Необязательный третий аргумент — список имён сценариев с одобренным владельцем расхождением.
+
+Отношение CLI к общей реализации контракта §6.2/§6.3 (`src/sdk/observe.hpp`: `decide`, `next_query`, парсеры):
+CLI сознательно НЕ использует её для исходов транзакции, пока владелец не решит иначе. Причины и расхождения
+зафиксированы в отчёте M2.11e (ветка `cli/m2.11e-convergence`; предложение со строгими парсерами — ветка
+`cli/m2.11e-strict-executed`).
