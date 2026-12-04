@@ -28,6 +28,7 @@ No credential exists in this service or in the browser. The node's own cors_allo
 import argparse
 import base64
 import binascii
+import gc
 import http.client
 import ipaddress
 import json
@@ -530,8 +531,10 @@ def serve(cfg):
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
     def stats(*_):  # kill -USR1: one line with live connections, threads and RSS (used by the resource tests)
         rss = next((x.split()[1] for x in open("/proc/self/status") if x.startswith("VmRSS")), "?")
+        gc.collect()  # live objects AFTER a full collection: a leak keeps growing, allocator retention does not
+        nobj, nfd = len(gc.get_objects()), len(os.listdir("/proc/self/fd"))
         # one os.write: the handler runs in the main thread, possibly inside a buffered stderr write (log() would be reentrant)
-        os.write(2, (time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + f"stats connections={sum(len(v) for v in srv.live.values())} addresses={len(srv.live)} threads={threading.active_count()} rss_kib={rss}\n").encode())
+        os.write(2, (time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + f"stats connections={sum(len(v) for v in srv.live.values())} addresses={len(srv.live)} threads={threading.active_count()} rss_kib={rss} fds={nfd} gc_objects={nobj}\n").encode())
     signal.signal(signal.SIGUSR1, stats)
     log(f"yappub listening on {cfg['listen']} (TLS); upstream {cfg['upstream_rpc']}; origins {cfg['allowed_origins']}")
     srv.serve_forever()

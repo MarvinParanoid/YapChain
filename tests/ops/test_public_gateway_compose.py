@@ -55,7 +55,7 @@ def free_port():
 
 
 class Rig:
-    def __init__(self, d, image, pids_override=None):
+    def __init__(self, d, image, pids_override=None, malloc_arena=None):
         self.d, self.image = d, image
         self.proj = "ygwt" + os.path.basename(d)[-6:].lower().replace("_", "x")
         self.port, self.stub_port = free_port(), free_port()
@@ -80,6 +80,8 @@ class Rig:
               "networks": {"rpc": {"name": f"{self.proj}-rpc"}, "edge": {"name": f"{self.proj}-edge"}}}
         if pids_override:
             ov["services"]["public-gateway"]["pids_limit"] = pids_override
+        if malloc_arena is not None:  # allocator experiment (gw_soak_cycles.py); the shipped compose file sets 2
+            ov["services"]["public-gateway"]["environment"] = {"MALLOC_ARENA_MAX": str(malloc_arena)}
         self.ovf = os.path.join(d, "override.json")
         json.dump(ov, open(self.ovf, "w"))
         self.env = dict(os.environ, NET_DIR=net, YAP_UID=str(os.getuid()), YAP_GID=str(os.getgid()),
@@ -117,8 +119,8 @@ class Rig:
         time.sleep(0.5)
         r = sh("docker", "logs", "--tail", "50", self.cid)
         lines = [x for x in (r.stdout + r.stderr).splitlines() if "stats connections=" in x]
-        m = re.search(r"connections=(\d+) addresses=(\d+) threads=(\d+) rss_kib=(\d+)", lines[-1]) if lines else None
-        return dict(zip(("connections", "addresses", "threads", "rss_kib"), map(int, m.groups()))) if m else None
+        m = re.search(r"connections=(\d+) addresses=(\d+) threads=(\d+) rss_kib=(\d+)(?: fds=(\d+) gc_objects=(\d+))?", lines[-1]) if lines else None
+        return dict(zip(("connections", "addresses", "threads", "rss_kib", "fds", "gc_objects"), (int(x) for x in m.groups() if x is not None))) if m else None
 
     def inspect(self):
         return json.loads(sh("docker", "inspect", self.cid).stdout)[0]
@@ -129,7 +131,7 @@ class Rig:
 
 
 class Legit(threading.Thread):
-    """A legitimate wallet: a status query every 100 ms, a broadcast every 1 s cycling through the fault classes."""
+    """A legitimate wallet: a status query every 250 ms, a broadcast every 1 s cycling through the fault classes."""
 
     MODES = [0, 1, 2, 3, 6, 4, 5]
 
@@ -170,7 +172,7 @@ class Legit(threading.Thread):
             t0 = time.monotonic()
             st, _ = self.req({"jsonrpc": "2.0", "id": 1, "method": "status", "params": {}})
             self.q.append((st, (time.monotonic() - t0) * 1000))
-            time.sleep(0.1)
+            time.sleep(0.25)  # 4 req/s = 240/min: below the shipped per-address limit of 300/min (a faster client is rate limited)
         bt.join(30)
 
 
@@ -272,24 +274,30 @@ def round_(d, image, label, secs, pids_override=None):
             rig.down()
 
 
+def build_image(d, base):
+    """A local image = `base` + the gateway scripts and the test helpers (no network)."""
+    ctx = os.path.join(d, "ctx")
+    os.makedirs(os.path.join(ctx, "gateway"))
+    os.makedirs(os.path.join(ctx, "ops"))
+    for f in ("yapgw.py", "yappub.py"):
+        shutil.copy(os.path.join(ROOT, "scripts/gateway", f), os.path.join(ctx, "gateway", f))
+    for f in ("rpc_fault_stub.py", "gw_attack.py"):
+        shutil.copy(os.path.join(HERE, f), os.path.join(ctx, "ops", f))
+    open(os.path.join(ctx, "Dockerfile"), "w").write(f"FROM {base}\nCOPY gateway/ /opt/yapchain/gateway/\nCOPY ops/ /opt/ops/\n")
+    tag = "yap-pubgw-test:" + os.path.basename(d)[-8:].lower()
+    r = sh("docker", "build", "-q", "-t", tag, ctx)
+    return tag if r.returncode == 0 else None
+
+
 def main():
     secs = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     if shutil.which("docker") is None or sh("docker", "image", "inspect", BASE).returncode:
         print(f"skip: no docker or image {BASE}")
         return 77
     with tempfile.TemporaryDirectory(dir="/tmp") as d:
-        ctx = os.path.join(d, "ctx")
-        os.makedirs(os.path.join(ctx, "gateway"))
-        os.makedirs(os.path.join(ctx, "ops"))
-        for f in ("yapgw.py", "yappub.py"):
-            shutil.copy(os.path.join(ROOT, "scripts/gateway", f), os.path.join(ctx, "gateway", f))
-        for f in ("rpc_fault_stub.py", "gw_attack.py"):
-            shutil.copy(os.path.join(HERE, f), os.path.join(ctx, "ops", f))
-        open(os.path.join(ctx, "Dockerfile"), "w").write(f"FROM {BASE}\nCOPY gateway/ /opt/yapchain/gateway/\nCOPY ops/ /opt/ops/\n")
-        tag = "yap-pubgw-test:" + os.path.basename(d)[-8:].lower()
-        r = sh("docker", "build", "-q", "-t", tag, ctx)
-        if r.returncode:
-            print(r.stderr)
+        tag = build_image(d, BASE)
+        if tag is None:
+            print("image build failed")
             return 1
         results = []
         try:

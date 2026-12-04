@@ -22,7 +22,6 @@ services:
       driver: json-file
       options: {max-size: "20m", max-file: "3"}
     image: ${SERVICES_IMAGE:-yapchain-services:local}
-    environment: {MALLOC_ARENA_MAX: "2"}   # one thread per connection: keep glibc from growing an arena per thread
     command: ["/opt/yapchain/gateway/yappub.py", "serve", "--config", "/etc/yapchain/public-gateway.json"]
     networks: {rpc: {}, edge: {}}
     depends_on:
