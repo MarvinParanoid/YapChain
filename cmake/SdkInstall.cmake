@@ -31,7 +31,7 @@ foreach(_d IN LISTS _yap_sdk_header_dirs)
 endforeach()
 
 # libsodium: a link-only dependency (no public header includes sodium.h). The package config recreates the imported
-# target yap_sodium the exported link interfaces name.
+# target YapChain::sodium the exported link interfaces name.
 install(FILES "${_yap_sodium_prefix}/lib/libsodium.a" DESTINATION ${CMAKE_INSTALL_LIBDIR}/yapchain-sdk)
 install(FILES "${CMAKE_BINARY_DIR}/_deps/libsodium/src/yap_libsodium_build/LICENSE"
   DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/yapchain-sdk RENAME LICENSE.libsodium)

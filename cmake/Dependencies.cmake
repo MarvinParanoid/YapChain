@@ -61,13 +61,14 @@ ExternalProject_Add(yap_libsodium_build
   LOG_DOWNLOAD ON LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON LOG_OUTPUT_ON_FAILURE ON)
 
 file(MAKE_DIRECTORY "${_yap_sodium_prefix}/include")
-add_library(yap_sodium STATIC IMPORTED GLOBAL)
-set_target_properties(yap_sodium PROPERTIES
+# Namespaced name: the exported SDK package refers to it, and its config recreates it (cmake/YapChainSDKConfig.cmake.in).
+add_library(YapChain::sodium STATIC IMPORTED GLOBAL)
+set_target_properties(YapChain::sodium PROPERTIES
   IMPORTED_LOCATION "${_yap_sodium_prefix}/lib/libsodium.a"
   INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_yap_sodium_prefix}/include"
   INTERFACE_INCLUDE_DIRECTORIES "${_yap_sodium_prefix}/include")
-add_dependencies(yap_sodium yap_libsodium_build)
-add_library(yap::sodium ALIAS yap_sodium)
+add_dependencies(YapChain::sodium yap_libsodium_build)
+add_library(yap::sodium ALIAS YapChain::sodium)
 
 if(NOT YAP_SDK_ONLY)  # LMDB: node storage only
 # ------------------------------------------------------------------ LMDB 0.9.36
@@ -108,8 +109,9 @@ FetchContent_Declare(nlohmann_json
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   SYSTEM)
 # Installed only with the SDK package (its config finds nlohmann_json in the same prefix).
-set(JSON_Install ${YAP_SDK_INSTALL} CACHE BOOL "" FORCE)
-set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+# Plain variables (honoured by nlohmann's option() under policy CMP0077): nothing is forced into a consumer's cache.
+set(JSON_Install ${YAP_SDK_INSTALL})
+set(JSON_BuildTests OFF)
 FetchContent_MakeAvailable(nlohmann_json)
 
 if(NOT YAP_SDK_ONLY)  # CLI11: the yap CLI only
@@ -158,8 +160,8 @@ if(YAP_BUILD_TESTS OR YAP_FUZZ)
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM)
 
-  set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
-  set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)
+  set(CATCH_INSTALL_DOCS OFF)
+  set(CATCH_INSTALL_EXTRAS OFF)
   FetchContent_MakeAvailable(Catch2)
   list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
 endif()

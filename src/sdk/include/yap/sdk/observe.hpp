@@ -92,6 +92,34 @@ struct ExecutedView {
 /// Throws Error(IdentityMismatch). An empty pin field is itself a mismatch (financial profile §2.1: fail closed).
 void check_identity(const ChainIdentity& pin, std::string_view comet_network, const ChainView& chain);
 
+// ------------------------------------------------------------------ broadcast classification (portable)
+
+/// The status of one broadcast_tx_sync of a transaction. Never a final outcome: only decide()/Node::resolve() conclude.
+enum class BroadcastStatus {
+    NotSent,       ///< provably never left this machine (connect / TLS / URL failure): safe to send the same bytes again
+    Accepted,      ///< in this node's mempool. NOT final
+    AlreadyKnown,  ///< the node had these exact bytes already (mempool cache or executed). NOT final: resolve / observe
+    NonceMismatch, ///< CheckTx ERR_NONCE: not the sender's next nonce — already used (possibly by this very tx) or
+                   ///< ahead of it. NOT a rejection and not final: resolve / observe
+    Rejected,      ///< CheckTx refused it (code != 0, not ERR_NONCE), or the node refused it before CheckTx (catching up,
+                   ///< too large, mempool full, pre-check). Not in this node's mempool now; it may still be elsewhere
+                   ///< (an earlier broadcast) — resolve before acting, never re-sign on this basis
+    Unknown,       ///< the request may have reached the node (transport failure after sending, malformed answer, hash
+                   ///< mismatch, any other RPC error such as a CheckTx confirmation timeout): outcome unknown. Never
+                   ///< re-sign; resolve, or resend the SAME bytes
+};
+[[nodiscard]] std::string_view to_string(BroadcastStatus s) noexcept;
+
+/// The status of a JSON-RPC error answer to broadcast_tx_sync (CometBFT v0.40.0): AlreadyKnown for "tx already exists
+/// in cache", Rejected only for errors raised before CheckTx (catching up, too large, mempool full, pre-check, app
+/// connection), Unknown for anything else (e.g. "broadcast confirmation not received" — it may be in the mempool).
+[[nodiscard]] BroadcastStatus classify_rpc_error(std::string_view text) noexcept;
+
+/// The status of a broadcast_tx_sync answer: `code` is the CheckTx code and `answered_hash` the hash in the answer;
+/// `expected_hash` is the transaction's comet_hash. A different hash is Unknown.
+[[nodiscard]] BroadcastStatus classify_check_tx(std::uint32_t code, std::string_view answered_hash,
+                                                std::string_view expected_hash) noexcept;
+
 enum class Outcome {
     Executed,     ///< final: this tx_id executed successfully
     Pending,      ///< not executed yet and the admission window is still open (consensus time ≤ expires_at_ms)

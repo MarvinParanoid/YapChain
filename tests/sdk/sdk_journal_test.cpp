@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
+#include <chrono>
 #include <functional>
 #include <fstream>
 #include <sys/stat.h>
@@ -145,4 +146,49 @@ TEST_CASE("journal refuses unsafe files", "[sdk][journal]") {
     fs::create_symlink(path, link);
     CHECK(code_of([&] { TxJournal j(link); }) == ErrorCode::JournalIo);
     CHECK(code_of([&] { TxJournal j(d.p / "missing-dir" / "j.jsonl"); }) == ErrorCode::JournalIo);
+}
+
+TEST_CASE("final states stay final on read (review M-E)", "[sdk][journal]") {
+    TempDir d;
+    const auto path = d.p / "j.jsonl";
+    const auto t = tx(1);
+    {
+        TxJournal j(path);
+        j.record(t);
+        CHECK(j.update(t.tx_id, "executed"));
+    }
+    std::string first;
+    {
+        std::ifstream in(path);
+        std::getline(in, first);  // the "signed" record
+    }
+    append_raw(path, first + "\n");  // an old writer re-appends the non-final record
+    CHECK(TxJournal(path).find(t.tx_id)->state == "executed");
+    auto other_final = first;
+    other_final.replace(other_final.find("\"state\":\"signed\""), 16, "\"state\":\"superseded\"");
+    append_raw(path, other_final + "\n");
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalCorrupt);  // two different final states
+}
+
+TEST_CASE("journal loads incrementally (review M-D) and refuses hard links", "[sdk][journal]") {
+    TempDir d;
+    const auto path = d.p / "j.jsonl";
+    TxJournal j(path);
+    const auto start = std::chrono::steady_clock::now();
+    for (std::uint64_t n = 0; n < 1500; ++n) j.record(tx(n));
+    const auto secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    CHECK(TxJournal(path).unresolved().size() == 1500);
+    CHECK(secs < 60.0);  // quadratic re-verification took minutes for this size
+    fs::create_hard_link(path, d.p / "hard.jsonl");
+    CHECK(code_of([&] { TxJournal x(path); }) == ErrorCode::JournalIo);
+}
+
+TEST_CASE("an unreadable directory is a journal error, not a filesystem exception (review L1)", "[sdk][journal]") {
+    if (::geteuid() == 0) SKIP("root ignores directory permissions");
+    TempDir d;
+    const auto dir = d.p / "locked";
+    fs::create_directory(dir);
+    fs::permissions(dir, fs::perms::none);
+    CHECK(code_of([&] { TxJournal j(dir / "j.jsonl"); }) == ErrorCode::JournalIo);
+    fs::permissions(dir, fs::perms::owner_all);
 }

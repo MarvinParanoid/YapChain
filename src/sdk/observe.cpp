@@ -2,8 +2,10 @@
 #include "yap/sdk/observe.hpp"
 
 #include <nlohmann/json.hpp>
+#include <utility>
 
 #include "yap/common/hex.hpp"
+#include "yap/tx/codes.hpp"
 #include "yap/wallet/amount.hpp"
 
 namespace yap::sdk {
@@ -145,6 +147,34 @@ void check_identity(const ChainIdentity& pin, std::string_view comet_network, co
         throw Error(ErrorCode::IdentityMismatch, "genesis hash " + chain.genesis_hash + ", expected " + pin.genesis_hash +
                                                      " (a different network with the same chain id)");
     }
+}
+
+std::string_view to_string(BroadcastStatus s) noexcept {
+    switch (s) {
+        case BroadcastStatus::NotSent: return "not_sent";
+        case BroadcastStatus::Accepted: return "accepted";
+        case BroadcastStatus::AlreadyKnown: return "already_known";
+        case BroadcastStatus::NonceMismatch: return "nonce_mismatch";
+        case BroadcastStatus::Rejected: return "rejected";
+        case BroadcastStatus::Unknown: return "unknown";
+    }
+    return "unknown";
+}
+
+BroadcastStatus classify_rpc_error(std::string_view text) noexcept {
+    if (text.find("tx already exists in cache") != std::string_view::npos) return BroadcastStatus::AlreadyKnown;
+    for (const char* m : {"endpoint is closed while node is catching up", "Tx too large", "mempool is full",
+                          "considered as full", "tx pre check:", "appConn mempool:"}) {
+        if (text.find(m) != std::string_view::npos) return BroadcastStatus::Rejected;
+    }
+    return BroadcastStatus::Unknown;
+}
+BroadcastStatus classify_check_tx(std::uint32_t code, std::string_view answered_hash,
+                                  std::string_view expected_hash) noexcept {
+    if (answered_hash != expected_hash) return BroadcastStatus::Unknown;
+    if (code == 0) return BroadcastStatus::Accepted;
+    if (code == std::to_underlying(tx::TxCode::ErrNonce)) return BroadcastStatus::NonceMismatch;
+    return BroadcastStatus::Rejected;
 }
 
 std::string_view to_string(Outcome o) noexcept {

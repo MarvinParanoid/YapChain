@@ -16,26 +16,6 @@
 
 namespace yap::sdk {
 
-enum class BroadcastStatus {
-    NotSent,       ///< provably never left this machine (connect / TLS / URL failure): safe to send the same bytes again
-    Accepted,      ///< in this node's mempool. NOT final
-    AlreadyKnown,  ///< the node had these exact bytes already (mempool cache or executed). NOT final: resolve()
-    NonceMismatch, ///< CheckTx ERR_NONCE: not the sender's next nonce — already used (possibly by this very tx) or
-                   ///< ahead of it. NOT a rejection and not final: resolve()
-    Rejected,      ///< CheckTx refused it (code != 0, not ERR_NONCE), or the node refused it before CheckTx (catching up,
-                   ///< too large, mempool full, pre-check). Not in this node's mempool now; it may still be elsewhere
-                   ///< (an earlier broadcast) — resolve() before acting, never re-sign on this basis
-    Unknown,       ///< the request may have reached the node (transport failure after sending, malformed answer, hash
-                   ///< mismatch, any other RPC error such as a CheckTx confirmation timeout): outcome unknown. Never
-                   ///< re-sign; resolve() or resend the SAME bytes
-};
-[[nodiscard]] std::string_view to_string(BroadcastStatus s) noexcept;
-
-/// The status of a JSON-RPC error answer to broadcast_tx_sync (CometBFT v0.40.0): AlreadyKnown for "tx already exists
-/// in cache", Rejected only for errors raised before CheckTx (catching up, too large, mempool full, pre-check, app
-/// connection), Unknown for anything else (e.g. "broadcast confirmation not received" — it may be in the mempool).
-[[nodiscard]] BroadcastStatus classify_rpc_error(std::string_view text) noexcept;
-
 struct BroadcastReport {
     BroadcastStatus status = BroadcastStatus::Unknown;
     std::uint32_t check_tx_code = 0;

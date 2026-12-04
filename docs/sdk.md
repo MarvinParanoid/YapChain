@@ -70,7 +70,8 @@ stable machine identifier, and `to_string()` gives a human message.
 | `invalid_endpoint` | `Node` constructor | unusable RPC URL |
 | `journal_io`, `journal_corrupt` | `TxJournal` | unsafe/unreadable file; a record that does not match its signed bytes |
 
-Transaction outcomes are **values**, not exceptions. `Node::broadcast` returns a `BroadcastStatus`:
+Transaction outcomes are **values**, not exceptions. `Node::broadcast` returns a `BroadcastStatus`; the
+classification is portable (`classify_check_tx`, `classify_rpc_error` in `observe.hpp`):
 
 | Status | Meaning |
 |---|---|
@@ -102,7 +103,7 @@ Never treat `unknown` as failure. Never re-sign on any status. Re-send only the 
 | `Address`, `Amount`, `*View`, `Observations`, `Resolution` | Plain values. | |
 | Free functions of `core.hpp` and `observe.hpp` | Stateless: no I/O, no clock. | Thread-safe |
 | `Node` | Owns one HTTP client. | Not thread-safe: use one per thread |
-| `TxJournal` | Each append takes an exclusive `flock` and re-reads the file, so several processes or objects may share one journal. Final states are terminal; a later update is ignored and returns false. `record` is idempotent. | One object: not thread-safe |
+| `TxJournal` | Each append takes an exclusive `flock` and reads only the records appended since the last load, so several processes or objects may share one journal. The directory entry is fsync'ed on open. Final states are terminal on write and on read: a later update is ignored and returns false, and two different final states are corruption. `record` is idempotent. | One object: not thread-safe |
 
 ## 5. What the SDK never does
 

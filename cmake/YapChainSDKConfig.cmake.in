@@ -13,9 +13,9 @@ if(YapChainSDK_WITH_NETWORK)
   find_dependency(CURL 7.85)
 endif()
 
-if(NOT TARGET yap_sodium)
-  add_library(yap_sodium STATIC IMPORTED)
-  set_target_properties(yap_sodium PROPERTIES
+if(NOT TARGET YapChain::sodium)
+  add_library(YapChain::sodium STATIC IMPORTED)
+  set_target_properties(YapChain::sodium PROPERTIES
     IMPORTED_LOCATION "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@/yapchain-sdk/libsodium.a")
 endif()
 

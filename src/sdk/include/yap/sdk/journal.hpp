@@ -9,7 +9,9 @@
 // several TxJournal objects) may share one journal; a TxJournal object itself is not thread-safe.
 // Crash safety: a record is one write(2) of "<json>\n" followed by fsync; a torn last line (crash during an append,
 // recognisable by the missing final newline) is truncated away under the lock before the next append. Any other
-// unparsable or inconsistent line is corruption: Error(JournalCorrupt), never skipped silently.
+// unparsable or inconsistent line is corruption: Error(JournalCorrupt), never skipped silently. A record that would
+// move a finally resolved entry back to a non-final state is ignored on read as well as on write.
+// Cost: each load reads and verifies only the records appended since the previous load of this object.
 #pragma once
 
 #include <filesystem>
@@ -63,6 +65,8 @@ private:
     std::filesystem::path path_;
     std::string hrp_;
     std::map<std::string, JournalEntry> entries_;
+    std::uint64_t parsed_bytes_ = 0;  ///< verified prefix of the file (complete lines only)
+    std::size_t parsed_lines_ = 0;
 };
 
 }  // namespace yap::sdk

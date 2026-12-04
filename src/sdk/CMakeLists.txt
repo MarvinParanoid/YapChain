@@ -35,11 +35,16 @@ if(EMSCRIPTEN)
   # The WebAssembly module of the portable SDK (docs/sdk-wasm.md): an ES module factory `createYapSdk` exposing
   # `call(method, argsJson)`. Single-threaded (no SharedArrayBuffer/COOP/COEP); no eval (strict CSP with only
   # 'wasm-unsafe-eval'); memory grows to 4 GiB for Argon2id (MODERATE needs 256 MiB, SENSITIVE 1 GiB).
-  add_executable(yap_sdk_wasm wasm/yap_sdk_wasm.cpp)
-  target_link_libraries(yap_sdk_wasm PRIVATE yap::sdk yap::wallet yap::sodium nlohmann_json::nlohmann_json embind)
-  target_link_options(yap_sdk_wasm PRIVATE
-    -sMODULARIZE=1 -sEXPORT_NAME=createYapSdk -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node
-    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=1048576
-    -sFILESYSTEM=0 -sASSERTIONS=0 -sDYNAMIC_EXECUTION=0)
-  yap_target_warnings(yap_sdk_wasm)
+  # yap_sdk_wasm is the release module; yap_sdk_wasm_test adds the test-only API (YAP_WASM_TEST_API) and is never
+  # shipped.
+  foreach(_t yap_sdk_wasm yap_sdk_wasm_test)
+    add_executable(${_t} wasm/yap_sdk_wasm.cpp)
+    target_link_libraries(${_t} PRIVATE yap::sdk yap::wallet yap::tx yap::sodium nlohmann_json::nlohmann_json embind)
+    target_link_options(${_t} PRIVATE
+      -sMODULARIZE=1 -sEXPORT_NAME=createYapSdk -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node
+      -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=1048576
+      -sFILESYSTEM=0 -sASSERTIONS=0 -sDYNAMIC_EXECUTION=0)
+    yap_target_warnings(${_t})
+  endforeach()
+  target_compile_definitions(yap_sdk_wasm_test PRIVATE YAP_WASM_TEST_API=1)
 endif()

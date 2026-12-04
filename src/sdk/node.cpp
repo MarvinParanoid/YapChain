@@ -9,18 +9,6 @@
 
 namespace yap::sdk {
 
-std::string_view to_string(BroadcastStatus s) noexcept {
-    switch (s) {
-        case BroadcastStatus::NotSent: return "not_sent";
-        case BroadcastStatus::Accepted: return "accepted";
-        case BroadcastStatus::AlreadyKnown: return "already_known";
-        case BroadcastStatus::NonceMismatch: return "nonce_mismatch";
-        case BroadcastStatus::Rejected: return "rejected";
-        case BroadcastStatus::Unknown: return "unknown";
-    }
-    return "unknown";
-}
-
 namespace {
 rpc::Client make_client(std::string url, rpc::HttpOptions http) {
     try {
@@ -37,14 +25,6 @@ rpc::Client make_client(std::string url, rpc::HttpOptions http) {
 // confirmation not received" (CheckTx was called; the transaction may be in the mempool) — is an unknown outcome.
 }  // namespace
 
-BroadcastStatus classify_rpc_error(std::string_view text) noexcept {
-    if (text.find("tx already exists in cache") != std::string_view::npos) return BroadcastStatus::AlreadyKnown;
-    for (const char* m : {"endpoint is closed while node is catching up", "Tx too large", "mempool is full",
-                          "tx pre check:", "appConn mempool:"}) {
-        if (text.find(m) != std::string_view::npos) return BroadcastStatus::Rejected;
-    }
-    return BroadcastStatus::Unknown;
-}
 
 Node::Node(std::string rpc_url, ChainIdentity pin, rpc::HttpOptions http, std::string hrp)
     : client_(make_client(std::move(rpc_url), std::move(http))), pin_(std::move(pin)), hrp_(std::move(hrp)) {
@@ -164,16 +144,11 @@ BroadcastReport Node::broadcast(const SignedTransaction& tx) {
     r.check_tx_code = br.code;
     // Statuses below describe `checked`, which is derived from the bytes (never from caller-supplied fields).
     r.detail = br.log;
+    r.status = classify_check_tx(br.code, br.hash, checked.comet_hash);
     if (br.hash != checked.comet_hash) {
-        r.status = BroadcastStatus::Unknown;
         r.detail = "the node answered for another hash " + br.hash;
-    } else if (br.code == 0) {
-        r.status = BroadcastStatus::Accepted;
-    } else if (br.code == std::to_underlying(tx::TxCode::ErrNonce)) {
-        r.status = BroadcastStatus::NonceMismatch;
-    } else {
-        r.status = BroadcastStatus::Rejected;
-        if (r.detail.empty()) r.detail = std::string(tx::to_string(static_cast<tx::TxCode>(br.code)));
+    } else if (r.status == BroadcastStatus::Rejected && r.detail.empty()) {
+        r.detail = std::string(tx::to_string(static_cast<tx::TxCode>(br.code)));
     }
     return r;
 }

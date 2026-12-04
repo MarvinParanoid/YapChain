@@ -28,14 +28,18 @@ public:
         if (fd_ < 0) io_fail("cannot open the journal " + p.string());
         while (::flock(fd_, LOCK_EX) != 0) {
             if (errno != EINTR) {
+                const int e = errno;
                 ::close(fd_);
+                errno = e;
                 io_fail("cannot lock the journal " + p.string());
             }
         }
         struct stat st {};
-        if (::fstat(fd_, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != ::getuid() || (st.st_mode & 077) != 0) {
+        if (::fstat(fd_, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != ::getuid() || (st.st_mode & 077) != 0 ||
+            st.st_nlink != 1) {
             ::close(fd_);
-            throw Error(ErrorCode::JournalIo, "the journal " + p.string() + " must be a regular 0600 file owned by the user");
+            throw Error(ErrorCode::JournalIo,
+                        "the journal " + p.string() + " must be a regular 0600 file owned by the user with one link");
         }
     }
     ~LockedFd() { ::close(fd_); }
@@ -47,10 +51,9 @@ private:
     int fd_;
 };
 
-std::string read_all(int fd) {
+std::string read_from(int fd, off_t off) {
     std::string out;
     char buf[65536];
-    off_t off = 0;
     for (;;) {
         const auto n = ::pread(fd, buf, sizeof buf, off);
         if (n < 0) {
@@ -124,27 +127,35 @@ JournalEntry parse_entry(const std::string& text, std::size_t line, std::string_
 }  // namespace
 
 TxJournal::TxJournal(std::filesystem::path path, std::string hrp) : path_(std::move(path)), hrp_(std::move(hrp)) {
-    const bool existed = std::filesystem::exists(std::filesystem::symlink_status(path_));
     LockedFd f(path_, O_RDWR | O_CREAT);
-    if (!existed) {
-        if (::fsync(f.fd()) != 0) io_fail("journal fsync");
-        sync_dir(path_);  // the new file's directory entry is durable before any record relies on it
-    }
+    // Always: the creating process may have crashed before syncing the new directory entry (cheap).
+    if (::fsync(f.fd()) != 0) io_fail("journal fsync");
+    sync_dir(path_);
     load_from(f.fd(), true);
 }
 
 void TxJournal::load_from(int fd, bool repair_tail) {
-    std::string data = read_all(fd);
+    struct stat st {};
+    if (::fstat(fd, &st) != 0) io_fail("journal fstat");
+    if (static_cast<std::uint64_t>(st.st_size) < parsed_bytes_) {
+        // Shorter than what was already parsed: not this journal's append-only history any more. Parse it all again.
+        parsed_bytes_ = 0;
+        parsed_lines_ = 0;
+        entries_.clear();
+    }
+    // Only bytes appended since the last load are read and verified (lines before parsed_bytes_ never change: a tail
+    // repair removes only an incomplete line after the last newline).
+    std::string data = read_from(fd, static_cast<off_t>(parsed_bytes_));
     if (!data.empty() && data.back() != '\n') {
         // A torn last record (crash inside an append). Only a missing final newline identifies it; drop it.
         if (!repair_tail) throw Error(ErrorCode::JournalCorrupt, "journal has a torn tail");
         const auto keep = data.rfind('\n');
         const auto len = keep == std::string::npos ? 0 : keep + 1;
-        if (::ftruncate(fd, static_cast<off_t>(len)) != 0 || ::fsync(fd) != 0) io_fail("journal tail repair");
+        if (::ftruncate(fd, static_cast<off_t>(parsed_bytes_ + len)) != 0 || ::fsync(fd) != 0) io_fail("journal tail repair");
         data.resize(len);
     }
-    std::map<std::string, JournalEntry> entries;
-    std::size_t line = 0, pos = 0;
+    auto entries = entries_;
+    std::size_t line = parsed_lines_, pos = 0;
     while (pos < data.size()) {
         const auto nl = data.find('\n', pos);
         const std::string text = data.substr(pos, nl - pos);
@@ -152,12 +163,20 @@ void TxJournal::load_from(int fd, bool repair_tail) {
         ++line;
         if (text.empty()) continue;
         auto e = parse_entry(text, line, hrp_);
-        if (const auto it = entries.find(e.tx_id); it != entries.end() && it->second.hex != e.hex) {
-            corrupt(line, "another transaction under the same tx_id");
+        const auto it = entries.find(e.tx_id);
+        if (it != entries.end()) {
+            if (it->second.hex != e.hex) corrupt(line, "another transaction under the same tx_id");
+            if (is_final(it->second.state)) {
+                // Final states are terminal on read too: a later record may only repeat the same final state.
+                if (is_final(e.state) && e.state != it->second.state) corrupt(line, "a second, different final state");
+                continue;
+            }
         }
         entries[e.tx_id] = std::move(e);
     }
     entries_ = std::move(entries);
+    parsed_bytes_ += data.size();
+    parsed_lines_ = line;
 }
 
 void TxJournal::refresh() {
