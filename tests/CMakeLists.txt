@@ -115,6 +115,8 @@ if(YAP_BUILD_TESTS)
   # The public RPC gateway for browser clients (M2.11d): route allowlist, CORS, limits, timeouts, TLS; hermetic.
   add_test(NAME ops:public_gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway.py $<TARGET_FILE:yap>)
   add_test(NAME ops:public_gateway_faults COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_faults.py)
+  add_test(NAME ops:public_gateway_ipv6 COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_ipv6.py)
+  set_tests_properties(ops:public_gateway_ipv6 PROPERTIES SKIP_RETURN_CODE 77)  # visible SKIP when the host has no IPv6
   # Adversarial load inside the real Compose service limits (needs Docker and a python3 image; exit 77 = skipped).
   add_test(NAME ops:public_gateway_compose COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_compose.py)
   set_tests_properties(ops:public_gateway_compose PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live;docker" SKIP_RETURN_CODE 77)

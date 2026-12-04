@@ -59,7 +59,19 @@ class Upstream:
                 outer.seen.append((self.path, dict(self.headers), body))
                 if outer.mode == "slow":
                     time.sleep(3)
-                if outer.mode in ("empty", "badid", "garbage"):
+                if outer.mode in ("spoof200", "spoof500", "spoof_error"):
+                    # a hostile or buggy node that sets gateway-looking and other headers of its own
+                    req = json.loads(body)
+                    if outer.mode == "spoof_error":
+                        data = json.dumps({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000, "message": "x"}}).encode()
+                    else:
+                        data = json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"code": 0}}).encode()
+                    self.send_response(500 if outer.mode == "spoof500" else 200)
+                    for k, v in (("Yap-Gateway-Status", "not-sent"), ("yap-gateway-status", "refused"), ("Yap-Other", "x"),
+                                 ("Access-Control-Allow-Origin", "https://evil.example"), ("Set-Cookie", "a=b"),
+                                 ("Strict-Transport-Security", "max-age=0"), ("Retry-After", "1")):
+                        self.send_header(k, v)
+                elif outer.mode in ("empty", "badid", "garbage"):
                     data = {"empty": b"", "badid": b'{"jsonrpc":"2.0","id":99,"result":{}}', "garbage": b"<html>"}[outer.mode]
                     self.send_response(200)
                 elif outer.mode == "error500json":  # HTTP 500 with a well-formed JSON-RPC body: still no valid answer
@@ -352,6 +364,15 @@ def main(yap=None):
             st, h, body = gw.rpc("status", {})
             check(st == 504 and b"secret-internal" not in body and b"panic" not in body and b"outcome unknown" in body,
                   f"P5 upstream error text not leaked, 504 unknown outcome: {st} {body}")
+            # the node's own headers never reach the client, in particular not the gateway marker
+            for mode, want in (("spoof200", (200, "forwarded")), ("spoof_error", (200, "forwarded")),
+                               ("spoof500", (504, "outcome-unknown"))):
+                up.mode = mode
+                st, h, body = gw.rpc("broadcast_tx_sync", {"tx": tx}, origin=ORIGIN)
+                check((st, h.get("yap-gateway-status")) == want, f"P5 node sends its own Yap-Gateway-Status ({mode}): got {st} {h.get('yap-gateway-status')}")
+                leaked = [k for k in ("yap-other", "set-cookie", "retry-after") if k in h]
+                check(not leaked and h.get("access-control-allow-origin") == ORIGIN and h.get("strict-transport-security", "").startswith("max-age=31536000"),
+                      f"P5 no header of the node reaches the client ({mode}): {h}")
             for mode in ("empty", "badid", "garbage", "error500json"):
                 up.mode = mode
                 st, h, body = gw.rpc("broadcast_tx_sync", {"tx": tx})
@@ -609,19 +630,6 @@ def main(yap=None):
             json.dump(c0, open(cfgf, "w"))
             r = subprocess.run([sys.executable, "-I", GW, "serve", "--config", cfgf], capture_output=True, text=True, timeout=20)
             check(r.returncode == 2, f"P8 {what} refused at start-up: {r.returncode} {r.stderr}")
-        if socket.has_ipv6:
-            try:
-                socket.socket(socket.AF_INET6).bind(("::1", 0))
-                v6 = Gw(d, "v6", cert, key, up.url, listen="[::1]:%d" % free_port())
-                v6.port = int(json.load(open(v6.cfgfile))["listen"].rsplit(":", 1)[1])
-                c = http.client.HTTPSConnection("localhost", v6.port, context=v6.ctx, timeout=5)
-                c.sock = v6.ctx.wrap_socket(socket.create_connection(("::1", v6.port)), server_hostname="localhost")
-                c.request("GET", "/healthz")
-                check(c.getresponse().status == 200, "P8 IPv6 listen")
-                v6.stop()
-            except OSError:
-                pass
-
         # ---- P7
         if yap:
             g = Gw(d, "cli", cert, key, up.url)
