@@ -250,7 +250,8 @@ if(YAP_BUILD_TESTS)
     # RPC request sequences over a scenario matrix. Registered only when a baseline is configured.
     set(YAP_CLI_BASELINE "" CACHE FILEPATH "Accepted baseline yap binary for cli:differential (empty = test not registered)")
     if(YAP_CLI_BASELINE)
-      add_test(NAME cli:differential COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_cli_differential.py $<TARGET_FILE:yap> ${YAP_CLI_BASELINE})
+      add_test(NAME cli:differential COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_cli_differential.py $<TARGET_FILE:yap> ${YAP_CLI_BASELINE}
+        "ERR_NONCE executed=otherupper,ERR_NONCE executed=otherupper (human),ERR_NONCE executed=noheight,ERR_NONCE executed=noheight (human),ERR_NONCE executed=wrongsender,ERR_NONCE executed=wrongsender (human),ERR_NONCE executed=nonce_wrong,ERR_NONCE executed=nonce_wrong (human)")
     endif()
   endif()
 
