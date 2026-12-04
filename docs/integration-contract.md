@@ -375,7 +375,7 @@ lower-case hex characters; validator keys are the CometBFT consensus address in 
 | `fee` | transaction | `amount` (the whole signed fee), `burned`, `treasury`, `account_creation` | every executed transaction; `burned + treasury = amount`; `account_creation` is the part of the fee that created the recipient account and is included in `burned` |
 | `validator_misbehavior` | block | `validator`, `type`, `height` | evidence reported by CometBFT; first in the block's events |
 | `validator_reward` | block | `validator`, `account`, `amount` | at settlement, one per validator in ascending address order |
-| `settlement` | block | `minted`, `periods_paid`, `periods_skipped`, `closed_periods`, `validators`, `rewards_pool`, `treasury` | at a period boundary; `validators + rewards_pool + treasury = minted`; the sum of `validator_reward` amounts is at most `validators`, the remainder is part of `treasury` |
+| `settlement` | block | `minted`, `periods_paid`, `periods_skipped`, `closed_periods`, `validators`, `rewards_pool`, `treasury` | at a period boundary; `validators` is the validators' share **before** the rounding remainder and `treasury` **includes** that remainder, so `sum(validator_reward.amount) + rewards_pool + treasury = minted`, and `validators - sum(validator_reward.amount)` is the remainder, `0 <= remainder < number of validators` (not `validators + rewards_pool + treasury`, which exceeds `minted` by the remainder) |
 
 Order within a transaction: the effect event (`transfer` or `burn`), then `fee`. Failed transactions emit no events.
 
@@ -387,7 +387,16 @@ state root; a consumer replaying events can compare its totals against them at t
 available for a block only while the node keeps its ABCI responses (CometBFT `discard_abci_responses = false`, the
 default, and no pruning; the application itself asks CometBFT never to prune, `retain_height 0`).
 
-Tested live by `integration:live_events`.
+**Consumer compatibility (reviewed in M2.11b).** In this repository the only consumers of the event attributes are the
+test harness (`tests/integration/livenet.py`, which builds `{key: value}` dictionaries from `attributes`) and YapScan;
+the `yap` CLI, the gateway/faucet scripts and the node never parse events. Every consumer must **look attributes up
+by key** and ignore unknown keys and unknown event types it does not need; positional parsing is not supported
+(attribute order is not part of the contract). A consumer that must be exact (an explorer) should fail closed on an
+unknown `events_api` value, and on `events_api` absent should require an explicit opt-in (nodes older than the
+versioned vocabulary emit the same shapes).
+
+Tested live by `integration:live_events` (one validator, and four validators with an issuance that leaves a rounding
+remainder).
 
 ## 9. Conformance
 

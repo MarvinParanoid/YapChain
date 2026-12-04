@@ -41,7 +41,7 @@ except ImportError:  # reported as "skipped" by CTest (SKIP_RETURN_CODE 77), nev
 FINDINGS = []
 # Jobs that must check the registration of their live tests: (expected count, tests that must be selected).
 # M2.9.1 / owner decision D-10: the live faucet acceptance joins the live job (the tsan job runs it through -LE).
-REQUIRED_LIVE_JOBS = {"live": (5, ("live_contract", "live_faucet")), "tsan": (4, ("live_contract",))}
+REQUIRED_LIVE_JOBS = {"live": (6, ("live_contract", "live_events", "live_faucet")), "tsan": (4, ("live_contract",))}
 # Jobs that compile first-party code, and the build directory whose compile commands each must check.
 CXX_STD_CHECKED = {"build-test": "build/${{ matrix.preset }}", "fuzz": "build/fuzz", "live": "build/debug",
                    "tsan": "build/tsan"}
