@@ -26,6 +26,7 @@
 #include "yap/crypto/address.hpp"
 #include "yap/crypto/hash.hpp"
 #include "yap/rpc/comet.hpp"
+#include "yap/sdk/observe.hpp"
 #include "yap/storage/lmdb_store.hpp"
 #include "yap/crypto/domains.hpp"
 #include "yap/crypto/ed25519.hpp"
@@ -137,22 +138,28 @@ Session open_session(const Context& ctx, const NetState& st) {
     return s;
 }
 
-/// Latest-committed-height JSON answer of the application's Query path (ADR-0028: latest only).
-std::pair<std::uint64_t, Json> app_query(rpc::Client& c, const std::string& path) {
+/// Latest-committed-height answer of the application's Query path (ADR-0028: latest only), as the raw JSON text
+/// plus the response height. A non-zero query code is a CLI error (2 for "invalid input", else 6).
+std::pair<std::uint64_t, std::string> app_query_raw(rpc::Client& c, const std::string& path) {
     const auto q = c.abci_query(path);
     if (q.code != 0) {
         throw CliError(q.code == 2 ? static_cast<int>(kExitRejected) : static_cast<int>(kExitNetwork),
                        "query " + path + " failed: code " + std::to_string(q.code) + " " + q.log);
     }
+    return {q.height, std::string(q.value.begin(), q.value.end())};
+}
+
+std::pair<std::uint64_t, Json> app_query(rpc::Client& c, const std::string& path) {
+    auto [height, value] = app_query_raw(c, path);
     bool too_deep = false;
     const Json::parser_callback_t limit = [&too_deep](int depth, Json::parse_event_t, Json&) {
         if (depth > rpc::kMaxJsonDepth) too_deep = true;
         return depth <= rpc::kMaxJsonDepth;
     };
-    Json j = Json::parse(q.value.begin(), q.value.end(), limit, false);
+    Json j = Json::parse(value.begin(), value.end(), limit, false);
     if (too_deep || j.is_discarded() || !j.is_object())
         throw CliError(kExitNetwork, "query " + path + ": the answer is not a bounded JSON object");
-    return {q.height, std::move(j)};
+    return {height, std::move(j)};
 }
 
 std::string jstr(const Json& j, const char* k) {
@@ -632,11 +639,23 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
         r.finish();
         throw ReportedError(kExitUnknown, std::string(e.what()) + recheck);
     } catch (const rpc::RpcError& e) {
-        if (!e.data().contains("tx already exists in cache")) {
+        // The SDK's classification of a broadcast_tx_sync error (CometBFT rpc/core/mempool.go): only an error raised
+        // BEFORE CheckTx proves the transaction was not accepted (exit 2). Anything else, e.g. "broadcast confirmation
+        // not received", may follow CheckTx: the bytes may be in the mempool, so the outcome is unknown (exit 8).
+        const auto kind = sdk::classify_rpc_error(e.message() + " " + e.data());
+        if (kind == sdk::BroadcastStatus::Rejected) {
             r.str("status", "not_accepted");
             r.str("node_error", e.data().empty() ? e.message() : e.data());
             r.finish();
             throw ReportedError(kExitRejected, "the node did not accept the transaction: " + std::string(e.what()));
+        }
+        if (kind != sdk::BroadcastStatus::AlreadyKnown) {
+            r.str("status", "unknown");
+            r.str("node_error", e.data().empty() ? e.message() : e.data());
+            recovery_advice(r, hx, bytes);
+            r.finish();
+            throw ReportedError(kExitUnknown, std::string("the node's answer does not show whether it accepted the "
+                                                          "transaction: ") + e.what() + recheck);
         }
         // The node has seen these exact bytes before (executed, or still in a mempool somewhere).
         r.str("status", "already_known");
@@ -679,25 +698,28 @@ void broadcast_and_report(Session& s, Report& r, ByteView bytes, std::optional<s
         // Not in the CometBFT index (lagging, disabled, another node): ask the application which transaction
         // executed this (sender, nonce) — the D17 index, written in the same commit as the state. Only a
         // positive answer settles the outcome; anything else stays unknown (exit 8), never "rejected".
-        std::optional<Json> ex;
+        // The answer is parsed by the SDK's strict parser (integration contract §8): an answer that is malformed or
+        // is for another sender/nonce settles nothing (unknown), exactly like a failed lookup.
+        std::optional<sdk::ExecutedView> ex;
         std::string sender_addr;
         std::uint64_t nonce = 0;
         try {
             if (const auto stx = tx::decode_signed_tx(bytes)) {
                 sender_addr = crypto::encode_address(s.cfg.hrp(), stx->body.sender());
                 nonce = stx->body.nonce;
-                ex = app_query(*s.client, "/executed/" + sender_addr + "/" + std::to_string(nonce)).second;
+                const auto [qh, qv] = app_query_raw(*s.client, "/executed/" + sender_addr + "/" + std::to_string(nonce));
+                ex = sdk::parse_executed(qh, qv, sdk::Address::parse(sender_addr, s.cfg.hrp()), nonce);
             }
         } catch (const std::exception&) {  // the lookup is best effort; without it the outcome stays unknown
         }
         const std::string own_id = to_hex(tx::tx_id(bytes));
-        if (ex && ex->value("exists", false) && (*ex)["tx_id"].is_string()) {
-            const std::string executed_id = (*ex)["tx_id"].get<std::string>();
+        if (ex && ex->exists) {
+            const std::string& executed_id = ex->tx_id;
             if (executed_id == own_id) {
                 r.str("broadcast", "rejected by CheckTx with ERR_NONCE: this transaction was already executed");
                 r.str("status", "finalized");
                 r.str("execution", "executed (application index /executed/" + sender_addr + "/" + std::to_string(nonce) + ")");
-                if ((*ex)["height"].is_string()) r.str("height", (*ex)["height"].get<std::string>());
+                r.str("height", std::to_string(ex->executed_height));
                 r.finish();
                 return;
             }

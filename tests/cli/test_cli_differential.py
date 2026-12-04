@@ -132,6 +132,10 @@ def make_handler(k):
                 return ("error", -32603, "Internal error", "mempool is full: number of txs 5000 (max: 5000)")
             if b == "unconfirmed":
                 return ("error", -32603, "Internal error", "broadcast confirmation not received: timed out waiting for tx to be included in a block")
+            if b == "precheck":
+                return ("error", -32603, "Internal error", "tx pre check: tx too big")
+            if b == "catchingup":
+                return ("error", -32603, "Internal error", "endpoint is closed while node is catching up")
             if b == "invalid":
                 return ("error", -32602, "Invalid params", "")
             if b == "cache":
@@ -160,6 +164,7 @@ def make_handler(k):
 
 
 def normalize(text, url):
+    text = re.sub(r"after \d+ milliseconds", "after N milliseconds", text)  # curl timer
     text = re.sub(r"\d+ s behind this machine", "N s behind this machine", text)  # wall clock of the run
     return text.replace(url, "<RPC>").replace(url.replace("http://", ""), "<HOSTPORT>")
 
@@ -218,7 +223,7 @@ def main(new, base, allowed=()):
             S.append((name, args, knobs))
 
         # --- send / broadcast outcomes
-        for b in ("ok", "checktx", "reject3", "esc", "badhash", "full", "unconfirmed", "invalid", "cache", "close", "malformed"):
+        for b in ("ok", "checktx", "reject3", "esc", "badhash", "full", "precheck", "catchingup", "unconfirmed", "invalid", "cache", "close", "malformed"):
             add(f"send broadcast={b}", send(), broadcast=b)
             add(f"send broadcast={b} (human)", ["send", "@HOME/good.hex"], broadcast=b)
         for ex in ("missing", "error", "own", "other", "otherupper", "malformed", "noheight", "wrongsender", "nonce_wrong"):
