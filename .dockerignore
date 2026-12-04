@@ -13,6 +13,7 @@
 !scripts/localnet/localnet.py
 !docker/
 !scripts/gateway/yapgw.py
+!scripts/gateway/yappub.py
 !scripts/faucet/*.py
 # never, even inside whitelisted directories
 **/*.key

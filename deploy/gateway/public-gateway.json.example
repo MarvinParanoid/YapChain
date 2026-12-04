@@ -1,0 +1,22 @@
+{
+  "listen": "0.0.0.0:8443",
+  "tls_cert": "/run/secrets/public-gateway/tls.crt",
+  "tls_key": "/run/secrets/public-gateway/tls.key",
+  "upstream_rpc": "http://fullnode0:26657",
+  "allowed_origins": ["https://wallet.example.org"],
+  "max_body_bytes": 32768,
+  "max_tx_bytes": 16384,
+  "max_uri_bytes": 2048,
+  "max_header_bytes": 8192,
+  "max_response_bytes": 262144,
+  "request_deadline_s": 15,
+  "upstream_timeout_s": 10,
+  "client_timeout_s": 10,
+  "query_per_minute": 300,
+  "broadcast_per_minute": 20,
+  "global_per_minute": 6000,
+  "max_concurrent": 64,
+  "max_connections": 256,
+  "max_connections_per_ip": 16,
+  "trusted_proxies": []
+}

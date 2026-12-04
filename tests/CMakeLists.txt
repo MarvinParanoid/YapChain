@@ -112,6 +112,19 @@ if(YAP_BUILD_TESTS)
   add_test(NAME ops:entrypoint COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_entrypoint.py)
   add_test(NAME ops:faucet_logic COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_faucet_logic.py)
   add_test(NAME ops:gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_gateway.py $<TARGET_FILE:yap>)
+  add_test(NAME ops:gateway_keepalive COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_gateway_keepalive.py)
+  # The public RPC gateway for browser clients (M2.11d): route allowlist, CORS, limits, timeouts, TLS; hermetic.
+  add_test(NAME ops:public_gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway.py $<TARGET_FILE:yap>)
+  add_test(NAME ops:public_gateway_faults COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_faults.py)
+  add_test(NAME ops:public_gateway_packaging COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_packaging.py)
+  add_test(NAME ops:public_gateway_ipv6 COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_ipv6.py)
+  set_tests_properties(ops:public_gateway_ipv6 PROPERTIES SKIP_RETURN_CODE 77)  # visible SKIP when the host has no IPv6
+  # One TLS-terminating reverse proxy in front (needs Docker and an nginx image; exit 77 = visible skip).
+  add_test(NAME ops:public_gateway_proxy COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_proxy.py)
+  set_tests_properties(ops:public_gateway_proxy PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE LABELS "live;docker" SKIP_RETURN_CODE 77)
+  # Adversarial load inside the real Compose service limits (needs Docker and a python3 image; exit 77 = skipped).
+  add_test(NAME ops:public_gateway_compose COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_compose.py)
+  set_tests_properties(ops:public_gateway_compose PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live;docker" SKIP_RETURN_CODE 77)
   add_test(NAME e2e:workflow COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_e2e_workflow.py $<TARGET_FILE:yap>)
   add_test(NAME cli:tx COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_tx_cli.py $<TARGET_FILE:yap>)
 
@@ -159,6 +172,11 @@ if(YAP_BUILD_TESTS)
           COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_netcli.py
                   $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
         set_tests_properties(integration:live_netcli PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE LABELS "live")
+        # Public RPC gateway in front of a live full node (M2.11d): the browser flow, blocked admin routes.
+        add_test(NAME integration:live_public_gateway
+          COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_public_gateway.py
+                  $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
+        set_tests_properties(integration:live_public_gateway PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE LABELS "live")
         # Downstream conformance of integration contract v1 (M2.8.5): only the documented CLI/query surface,
         # expected values from the independent Python reference.
         add_test(NAME integration:live_contract
