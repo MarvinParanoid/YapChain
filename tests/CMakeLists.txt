@@ -165,6 +165,11 @@ if(YAP_BUILD_TESTS)
           COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_contract.py
                   $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
         set_tests_properties(integration:live_contract PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live")
+        # Event vocabulary of the integration contract (section 8.1, events_api 1), live (M2.11b).
+        add_test(NAME integration:live_events
+          COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_events.py
+                  $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
+        set_tests_properties(integration:live_events PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE LABELS "live")
         # Faucet acceptance F-1…F-18 (M2.9b) on four real validators: quotas, idempotency, crashes, quorum loss,
         # the §6.3 proof and same-nonce replacement, foreign nonce use, stale journal. Not in the mandatory CI set.
         add_test(NAME integration:live_faucet

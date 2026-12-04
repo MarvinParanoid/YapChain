@@ -17,6 +17,7 @@ Every RPC answer is unverified unless it comes from a node you operate.
 |---|---|---|
 | Integration contract | `1` | `yap version --json` → `integration_contract`; `yap --version` |
 | Application query paths | `1` | `/chain` query → `query_api` |
+| Block and transaction events (observed, not committed) | `1` | `/chain` query → `events_api` |
 | Transaction format | version `2` | `yap version --json` → `transaction_version`; protocol.md §6.1 |
 | Application protocol | `app_version` `2` | CometBFT `abci_info`; protocol.md §11.4 |
 | Node software | semver `0.1.0` + source commit | `yapd --version`; `abci_info.version` (semver only) |
@@ -66,7 +67,11 @@ The generic CLI is unchanged: for it the genesis pin stays optional.
 | **hash** (CometBFT) | SHA-256 of `tx_bytes`, 64 upper-case hex | CometBFT RPC: `network tx`, `network wait`, `broadcast_tx_*`, block `tx_hashes` |
 
 - Both are computed locally from the signed bytes and printed by every signing command: `tx sign`, `tx transfer`,
-  `tx burn`, `tx inspect`, `network transfer|burn|send`.
+  `tx burn`, `tx inspect`, `tx decode`, `network transfer|burn|send`.
+- `yap tx decode [hex... | - | --file F] --json` decodes signed transactions **offline** (no node, no tx index) into one
+  JSON object `{count, transactions[]}`: `tx_id`, `hash`, `version`, `chain_id`, `sender`, `sender_account_id`, `nonce`,
+  `fee_yip`, `expires_at_ms`, `memo_hex`, `payload` (`type`, `to`/`to_account_id`, `amount_yip`), `signature_valid`
+  (u64 as decimal strings). An undecodable input has `decoded: false` and the exit code is 2.
 - `network query tx-id` refuses a CometBFT hash.
 - The key holder can produce several valid signatures of one body, so several tx_ids for one (sender, nonce). At
   most one of them executes (nonce rule). **Key business state on (sender, nonce)**, which the executed index
@@ -348,11 +353,40 @@ All answers are JSON with u64 as decimal strings. Unknown or malformed paths ret
 
 | Path | Answer |
 |---|---|
-| `/chain` | `chain_id`, `height`, `state_root`, `genesis_hash`, `last_block_time_ms`, supply counters, `query_api` |
+| `/chain` | `chain_id`, `height`, `state_root`, `genesis_hash`, `last_block_time_ms`, supply counters, `query_api`, `events_api` |
 | `/params` | fees, emission, `max_tx_ttl_ms`, limits |
 | `/account/<address>` | `exists`, `balance`, `nonce`, `account_id` |
 | `/tx/<tx_id>` | `executed`; `inclusions[]` with `height`, `index`, `code`, `code_name` (every finalized inclusion) |
 | `/executed/<address>/<nonce>` | `exists`; `tx_id`, `height`, `index` of the one successful execution |
+
+### 8.1 Block and transaction events (`events_api` 1)
+
+`yapd` reports ABCI events in `FinalizeBlock` (CometBFT `block_results`: `txs_results[i].events` and
+`finalize_block_events`). Since `events_api` 1 their vocabulary is part of this contract: names, attribute keys and
+value encodings below keep their meaning within v1 (new event types or attributes are additive; a rename, removal or
+re-typing raises `events_api`). All attribute values are strings; amounts are decimal yip; account ids are 64
+lower-case hex characters; validator keys are the CometBFT consensus address in lower-case hex.
+
+| Event | Where | Attributes | Emitted when |
+|---|---|---|---|
+| `transfer` | transaction | `from`, `to` (account ids), `amount` | a transfer executes (code 0) |
+| `burn` | transaction | `from`, `amount` | an explicit burn executes (amount only, not the fee) |
+| `fee` | transaction | `amount` (the whole signed fee), `burned`, `treasury`, `account_creation` | every executed transaction; `burned + treasury = amount`; `account_creation` is the part of the fee that created the recipient account and is included in `burned` |
+| `validator_misbehavior` | block | `validator`, `type`, `height` | evidence reported by CometBFT; first in the block's events |
+| `validator_reward` | block | `validator`, `account`, `amount` | at settlement, one per validator in ascending address order |
+| `settlement` | block | `minted`, `periods_paid`, `periods_skipped`, `closed_periods`, `validators`, `rewards_pool`, `treasury` | at a period boundary; `validators + rewards_pool + treasury = minted`; the sum of `validator_reward` amounts is at most `validators`, the remainder is part of `treasury` |
+
+Order within a transaction: the effect event (`transfer` or `burn`), then `fee`. Failed transactions emit no events.
+
+**Trust.** Events are **observed data of one node, not committed**: they are not part of the AppHash and not covered by
+`last_results_hash` (the deterministic result hash covers `code`, `data`, `gas_wanted` and `gas_used` only,
+`src/chain/history.cpp`), and block-level events are not hashed at all. They are exact for what the node reported, but
+a consumer cannot prove a past event against the state root. The tip totals in `/chain` are authenticated by the
+state root; a consumer replaying events can compare its totals against them at the tip (as YapScan does). Events are
+available for a block only while the node keeps its ABCI responses (CometBFT `discard_abci_responses = false`, the
+default, and no pruning; the application itself asks CometBFT never to prune, `retain_height 0`).
+
+Tested live by `integration:live_events`.
 
 ## 9. Conformance
 
@@ -368,3 +402,4 @@ produce. A downstream service should run its own equivalent against the network 
 |---|---|---|
 | v1 | 2026-12-02 (M2.8.5, published `b5b5ecf`) | first version |
 | v1, clarification revision 1 | 2026-12-03 (M2.8.5a) | non-breaking normative clarifications; protocol, encoding, identifiers, exit codes, statuses and query paths unchanged: C1 exit 0 is not finality (§7, §7.1); C2 exit 6 is scoped to the current broadcast (§6.4, §7, §7.1); C3 safe observation procedure for the non-execution proof (§6.3); C4 deposit scanning by inclusion, **superseding the hash-only procedure** (§7.2); C5 fault assumptions (§6.1); C6 mandatory identity pin for financial services (§2.1) |
+| v1, additive revision 2 | 2026-12-04 (M2.11b) | additive only: `yap tx decode --json` (offline decoding of signed transactions, §3, §7); `events_api` `1` in the `/chain` answer and the event vocabulary of §8.1 |
