@@ -285,3 +285,7 @@ if(YAP_FUZZ)
     yap_target_warnings(fuzz_${target})
   endforeach()
 endif()
+
+if(YAP_BUILD_TESTS)
+  add_subdirectory(sdk)
+endif()

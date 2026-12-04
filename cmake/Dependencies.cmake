@@ -55,6 +55,7 @@ set_target_properties(yap_sodium PROPERTIES
 add_dependencies(yap_sodium yap_libsodium_build)
 add_library(yap::sodium ALIAS yap_sodium)
 
+if(NOT YAP_SDK_ONLY)  # LMDB: node storage only
 # ------------------------------------------------------------------ LMDB 0.9.36
 # Official mirror github.com/LMDB/lmdb (OpenLDAP Public License 2.8). The 0.9 line is used
 # deliberately; the 1.0 line (new major, 2026) is not adopted yet (ADR-0022). Built from the two
@@ -79,6 +80,8 @@ target_link_libraries(yap_lmdb PUBLIC Threads::Threads)
 target_compile_options(yap_lmdb PRIVATE -w)
 add_library(yap::lmdb ALIAS yap_lmdb)
 
+endif()
+
 # ------------------------------------------------------------------ nlohmann/json 3.12.0
 # Used by the core only to parse the genesis JSON (protocol.md §11.3); never for hashing.
 set(YAP_JSON_VERSION 3.12.0)
@@ -94,6 +97,7 @@ set(JSON_Install OFF CACHE BOOL "" FORCE)
 set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(nlohmann_json)
 
+if(NOT YAP_SDK_ONLY)  # CLI11: the yap CLI only
 # ------------------------------------------------------------------ CLI11 2.7.2 (single header, CLI only)
 set(YAP_CLI11_VERSION 2.7.2)
 set(YAP_CLI11_SHA256 ffa9a30da295c5858fb5f91f9f45771bab09471d7010a34c7c68c857a330dd76)
@@ -124,6 +128,8 @@ configure_file("${_yap_cli11_header}" "${CMAKE_BINARY_DIR}/_deps/cli11-include/C
 add_library(yap_cli11 INTERFACE)
 target_include_directories(yap_cli11 SYSTEM INTERFACE "${CMAKE_BINARY_DIR}/_deps/cli11-include")
 add_library(yap::cli11 ALIAS yap_cli11)
+
+endif()
 
 # ------------------------------------------------------------------ test-only dependencies
 if(YAP_BUILD_TESTS OR YAP_FUZZ)
