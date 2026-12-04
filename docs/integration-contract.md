@@ -284,6 +284,7 @@ Tested in `cli:contract_consumer` E1 and `cli:net_send`.
 | balance, nonce | `query account <address>` |
 | withdrawal | `transfer --from KEY --to ADDR --amount A [--nonce N] [--max-fee F] --yes [--out file] [--wait]` |
 | resend | `send <file> [--wait]` (identical bytes) |
+| decode signed bytes (offline) | `yap tx decode [hex... \| - \| --file F] --json` (no `network`, no node) |
 | outcome by hash | `tx <hash>`, `wait <hash> [--expires ms]` |
 | outcome by tx_id | `query tx-id <tx_id>` |
 | who used a nonce | `query executed <address> <nonce>` |
