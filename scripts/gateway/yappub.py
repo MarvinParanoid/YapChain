@@ -205,11 +205,12 @@ class Guard:
 
     def __init__(self, sock, cfg):
         self.sock, self.cfg, self.buf, self.deadline, self.hdr_left, self.body = sock, cfg, b"", 0.0, 0, False
+        self.nlines, self.bad_header = 0, False
 
     def begin(self):
         self.deadline = time.monotonic() + self.cfg["request_deadline_s"]
         self.hdr_left = self.cfg["max_header_bytes"]
-        self.body = False
+        self.body, self.nlines, self.bad_header = False, 0, False
 
     def _fill(self):
         left = self.deadline - time.monotonic()
@@ -236,6 +237,11 @@ class Guard:
                 break
         line, self.buf = self.buf[:n], self.buf[n:]
         if not self.body:
+            self.nlines += 1
+            # header lines the stdlib parser would silently mangle (whitespace before the colon, obs-fold continuation):
+            # http.client drops such a line and everything after it, which desynchronises framing. Flag, then refuse.
+            if self.nlines > 1 and line not in (b"\r\n", b"\n") and (line[:1] in (b" ", b"\t") or re.match(rb"[^:\r\n]*[ \t]:", line)):
+                self.bad_header = True
             self.hdr_left -= len(line)
             if self.hdr_left < 0:
                 raise http.client.LineTooLong("header block")
@@ -381,6 +387,8 @@ def make_handler(cfg):
             t0 = time.monotonic()
             ip = client_ip(self.client_address[0], self.headers.get("X-Forwarded-For", ""), cfg)
             key = ip_key(ip)
+            if self.rfile.bad_header or self.headers.defects:
+                return self._refuse(400, "malformed header line")
             cls = self.headers.get_all("Content-Length") or []
             if len(cls) > 1 or (cls and not re.fullmatch(r"[0-9]{1,10}", cls[0])) or self.headers.get("Transfer-Encoding"):
                 # duplicate/conflicting/non-ASCII Content-Length or any Transfer-Encoding, on EVERY method: request smuggling
