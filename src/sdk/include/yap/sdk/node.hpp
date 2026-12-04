@@ -22,11 +22,19 @@ enum class BroadcastStatus {
     AlreadyKnown,  ///< the node had these exact bytes already (mempool cache or executed). NOT final: resolve()
     NonceMismatch, ///< CheckTx ERR_NONCE: not the sender's next nonce — already used (possibly by this very tx) or
                    ///< ahead of it. NOT a rejection and not final: resolve()
-    Rejected,      ///< CheckTx refused it (code != 0, not ERR_NONCE) or the node returned an RPC error. Not executed now;
-                   ///< a later identical broadcast may still be accepted while the window is open
-    Unknown,       ///< the request may have reached the node: outcome unknown. Never re-sign; resolve() or resend the SAME bytes
+    Rejected,      ///< CheckTx refused it (code != 0, not ERR_NONCE), or the node refused it before CheckTx (catching up,
+                   ///< too large, mempool full, pre-check). Not in this node's mempool now; it may still be elsewhere
+                   ///< (an earlier broadcast) — resolve() before acting, never re-sign on this basis
+    Unknown,       ///< the request may have reached the node (transport failure after sending, malformed answer, hash
+                   ///< mismatch, any other RPC error such as a CheckTx confirmation timeout): outcome unknown. Never
+                   ///< re-sign; resolve() or resend the SAME bytes
 };
 [[nodiscard]] std::string_view to_string(BroadcastStatus s) noexcept;
+
+/// The status of a JSON-RPC error answer to broadcast_tx_sync (CometBFT v0.40.0): AlreadyKnown for "tx already exists
+/// in cache", Rejected only for errors raised before CheckTx (catching up, too large, mempool full, pre-check, app
+/// connection), Unknown for anything else (e.g. "broadcast confirmation not received" — it may be in the mempool).
+[[nodiscard]] BroadcastStatus classify_rpc_error(std::string_view text) noexcept;
 
 struct BroadcastReport {
     BroadcastStatus status = BroadcastStatus::Unknown;
@@ -52,10 +60,14 @@ struct PrepareOptions {
     std::uint64_t max_chain_ahead_ms = 120'000;
 };
 
+/// Not thread-safe: one Node per thread (it owns one HTTP client). Every method may throw Error(NetworkUnavailable)
+/// when nothing could be observed, Error(InconsistentAnswer) for an impossible answer, Error(IdentityMismatch) when the
+/// node is not the pinned network; queries never conclude anything on failure.
 class Node {
 public:
-    /// The pin is mandatory: chain id AND genesis hash (financial profile §2.1). Throws Error(IdentityMismatch) if empty.
-    Node(std::string rpc_url, ChainIdentity pin, rpc::HttpOptions http = {});
+    /// The pin is mandatory: chain id AND genesis hash (financial profile §2.1). Throws Error(IdentityMismatch) if empty,
+    /// Error(InvalidEndpoint) for an unusable URL. `hrp`: the network's address prefix (test networks: "tyap").
+    Node(std::string rpc_url, ChainIdentity pin, rpc::HttpOptions http = {}, std::string hrp = std::string(kTestnetHrp));
 
     /// Contract §2: CometBFT network, application chain id and genesis hash. Throws Error(IdentityMismatch).
     ChainView verify_identity();
@@ -72,10 +84,13 @@ public:
                                                     const PrepareOptions& o = {});
 
     /// One broadcast_tx_sync of the exact bytes, after local checks (decode, pinned chain id, signature). Never retried.
-    /// Persist `tx.bytes` BEFORE calling this (the SDK journal does it: yap/sdk/journal.hpp).
+    /// Persist `tx.bytes` BEFORE calling this (the SDK journal does it: yap/sdk/journal.hpp). Throws only for local
+    /// problems (Error(InvalidTransaction), Error(IdentityMismatch)); every network outcome is a BroadcastStatus.
     [[nodiscard]] BroadcastReport broadcast(const SignedTransaction& tx);
 
-    /// §6.2/§6.3 on this node: /tx, then /chain, then /account (and /executed if needed). Query failures give Unknown.
+    /// §6.2/§6.3 on this node: /tx, then /chain (with the identity check), then /account (and /executed if needed).
+    /// Uses only the signed bytes of `tx` (fields are re-derived). Query failures give Outcome::Unknown; throws
+    /// Error(IdentityMismatch) if the node or the transaction is not on the pinned network.
     [[nodiscard]] Resolution resolve(const SignedTransaction& tx);
 
     [[nodiscard]] const ChainIdentity& identity() const noexcept { return pin_; }
@@ -85,7 +100,7 @@ private:
     std::pair<std::uint64_t, std::string> query(const std::string& path);
     rpc::Client client_;
     ChainIdentity pin_;
-    std::string hrp_ = std::string(kTestnetHrp);
+    std::string hrp_;
 };
 
 }  // namespace yap::sdk

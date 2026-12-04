@@ -4,82 +4,187 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
-#include <fstream>
 #include <nlohmann/json.hpp>
-#include <stdexcept>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include "yap/common/hex.hpp"
+#include "yap/wallet/amount.hpp"
 
 namespace yap::sdk {
 
 namespace {
 using Json = nlohmann::json;
 
-[[noreturn]] void sys_fail(const std::string& what) { throw std::runtime_error(what + ": " + std::strerror(errno)); }
+[[noreturn]] void io_fail(const std::string& what) {
+    throw Error(ErrorCode::JournalIo, what + ": " + std::strerror(errno));
+}
+
+/// An open file descriptor with an exclusive flock, closed (and unlocked) on scope exit.
+class LockedFd {
+public:
+    LockedFd(const std::filesystem::path& p, int flags) : fd_(::open(p.c_str(), flags | O_CLOEXEC | O_NOFOLLOW, 0600)) {
+        if (fd_ < 0) io_fail("cannot open the journal " + p.string());
+        while (::flock(fd_, LOCK_EX) != 0) {
+            if (errno != EINTR) {
+                ::close(fd_);
+                io_fail("cannot lock the journal " + p.string());
+            }
+        }
+        struct stat st {};
+        if (::fstat(fd_, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != ::getuid() || (st.st_mode & 077) != 0) {
+            ::close(fd_);
+            throw Error(ErrorCode::JournalIo, "the journal " + p.string() + " must be a regular 0600 file owned by the user");
+        }
+    }
+    ~LockedFd() { ::close(fd_); }
+    LockedFd(const LockedFd&) = delete;
+    LockedFd& operator=(const LockedFd&) = delete;
+    [[nodiscard]] int fd() const noexcept { return fd_; }
+
+private:
+    int fd_;
+};
+
+std::string read_all(int fd) {
+    std::string out;
+    char buf[65536];
+    off_t off = 0;
+    for (;;) {
+        const auto n = ::pread(fd, buf, sizeof buf, off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            io_fail("journal read");
+        }
+        if (n == 0) break;
+        out.append(buf, static_cast<std::size_t>(n));
+        off += n;
+    }
+    return out;
+}
+
+void sync_dir(const std::filesystem::path& file) {
+    const auto dir = file.has_parent_path() ? file.parent_path() : std::filesystem::path(".");
+    const int d = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (d < 0) io_fail("cannot open the journal directory " + dir.string());
+    const int rc = ::fsync(d);
+    ::close(d);
+    if (rc != 0) io_fail("journal directory fsync");
+}
 
 Json to_json(const JournalEntry& e) {
     return Json{{"tx_id", e.tx_id}, {"comet_hash", e.comet_hash}, {"hex", e.hex}, {"chain_id", e.chain_id},
                 {"sender", e.sender}, {"nonce", std::to_string(e.nonce)}, {"expires_at_ms", std::to_string(e.expires_at_ms)},
                 {"state", e.state}, {"note", e.note}};
 }
-JournalEntry from_json(const Json& j) {
+
+[[noreturn]] void corrupt(std::size_t line, const std::string& why) {
+    throw Error(ErrorCode::JournalCorrupt, "journal line " + std::to_string(line) + ": " + why);
+}
+
+std::string jstr(const Json& j, const char* k, std::size_t line) {
+    if (!j.contains(k) || !j[k].is_string()) corrupt(line, std::string("missing string '") + k + "'");
+    return j[k].get<std::string>();
+}
+std::uint64_t ju64(const Json& j, const char* k, std::size_t line) {
+    const auto v = wallet::parse_decimal_u64(jstr(j, k, line));
+    if (!v) corrupt(line, std::string("'") + k + "' is not a decimal u64");
+    return *v;
+}
+
+/// Parses and verifies one record: every identifying field must agree with the signed bytes.
+JournalEntry parse_entry(const std::string& text, std::size_t line, std::string_view hrp) {
+    const auto j = Json::parse(text, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) corrupt(line, "not a JSON object");
     JournalEntry e;
-    e.tx_id = j.at("tx_id").get<std::string>();
-    e.comet_hash = j.at("comet_hash").get<std::string>();
-    e.hex = j.at("hex").get<std::string>();
-    e.chain_id = j.at("chain_id").get<std::string>();
-    e.sender = j.at("sender").get<std::string>();
-    e.nonce = std::stoull(j.at("nonce").get<std::string>());
-    e.expires_at_ms = std::stoull(j.at("expires_at_ms").get<std::string>());
-    e.state = j.at("state").get<std::string>();
-    e.note = j.at("note").get<std::string>();
+    e.tx_id = jstr(j, "tx_id", line);
+    e.comet_hash = jstr(j, "comet_hash", line);
+    e.hex = jstr(j, "hex", line);
+    e.chain_id = jstr(j, "chain_id", line);
+    e.sender = jstr(j, "sender", line);
+    e.nonce = ju64(j, "nonce", line);
+    e.expires_at_ms = ju64(j, "expires_at_ms", line);
+    e.state = jstr(j, "state", line);
+    e.note = jstr(j, "note", line);
+    const auto bytes = from_hex(e.hex);
+    if (!bytes) corrupt(line, "'hex' is not hex");
+    try {
+        const auto t = SignedTransaction::from_bytes(bytes.value(), hrp);
+        if (t.tx_id != e.tx_id || t.comet_hash != e.comet_hash || t.chain_id != e.chain_id || t.sender.str() != e.sender ||
+            t.nonce != e.nonce || t.expires_at_ms != e.expires_at_ms) {
+            corrupt(line, "fields disagree with the signed bytes");
+        }
+    } catch (const Error& err) {
+        if (err.code() == ErrorCode::JournalCorrupt) throw;
+        corrupt(line, std::string("signed bytes: ") + err.what());
+    }
     return e;
 }
 }  // namespace
 
-TxJournal::TxJournal(std::filesystem::path path) : path_(std::move(path)) {
-    const int fd = ::open(path_.c_str(), O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0) sys_fail("cannot open the journal " + path_.string());
-    struct stat st {};
-    const bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == ::getuid() && (st.st_mode & 077) == 0;
-    ::close(fd);
-    if (!ok) throw std::runtime_error("the journal " + path_.string() + " must be a regular 0600 file owned by the user");
-    std::ifstream in(path_);
-    std::string line;
-    std::size_t n = 0;
-    while (std::getline(in, line)) {
-        ++n;
-        if (line.empty()) continue;
-        const auto j = Json::parse(line, nullptr, false);
-        if (j.is_discarded() || !j.is_object()) {
-            // A torn last line (crash during append) is ignored; corruption elsewhere is an error.
-            if (in.peek() == EOF) break;
-            throw std::runtime_error("the journal " + path_.string() + " is corrupt at line " + std::to_string(n));
-        }
-        auto e = from_json(j);
-        entries_[e.tx_id] = std::move(e);
+TxJournal::TxJournal(std::filesystem::path path, std::string hrp) : path_(std::move(path)), hrp_(std::move(hrp)) {
+    const bool existed = std::filesystem::exists(std::filesystem::symlink_status(path_));
+    LockedFd f(path_, O_RDWR | O_CREAT);
+    if (!existed) {
+        if (::fsync(f.fd()) != 0) io_fail("journal fsync");
+        sync_dir(path_);  // the new file's directory entry is durable before any record relies on it
     }
+    load_from(f.fd(), true);
 }
 
-void TxJournal::append(const JournalEntry& e) {
-    const std::string line = "\n" + to_json(e).dump() + "\n";  // leading newline isolates a torn previous line
-    const int fd = ::open(path_.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) sys_fail("cannot open the journal " + path_.string());
+void TxJournal::load_from(int fd, bool repair_tail) {
+    std::string data = read_all(fd);
+    if (!data.empty() && data.back() != '\n') {
+        // A torn last record (crash inside an append). Only a missing final newline identifies it; drop it.
+        if (!repair_tail) throw Error(ErrorCode::JournalCorrupt, "journal has a torn tail");
+        const auto keep = data.rfind('\n');
+        const auto len = keep == std::string::npos ? 0 : keep + 1;
+        if (::ftruncate(fd, static_cast<off_t>(len)) != 0 || ::fsync(fd) != 0) io_fail("journal tail repair");
+        data.resize(len);
+    }
+    std::map<std::string, JournalEntry> entries;
+    std::size_t line = 0, pos = 0;
+    while (pos < data.size()) {
+        const auto nl = data.find('\n', pos);
+        const std::string text = data.substr(pos, nl - pos);
+        pos = nl + 1;
+        ++line;
+        if (text.empty()) continue;
+        auto e = parse_entry(text, line, hrp_);
+        if (const auto it = entries.find(e.tx_id); it != entries.end() && it->second.hex != e.hex) {
+            corrupt(line, "another transaction under the same tx_id");
+        }
+        entries[e.tx_id] = std::move(e);
+    }
+    entries_ = std::move(entries);
+}
+
+void TxJournal::refresh() {
+    LockedFd f(path_, O_RDWR);
+    load_from(f.fd(), true);
+}
+
+void TxJournal::append(const JournalEntry& e, bool only_if_new) {
+    LockedFd f(path_, O_RDWR | O_APPEND);
+    load_from(f.fd(), true);  // see what other writers appended; repair a torn tail before writing after it
+    if (const auto it = entries_.find(e.tx_id); it != entries_.end()) {
+        if (only_if_new) return;
+        if (is_final(it->second.state)) return;
+    } else if (!only_if_new) {
+        throw Error(ErrorCode::JournalCorrupt, "journal: unknown tx_id " + e.tx_id);
+    }
+    const std::string line = to_json(e).dump() + "\n";
     std::size_t off = 0;
     while (off < line.size()) {
-        const auto w = ::write(fd, line.data() + off, line.size() - off);
+        const auto w = ::write(f.fd(), line.data() + off, line.size() - off);
         if (w < 0) {
             if (errno == EINTR) continue;
-            ::close(fd);
-            sys_fail("journal write");
+            io_fail("journal write");
         }
         off += static_cast<std::size_t>(w);
     }
-    if (::fsync(fd) != 0) {
-        ::close(fd);
-        sys_fail("journal fsync");
-    }
-    ::close(fd);
+    if (::fsync(f.fd()) != 0) io_fail("journal fsync");
     entries_[e.tx_id] = e;
 }
 
@@ -92,21 +197,31 @@ void TxJournal::record(const SignedTransaction& tx) {
                         .nonce = tx.nonce,
                         .expires_at_ms = tx.expires_at_ms,
                         .state = "signed",
-                        .note = {}});
+                        .note = {}},
+           true);
 }
 
-void TxJournal::update(const std::string& tx_id, const std::string& state, const std::string& note) {
+bool TxJournal::update(const std::string& tx_id, const std::string& state, const std::string& note) {
+    if (entries_.find(tx_id) == entries_.end()) refresh();
     const auto it = entries_.find(tx_id);
-    if (it == entries_.end()) throw std::runtime_error("journal: unknown tx_id " + tx_id);
-    auto e = it->second;
+    if (it == entries_.end()) throw Error(ErrorCode::JournalCorrupt, "journal: unknown tx_id " + tx_id);
+    JournalEntry e = it->second;
     e.state = state;
     e.note = note;
-    append(e);
+    append(e, false);
+    const auto& now = entries_.at(tx_id);
+    return now.state == state && now.note == note;
 }
 
 const JournalEntry* TxJournal::find(const std::string& tx_id) const {
     const auto it = entries_.find(tx_id);
     return it == entries_.end() ? nullptr : &it->second;
+}
+
+SignedTransaction TxJournal::signed_transaction(const std::string& tx_id) const {
+    const auto* e = find(tx_id);
+    if (e == nullptr) throw Error(ErrorCode::JournalCorrupt, "journal: unknown tx_id " + tx_id);
+    return SignedTransaction::from_bytes(from_hex(e->hex).value(), hrp_);
 }
 
 bool TxJournal::is_final(const std::string& state) noexcept {

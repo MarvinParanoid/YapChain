@@ -34,11 +34,6 @@ std::string trim(std::string s) {
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
     return s;
 }
-SignedTransaction from_journal(const TxJournal& j, const std::string& tx_id) {
-    const auto* e = j.find(tx_id);
-    if (e == nullptr) throw std::runtime_error("not in the journal: " + tx_id);
-    return SignedTransaction::from_bytes(from_hex(e->hex).value());
-}
 Json broadcast_json(const SignedTransaction& tx, const BroadcastReport& b) {
     return Json{{"status", std::string(to_string(b.status))}, {"code", b.check_tx_code}, {"detail", b.detail},
                 {"tx_id", tx.tx_id}, {"comet_hash", tx.comet_hash}, {"nonce", std::to_string(tx.nonce)},
@@ -77,20 +72,20 @@ int main(int argc, char** argv) {
             const auto tx = sign_transfer(acct, p.spec);
             journal.record(tx);  // durable before it leaves this process (R1)
             const auto b = node.broadcast(tx);
-            journal.update(tx.tx_id, std::string(to_string(b.status)), b.detail);
+            (void)journal.update(tx.tx_id, std::string(to_string(b.status)), b.detail);
             out = broadcast_json(tx, b);
             out["recipient_exists"] = p.recipient_exists;
         } else if (cmd == "resend") {
             TxJournal journal(a[5]);
-            const auto tx = from_journal(journal, a[6]);
+            const auto tx = journal.signed_transaction(a[6]);
             const auto b = node.broadcast(tx);
-            journal.update(tx.tx_id, std::string(to_string(b.status)), b.detail);
+            (void)journal.update(tx.tx_id, std::string(to_string(b.status)), b.detail);
             out = broadcast_json(tx, b);
         } else if (cmd == "resolve") {
             TxJournal journal(a[5]);
-            const auto tx = from_journal(journal, a[6]);
+            const auto tx = journal.signed_transaction(a[6]);
             const auto r = node.resolve(tx);
-            if (r.outcome != Outcome::Pending) journal.update(tx.tx_id, std::string(to_string(r.outcome)), r.reason);
+            if (r.outcome != Outcome::Pending) (void)journal.update(tx.tx_id, std::string(to_string(r.outcome)), r.reason);
             out = {{"outcome", std::string(to_string(r.outcome))}, {"reason", r.reason},
                    {"executed_tx_id", r.executed_tx_id}, {"executed_height", std::to_string(r.executed_height)},
                    {"observed_height", std::to_string(r.observed_height)},

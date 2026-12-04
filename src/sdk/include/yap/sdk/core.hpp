@@ -27,7 +27,6 @@ enum class ErrorCode {
     InvalidAmount,
     InvalidChainId,
     InvalidTransaction,
-    FeeBelowMinimum,
     FeeAboveLimit,
     WindowTooShort,
     WindowTooLong,
@@ -36,8 +35,13 @@ enum class ErrorCode {
     IdentityMismatch,   ///< chain id or genesis hash of the node differ from the pinned ones
     NetworkUnavailable, ///< nothing could be observed (the state of any transaction is unchanged)
     InconsistentAnswer, ///< the node answered something that cannot be right; nothing is concluded
+    InvalidEndpoint,    ///< the RPC URL is not usable (scheme, credentials in the URL, syntax)
+    JournalIo,          ///< the journal file cannot be opened, locked, read, written or synced
+    JournalCorrupt,     ///< the journal holds a record that is not a valid entry (never silently skipped)
 };
 [[nodiscard]] std::string_view to_string(ErrorCode c) noexcept;
+/// Stable machine identifier of a code ("invalid_address", ...), part of the SDK contract (JSON/WASM interfaces).
+[[nodiscard]] std::string_view code_name(ErrorCode c) noexcept;
 
 class Error : public std::runtime_error {
 public:
@@ -112,11 +116,14 @@ struct FeeLimits {
     std::uint64_t max_creation_fee = 1'000'000;    ///< 1 YAP
 };
 /// The fee to sign for a transfer: min_fee, plus account_creation_fee when the recipient does not exist yet.
-/// Throws Error(FeeAboveLimit) when the network's schedule exceeds the local limits.
+/// Throws Error(FeeAboveLimit) when the network's schedule (an untrusted node answer) exceeds the local limits or the
+/// sum overflows.
 [[nodiscard]] std::uint64_t transfer_fee(const FeeSchedule& schedule, bool recipient_exists, const FeeLimits& limits = {});
 
 /// expires_at_ms from the node's consensus time (contract §5): window >= heartbeat + 60 s, <= max_tx_ttl.
-/// Never from the local clock. Throws Error(WindowTooShort | WindowTooLong).
+/// Never from the local clock. `heartbeat_s` must be the network's real heartbeat (production: 300 s; lowering it
+/// lowers the §5 floor). Throws Error(WindowTooShort | WindowTooLong), and Error(InconsistentAnswer) if the chain time
+/// is so large that the expiry would overflow u64.
 [[nodiscard]] std::uint64_t expiry_from_chain_time(std::uint64_t last_block_time_ms, std::uint64_t window_s,
                                                    std::uint64_t heartbeat_s = 300, std::uint64_t max_tx_ttl_ms = 3'600'000);
 

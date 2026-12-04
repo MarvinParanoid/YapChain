@@ -94,11 +94,14 @@ TEST_CASE("identity check requires chain id and genesis hash", "[sdk][observe]")
     CHECK_THROWS_AS(check_identity({"yapchain-testnet-3", kGenesis}, "yapchain-testnet-3", c), Error);
 }
 
-TEST_CASE("executed is final as soon as the history says so", "[sdk][observe]") {
+TEST_CASE("executed is final once the history says so on the transaction's chain", "[sdk][observe]") {
     const auto t = make_tx();
     Observations o;
     CHECK(next_query(t, o) == NeedQuery::Tx);
     o.tx = parse_tx(10, tx_json(t.tx_id, {{4, 9}, {7, 0}}), t.tx_id);
+    CHECK(next_query(t, o) == NeedQuery::Chain);  // no conclusion without the chain view (review M1)
+    CHECK(decide(t, o).outcome == Outcome::Unknown);
+    o.chain = parse_chain(10, chain_json(10, 5));
     const auto r = decide(t, o);
     CHECK(r.outcome == Outcome::Executed);
     CHECK(r.executed_height == 7);
@@ -158,4 +161,18 @@ TEST_CASE("§6.2: nonce used — executed by this tx, superseded, or unknown", "
 
     o.executed = parse_executed(9, executed_json(t.sender, 5, other, 8), t.sender, 5);
     CHECK(decide(t, o).outcome == Outcome::Unknown);  // observed below the account
+}
+
+TEST_CASE("nothing is concluded for a transaction of another chain (review H2)", "[sdk][observe]") {
+    const auto acct = Account::from_seed(crypto::Seed{});
+    const auto t = sign_transfer(acct, TransferSpec{.chain_id = "some-other-chain-9", .to = acct.address(), .amount = Amount{1},
+                                                    .nonce = 5, .fee = 1000, .expires_at_ms = kExpires, .memo = {}});
+    Observations o;
+    o.tx = parse_tx(10, tx_json(t.tx_id), t.tx_id);
+    o.chain = parse_chain(10, chain_json(10, kExpires + 1));
+    o.account = parse_account(10, account_json(t.sender, 0), t.sender);
+    CHECK(decide(t, o).outcome == Outcome::Unknown);
+    CHECK_FALSE(next_query(t, o).has_value());
+    o.tx = parse_tx(10, tx_json(t.tx_id, {{3, 0}}), t.tx_id);
+    CHECK(decide(t, o).outcome == Outcome::Unknown);
 }

@@ -149,6 +149,9 @@ TEST_CASE("fees are validated against local limits", "[sdk][fees]") {
     CHECK_THROWS_AS(transfer_fee({.min_fee = 1000, .account_creation_fee = 2'000'000}, false), Error);
     // The creation fee limit does not matter when the recipient exists.
     CHECK(transfer_fee({.min_fee = 1000, .account_creation_fee = 2'000'000}, true) == 1000);
+    CHECK_THROWS_AS(transfer_fee({.min_fee = UINT64_MAX, .account_creation_fee = 1}, false,
+                                 {.max_fee = UINT64_MAX, .max_creation_fee = UINT64_MAX}),
+                    Error);
 }
 
 TEST_CASE("expiry comes from chain time with the contract window", "[sdk][expiry]") {
@@ -156,6 +159,10 @@ TEST_CASE("expiry comes from chain time with the contract window", "[sdk][expiry
     CHECK_THROWS_AS(expiry_from_chain_time(1'000'000, 359), Error);
     CHECK_THROWS_AS(expiry_from_chain_time(1'000'000, 3601), Error);
     CHECK(expiry_from_chain_time(0, 3600) == 3'600'000);
+    // Overflow (review M3): a huge window must not wrap past the checks; a huge chain time must not wrap the expiry.
+    CHECK_THROWS_AS(expiry_from_chain_time(1'000'000, std::uint64_t{1} << 61), Error);
+    CHECK_THROWS_AS(expiry_from_chain_time(UINT64_MAX - 100, 600), Error);
+    CHECK_THROWS_AS(expiry_from_chain_time(0, 600, UINT64_MAX - 10), Error);
 }
 
 TEST_CASE("construction rejects invalid input before signing", "[sdk]") {

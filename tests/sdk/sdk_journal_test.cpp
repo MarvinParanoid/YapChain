@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -25,6 +26,16 @@ SignedTransaction tx(std::uint64_t nonce) {
     return sign_transfer(a, TransferSpec{.chain_id = "yapchain-testnet-2", .to = a.address(), .amount = Amount{1},
                                          .nonce = nonce, .fee = 1000, .expires_at_ms = 5, .memo = {}});
 }
+void append_raw(const fs::path& p, const std::string& s) { std::ofstream(p, std::ios::app | std::ios::binary) << s; }
+ErrorCode code_of(const std::function<void()>& f) {
+    try {
+        f();
+    } catch (const Error& e) {
+        return e.code();
+    }
+    FAIL("no yap::sdk::Error thrown");
+    return ErrorCode::InvalidAmount;
+}
 }  // namespace
 
 TEST_CASE("journal persists signed bytes and states across reopen", "[sdk][journal]") {
@@ -35,8 +46,8 @@ TEST_CASE("journal persists signed bytes and states across reopen", "[sdk][journ
         TxJournal j(path);
         j.record(t1);
         j.record(t2);
-        j.update(t1.tx_id, "executed");
-        CHECK_THROWS(j.update(std::string(64, 'f'), "executed"));
+        CHECK(j.update(t1.tx_id, "executed"));
+        CHECK(code_of([&] { (void)j.update(std::string(64, 'f'), "executed"); }) == ErrorCode::JournalCorrupt);
     }
     struct stat st {};
     REQUIRE(::stat(path.c_str(), &st) == 0);
@@ -44,29 +55,94 @@ TEST_CASE("journal persists signed bytes and states across reopen", "[sdk][journ
     TxJournal j(path);
     REQUIRE(j.find(t1.tx_id) != nullptr);
     CHECK(j.find(t1.tx_id)->state == "executed");
-    CHECK(j.find(t2.tx_id)->hex == t2.hex());
+    CHECK(j.signed_transaction(t2.tx_id).bytes == t2.bytes);
     const auto u = j.unresolved();
     REQUIRE(u.size() == 1);
     CHECK(u[0].tx_id == t2.tx_id);
 }
 
-TEST_CASE("journal tolerates a torn last line but not corruption elsewhere", "[sdk][journal]") {
+TEST_CASE("record is idempotent and final states are terminal", "[sdk][journal]") {
     TempDir d;
     const auto path = d.p / "j.jsonl";
-    {
-        TxJournal j(path);
-        j.record(tx(1));
-    }
-    { std::ofstream(path, std::ios::app) << "{\"tx_id\": \"ab"; }
-    CHECK_NOTHROW(TxJournal(path));
-    { std::ofstream(path, std::ios::app) << "\n" << "{}" << "\n" << "garbage\n" << "{\"x\":1}\n"; }
-    CHECK_THROWS(TxJournal(path));
+    const auto t = tx(1);
+    TxJournal j(path);
+    j.record(t);
+    CHECK(j.update(t.tx_id, "accepted"));
+    j.record(t);  // no new "signed" record, the state stays
+    CHECK(j.find(t.tx_id)->state == "accepted");
+    CHECK(j.update(t.tx_id, "not_executed", "proof"));
+    CHECK_FALSE(j.update(t.tx_id, "unknown"));
+    CHECK(TxJournal(path).find(t.tx_id)->state == "not_executed");
 }
 
-TEST_CASE("journal refuses a group/other-readable file", "[sdk][journal]") {
+TEST_CASE("a torn last line is repaired, also when appending after it", "[sdk][journal]") {
+    TempDir d;
+    const auto path = d.p / "j.jsonl";
+    const auto t1 = tx(1), t2 = tx(2);
+    { TxJournal(path).record(t1); }
+    append_raw(path, "{\"tx_id\": \"ab");  // crash inside an append
+    {
+        TxJournal j(path);
+        j.record(t2);  // appends after the repaired tail
+    }
+    TxJournal j(path);  // reopening must work (review finding H1)
+    CHECK(j.find(t1.tx_id) != nullptr);
+    CHECK(j.find(t2.tx_id) != nullptr);
+}
+
+TEST_CASE("corruption is reported, never skipped", "[sdk][journal]") {
+    TempDir d;
+    const auto path = d.p / "j.jsonl";
+    const auto t = tx(1);
+    { TxJournal(path).record(t); }
+    const std::string good = [&] {
+        std::ifstream in(path);
+        std::string l;
+        std::getline(in, l);
+        return l;
+    }();
+    auto replace = [&](const std::string& from, const std::string& to) {
+        auto bad = good;
+        bad.replace(bad.find(from), from.size(), to);
+        std::ofstream(path, std::ios::trunc) << good << "\n" << bad << "\n";
+        ::chmod(path.c_str(), 0600);
+    };
+    append_raw(path, "garbage\n");
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalCorrupt);
+    replace("\"nonce\":\"1\"", "\"nonce\":\"-1\"");
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalCorrupt);
+    replace("\"nonce\":\"1\"", "\"nonce\":\"2\"");  // disagrees with the signed bytes
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalCorrupt);
+    replace("\"expires_at_ms\":\"5\"", "\"expires_at_ms\":\"5abc\"");
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalCorrupt);
+    std::ofstream(path, std::ios::trunc) << "{}\n";
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalCorrupt);
+}
+
+TEST_CASE("two journal objects on one file see each other's records", "[sdk][journal]") {
+    TempDir d;
+    const auto path = d.p / "j.jsonl";
+    const auto t1 = tx(1), t2 = tx(2);
+    TxJournal a(path), b(path);
+    a.record(t1);
+    b.record(t2);
+    CHECK(b.find(t1.tx_id) != nullptr);  // b re-read the file under the lock before appending
+    CHECK(a.update(t1.tx_id, "executed"));
+    CHECK_FALSE(b.update(t1.tx_id, "unknown"));  // b's stale view cannot move a final state back
+    a.refresh();
+    CHECK(a.find(t1.tx_id)->state == "executed");
+    CHECK(a.find(t2.tx_id) != nullptr);
+}
+
+TEST_CASE("journal refuses unsafe files", "[sdk][journal]") {
     TempDir d;
     const auto path = d.p / "j.jsonl";
     { std::ofstream(path) << ""; }
     fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read);
-    CHECK_THROWS(TxJournal(path));
+    CHECK(code_of([&] { TxJournal j(path); }) == ErrorCode::JournalIo);
+    const auto link = d.p / "link.jsonl";
+    fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write);
+    fs::create_symlink(path, link);
+    CHECK(code_of([&] { TxJournal j(link); }) == ErrorCode::JournalIo);
+    CHECK(code_of([&] { TxJournal j(d.p / "missing-dir" / "j.jsonl"); }) == ErrorCode::JournalIo);
 }

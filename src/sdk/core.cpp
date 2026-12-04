@@ -2,6 +2,7 @@
 #include "yap/sdk/core.hpp"
 
 #include "yap/codec/ycs.hpp"
+#include "yap/common/checked.hpp"
 #include "yap/common/hex.hpp"
 #include "yap/crypto/domains.hpp"
 #include "yap/crypto/hash.hpp"
@@ -17,7 +18,6 @@ std::string_view to_string(ErrorCode c) noexcept {
         case ErrorCode::InvalidAmount: return "invalid amount";
         case ErrorCode::InvalidChainId: return "invalid chain id";
         case ErrorCode::InvalidTransaction: return "invalid transaction";
-        case ErrorCode::FeeBelowMinimum: return "fee below the network minimum";
         case ErrorCode::FeeAboveLimit: return "fee above the local limit";
         case ErrorCode::WindowTooShort: return "admission window too short";
         case ErrorCode::WindowTooLong: return "admission window too long";
@@ -26,6 +26,30 @@ std::string_view to_string(ErrorCode c) noexcept {
         case ErrorCode::IdentityMismatch: return "network identity mismatch";
         case ErrorCode::NetworkUnavailable: return "network unavailable";
         case ErrorCode::InconsistentAnswer: return "inconsistent node answer";
+        case ErrorCode::InvalidEndpoint: return "invalid RPC endpoint";
+        case ErrorCode::JournalIo: return "journal I/O error";
+        case ErrorCode::JournalCorrupt: return "corrupt journal";
+    }
+    return "unknown";
+}
+
+std::string_view code_name(ErrorCode c) noexcept {
+    switch (c) {
+        case ErrorCode::InvalidAddress: return "invalid_address";
+        case ErrorCode::InvalidAmount: return "invalid_amount";
+        case ErrorCode::InvalidChainId: return "invalid_chain_id";
+        case ErrorCode::InvalidTransaction: return "invalid_transaction";
+        case ErrorCode::FeeAboveLimit: return "fee_above_limit";
+        case ErrorCode::WindowTooShort: return "window_too_short";
+        case ErrorCode::WindowTooLong: return "window_too_long";
+        case ErrorCode::KeystoreWrongPassword: return "keystore_wrong_password";
+        case ErrorCode::KeystoreInvalid: return "keystore_invalid";
+        case ErrorCode::IdentityMismatch: return "identity_mismatch";
+        case ErrorCode::NetworkUnavailable: return "network_unavailable";
+        case ErrorCode::InconsistentAnswer: return "inconsistent_answer";
+        case ErrorCode::InvalidEndpoint: return "invalid_endpoint";
+        case ErrorCode::JournalIo: return "journal_io";
+        case ErrorCode::JournalCorrupt: return "journal_corrupt";
     }
     return "unknown";
 }
@@ -95,17 +119,22 @@ std::uint64_t transfer_fee(const FeeSchedule& s, bool recipient_exists, const Fe
         throw Error(ErrorCode::FeeAboveLimit, "account_creation_fee " + std::to_string(s.account_creation_fee) +
                                                   " exceeds the local limit " + std::to_string(limits.max_creation_fee));
     }
-    return s.min_fee + (recipient_exists ? 0 : s.account_creation_fee);
+    const auto total = checked_add(s.min_fee, recipient_exists ? 0 : s.account_creation_fee);
+    if (!total) throw Error(ErrorCode::FeeAboveLimit, "fee overflows u64");
+    return *total;
 }
 
 std::uint64_t expiry_from_chain_time(std::uint64_t last_block_time_ms, std::uint64_t window_s, std::uint64_t heartbeat_s,
                                      std::uint64_t max_tx_ttl_ms) {
-    if (window_s < heartbeat_s + 60) {
-        throw Error(ErrorCode::WindowTooShort, "window " + std::to_string(window_s) + " s is below heartbeat + 60 s (" +
-                                                   std::to_string(heartbeat_s + 60) + " s), contract §5");
+    const auto floor_s = checked_add(heartbeat_s, 60);
+    if (!floor_s || window_s < *floor_s) {
+        throw Error(ErrorCode::WindowTooShort, "window " + std::to_string(window_s) + " s is below heartbeat + 60 s, contract §5");
     }
-    if (window_s * 1000 > max_tx_ttl_ms) throw Error(ErrorCode::WindowTooLong, "window exceeds max_tx_ttl_ms");
-    return last_block_time_ms + window_s * 1000;
+    // Compare before multiplying: window_s * 1000 must not wrap (a wrapped product would pass every check).
+    if (window_s > max_tx_ttl_ms / 1000) throw Error(ErrorCode::WindowTooLong, "window exceeds max_tx_ttl_ms");
+    const auto expiry = checked_add(last_block_time_ms, window_s * 1000);
+    if (!expiry) throw Error(ErrorCode::InconsistentAnswer, "chain time + window overflows u64");
+    return *expiry;
 }
 
 namespace {

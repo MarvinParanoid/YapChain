@@ -182,15 +182,20 @@ struct Step {
 Step step(const SignedTransaction& tx, const Observations& o) {
     if (!o.tx) return {std::nullopt, NeedQuery::Tx};
     if (o.tx->tx_id != tx.tx_id) return {unknown("/tx answer for another tx_id"), std::nullopt};
-    if (o.tx->executed) {
+    if (!o.chain) return {std::nullopt, NeedQuery::Chain};
+    const auto& c = *o.chain;
+    if (c.chain_id != tx.chain_id) {
+        return {unknown("the transaction is signed for chain '" + tx.chain_id + "' but the node is on '" + c.chain_id +
+                        "': nothing about it can be concluded here"),
+                std::nullopt};
+    }
+    if (o.tx->executed) {  // final; the chain view above ties it to the transaction's network
         auto r = with_exec(res(Outcome::Executed, "executed (application history /tx)", o.tx->height), tx.tx_id, 0);
         for (const auto& inc : o.tx->inclusions) {
             if (inc.code == 0) r.executed_height = inc.height;
         }
         return {r, std::nullopt};
     }
-    if (!o.chain) return {std::nullopt, NeedQuery::Chain};
-    const auto& c = *o.chain;
     if (c.height < o.tx->height) return {unknown("/chain observed below the /tx observation (different nodes?)"), std::nullopt};
     if (c.last_block_time_ms <= tx.expires_at_ms) {
         // T == expires_at_ms is still open: a block at that time may execute it (§6.3 step 3).

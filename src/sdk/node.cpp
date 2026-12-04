@@ -21,8 +21,33 @@ std::string_view to_string(BroadcastStatus s) noexcept {
     return "unknown";
 }
 
-Node::Node(std::string rpc_url, ChainIdentity pin, rpc::HttpOptions http)
-    : client_(std::move(rpc_url), std::move(http)), pin_(std::move(pin)) {
+namespace {
+rpc::Client make_client(std::string url, rpc::HttpOptions http) {
+    try {
+        return rpc::Client(std::move(url), std::move(http));
+    } catch (const rpc::TransportError& e) {
+        throw Error(ErrorCode::InvalidEndpoint, e.what());
+    } catch (const std::invalid_argument& e) {
+        throw Error(ErrorCode::InvalidEndpoint, e.what());
+    }
+}
+
+// CometBFT v0.40.0 broadcast_tx_sync errors raised BEFORE the transaction is handed to CheckTx (rpc/core/mempool.go,
+// mempool/clist_mempool.go CheckTx, mempool/errors.go). Any other RPC error after sending — notably "broadcast
+// confirmation not received" (CheckTx was called; the transaction may be in the mempool) — is an unknown outcome.
+}  // namespace
+
+BroadcastStatus classify_rpc_error(std::string_view text) noexcept {
+    if (text.find("tx already exists in cache") != std::string_view::npos) return BroadcastStatus::AlreadyKnown;
+    for (const char* m : {"endpoint is closed while node is catching up", "Tx too large", "mempool is full",
+                          "tx pre check:", "appConn mempool:"}) {
+        if (text.find(m) != std::string_view::npos) return BroadcastStatus::Rejected;
+    }
+    return BroadcastStatus::Unknown;
+}
+
+Node::Node(std::string rpc_url, ChainIdentity pin, rpc::HttpOptions http, std::string hrp)
+    : client_(make_client(std::move(rpc_url), std::move(http))), pin_(std::move(pin)), hrp_(std::move(hrp)) {
     if (pin_.chain_id.empty() || pin_.genesis_hash.empty()) {
         throw Error(ErrorCode::IdentityMismatch, "a Node needs the pinned chain id and genesis hash");
     }
@@ -115,6 +140,7 @@ PreparedTransfer Node::prepare_transfer(const Address& from, const Address& to, 
 BroadcastReport Node::broadcast(const SignedTransaction& tx) {
     // Local checks: the bytes are a canonical, correctly signed transaction for the pinned chain.
     const auto checked = SignedTransaction::from_bytes(tx.bytes, hrp_);
+    // (from_bytes throws Error(InvalidTransaction) for non-canonical bytes or a bad signature)
     if (checked.chain_id != pin_.chain_id) {
         throw Error(ErrorCode::IdentityMismatch, "signed for chain '" + checked.chain_id + "', pinned '" + pin_.chain_id + "'");
     }
@@ -131,13 +157,14 @@ BroadcastReport Node::broadcast(const SignedTransaction& tx) {
         r.detail = e.what();
         return r;
     } catch (const rpc::RpcError& e) {
-        r.status = e.data().contains("tx already exists in cache") ? BroadcastStatus::AlreadyKnown : BroadcastStatus::Rejected;
+        r.status = classify_rpc_error(e.message() + " " + e.data());
         r.detail = e.what();
         return r;
     }
     r.check_tx_code = br.code;
+    // Statuses below describe `checked`, which is derived from the bytes (never from caller-supplied fields).
     r.detail = br.log;
-    if (br.hash != tx.comet_hash) {
+    if (br.hash != checked.comet_hash) {
         r.status = BroadcastStatus::Unknown;
         r.detail = "the node answered for another hash " + br.hash;
     } else if (br.code == 0) {
@@ -151,7 +178,13 @@ BroadcastReport Node::broadcast(const SignedTransaction& tx) {
     return r;
 }
 
-Resolution Node::resolve(const SignedTransaction& t) {
+Resolution Node::resolve(const SignedTransaction& in) {
+    // Re-derive every field from the signed bytes: the decision must not rest on caller-supplied fields.
+    const auto t = SignedTransaction::from_bytes(in.bytes, hrp_);
+    if (t.chain_id != pin_.chain_id) {
+        throw Error(ErrorCode::IdentityMismatch, "the transaction is signed for chain '" + t.chain_id + "', pinned '" +
+                                                     pin_.chain_id + "'");
+    }
     Observations o;
     try {
         while (const auto need = next_query(t, o)) {

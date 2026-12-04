@@ -22,3 +22,9 @@ add_test(NAME sdk:consumer
   COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/test_consumer.py ${PROJECT_SOURCE_DIR}
           ${CMAKE_CURRENT_BINARY_DIR}/consumer "${YAP_DEPS_DIR}" ${_yap_consumer_compilers})
 set_tests_properties(sdk:consumer PROPERTIES TIMEOUT 1800 LABELS "consumer")
+
+if(YAP_WITH_NETWORK)
+  target_sources(yap_sdk_tests PRIVATE sdk_node_test.cpp)
+  target_link_libraries(yap_sdk_tests PRIVATE yap::sdk_net)
+endif()
+

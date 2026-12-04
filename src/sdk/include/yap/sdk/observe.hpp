@@ -112,6 +112,8 @@ struct Resolution {
 
 /// Observations of ONE node, taken in this order (§6.3): `tx` (/tx/<tx_id>), `chain`, then `account` of the sender,
 /// then — only needed when the account nonce is above the tx nonce — `executed` for (sender, nonce).
+/// The caller MUST have passed `chain` through check_identity() against its pin (the decision itself only compares
+/// the transaction's chain id with the observed one; the genesis hash is the caller's pin, not the transaction's).
 struct Observations {
     std::optional<TxView> tx;
     std::optional<ChainView> chain;
@@ -119,8 +121,10 @@ struct Observations {
     std::optional<ExecutedView> executed;
 };
 
-/// The §6.2/§6.3 decision. It never returns NotExecuted on: wall-clock time, a missing CometBFT index entry, a failed
-/// query, T == expires_at_ms, an account observed below the chain height, or an answer for another address.
+/// The §6.2/§6.3 decision. Every conclusion needs a /chain observation whose chain id equals the transaction's.
+/// It never returns NotExecuted on: wall-clock time, a missing CometBFT index entry, a failed query,
+/// T == expires_at_ms, an account observed below the chain height, an answer for another address, or a node on
+/// another chain. Pure function: no I/O, no clock, thread-safe.
 [[nodiscard]] Resolution decide(const SignedTransaction& tx, const Observations& obs);
 
 /// What `decide` needs next to progress (so a transport can fetch only that), or nullopt when it is settled or
