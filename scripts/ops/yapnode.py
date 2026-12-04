@@ -885,7 +885,8 @@ def testnet_init(d, chain_id, reward_addresses, accounts, uid=None, gid=None, pr
 
 IMAGE_BINARIES = {"yapchain": ["/usr/local/bin/yapd", "/usr/local/bin/yap", "/usr/local/bin/yap-abci-probe"],
                   "cometbft": ["/usr/local/bin/cometbft", "/usr/local/bin/yap-abci-probe"],
-                  "services": ["/usr/local/bin/yap", "/opt/yapchain/gateway/yapgw.py", "/opt/yapchain/faucet/yapfaucet.py"]}
+                  "services": ["/usr/local/bin/yap", "/opt/yapchain/gateway/yapgw.py", "/opt/yapchain/gateway/yappub.py",
+                               "/opt/yapchain/faucet/yapfaucet.py"]}
 PROFILE_KEYS = ("create_empty_blocks_interval", "create_empty_blocks", "recheck", "type", "max_tx_bytes",
                 "max_txs_bytes", "size", "pex", "unsafe", "cors_allowed_origins", "indexer", "double_sign_check_height",
                 "abci", "proxy_app", "grpc_laddr", "priv_validator_laddr", "enabled")
