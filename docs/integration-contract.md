@@ -234,20 +234,20 @@ that already holds the bytes answers `already_known`. Verified live in `integrat
 |---|---|
 | 0 | the command completed. **Not by itself finality**: a broadcast without `--wait` exits 0 with `accepted_mempool`, and `already_known` may exit 0. Only `status: finalized` (or a query answer such as `executed: true`) is an executed transaction |
 | 1 | usage |
-| 2 | rejected or invalid: the node refused this broadcast. **Not** a proof of non-execution: the signed bytes stay valid until `expires_at_ms` |
+| 2 | rejected or invalid: the node refused this broadcast before or by CheckTx (**proven not accepted**; errors that may follow CheckTx, such as "broadcast confirmation not received", are exit 8). **Not** a proof of non-execution: the signed bytes stay valid until `expires_at_ms` |
 | 3 | storage |
 | 4 | authentication: keystore password |
 | 5 | internal error before any broadcast |
 | 6 | network error. For a broadcasting command (`transfer`, `burn`, `send`): the failure happened **before** this operation sent anything ("not sent", for this operation only). For a query or `wait`: a failed, malformed or refused answer; it carries **no information** about any broadcast |
 | 7 | not found in the node's CometBFT index; this is **not** proof of non-execution |
-| 8 | **unknown outcome** after a possible broadcast, or `superseded` (§6). Resolve before any replacement |
+| 8 | **unknown outcome** (ambiguous: the bytes may be in the mempool) after a possible broadcast, including a `broadcast_tx_sync` error raised after CheckTx, or `superseded` (§6). Resolve before any replacement |
 | 9 | executed with an error code (`finalized_failed`); not final while the window is open |
 | 10 | chain identity mismatch: chain id or genesis hash |
 
 **Statuses** of `transfer|burn|send|tx|wait`:
 - `accepted_mempool`, `already_known`, `finalized`, `finalized_failed`;
-- `rejected`, `not_accepted` (exit 2);
-- `unknown`, `superseded`, and `unknown` + `inclusion_window: closed` (exit 8).
+- `rejected`, `not_accepted` (exit 2: proven not accepted; `not_accepted` only for errors raised before CheckTx);
+- `unknown` (also a `broadcast_tx_sync` error that may follow CheckTx), `superseded`, and `unknown` + `inclusion_window: closed` (exit 8).
 
 Their exact meaning is in [cli-network.md](cli-network.md). CheckTx and execution codes are protocol.md §13; they
 are stable and never reused.

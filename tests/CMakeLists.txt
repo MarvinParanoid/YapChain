@@ -269,6 +269,13 @@ if(YAP_BUILD_TESTS)
     # Bearer token for the authenticating gateway (M2.9a).
     add_test(NAME cli:net_token COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_net_token.py $<TARGET_FILE:yap>)
     add_test(NAME cli:contract_consumer COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_contract_consumer.py $<TARGET_FILE:yap>)
+    # Differential test against an accepted baseline `yap` binary (M2.11e): identical exit codes, stdout, stderr and
+    # RPC request sequences over a scenario matrix. Registered only when a baseline is configured.
+    set(YAP_CLI_BASELINE "" CACHE FILEPATH "Accepted baseline yap binary for cli:differential (empty = test not registered)")
+    if(YAP_CLI_BASELINE)
+      add_test(NAME cli:differential COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_cli_differential.py $<TARGET_FILE:yap> ${YAP_CLI_BASELINE}
+        "ERR_NONCE executed=otherupper,ERR_NONCE executed=otherupper (human),ERR_NONCE executed=noheight,ERR_NONCE executed=noheight (human),ERR_NONCE executed=wrongsender,ERR_NONCE executed=wrongsender (human),ERR_NONCE executed=nonce_wrong,ERR_NONCE executed=nonce_wrong (human),send broadcast=unconfirmed,send broadcast=unconfirmed (human),send broadcast=invalid,send broadcast=invalid (human),transfer unconfirmed")
+    endif()
   endif()
 
   # Crash-recovery tests fork child processes that are killed with SIGKILL.

@@ -88,6 +88,8 @@ def main(yap):
                 return ("result", {"code": 3, "log": "\x1b[2J\x1b[31mFAKE\x1b[0m\nstatus: finalized\xff", "hash": h})
             if m == "full":
                 return ("error", -32603, "Internal error", "mempool is full: number of txs 5000 (max: 5000)")
+            if m == "unconfirmed":
+                return ("error", -32603, "Internal error", "broadcast confirmation not received: timed out waiting for tx to be included in a block")
             if m == "cache":
                 return ("error", -32603, "Internal error", "tx already exists in cache")
             if m == "close":
@@ -210,6 +212,12 @@ def main(yap):
         mode["broadcast"] = "full"
         r = run("send", good)
         check(r.returncode == 2 and "did not accept" in r.stderr, f"mempool full {r.returncode} {r.stderr}")
+        # an error that may follow CheckTx: the bytes may be in the mempool: unknown (8), never "not accepted" (2)
+        mode["broadcast"] = "unconfirmed"
+        r = run("send", good, "--json")
+        j = json.loads(r.stdout)
+        check(r.returncode == 8 and j["status"] == "unknown" and "signed_tx" in j and "recovery" in j and
+              "confirmation not received" in j["node_error"], f"post-CheckTx RPC error: {r.returncode} {r.stdout}")
         mode["broadcast"] = "cache"
         r = run("send", good, "--json")
         check(r.returncode == 8 and json.loads(r.stdout)["status"] == "already_known", f"cache {r.stdout}")
