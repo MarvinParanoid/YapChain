@@ -1,6 +1,6 @@
 # Vulnerability exceptions: maintenance procedure
 
-**Active exceptions:** `deploy/security/exceptions.json` (16 entries, owner decision 2026-12-03, M2.9.1).
+**Active exceptions:** `deploy/security/exceptions.json` (20 entries: 16 by the owner decision of 2026-12-03, M2.9.1, and 4 by the extension of 2026-12-04, M2.11, [m2.9.1-cometbft-dependencies.md §10](m2.9.1-cometbft-dependencies.md)).
 **Review deadline: 2027-02-17.** **Expiry: 2027-03-03** — after it the release gate blocks again; nothing renews
 automatically.
 

@@ -20,7 +20,7 @@ An item is admitted only when it is checked, not when it is planned.
   agree.
 - [ ] [core] Reproducible: the commit rebuilds to the same `yapd` and `yap` (M2.8.5 B-2).
 - [ ] [core] SBOM and vulnerability scan of the images on both architectures; release gate passed: no Critical/High
-  finding without an owner-approved, unexpired exception. M2.9.1: 16 exceptions until 2027-03-03 (review by
+  finding without an owner-approved, unexpired exception. M2.9.1: 16 exceptions, plus 4 from the M2.11 extension (§10), until 2027-03-03 (review by
   2027-02-17); they hold only for the supported configuration (no gRPC listener or ABCI client, no libp2p, file signer,
   no CMT_* overrides; `inventory --verify` clean) — docs/security/m2.9.1-cometbft-dependencies.md.
 

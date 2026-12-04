@@ -1,5 +1,5 @@
 {
-  "comment": "Owner-approved, time-limited exceptions to the release gate (tools/ci/sbom_scan.py gate). Decision: owner, 2026-12-03 (M2.9.1, option 1). Each entry covers exactly one (vulnerability id, package); configuration-dependent entries apply only to an image whose entrypoint carries the listed guards. No wildcard, no severity suppression, no automatic renewal. Review by 2027-02-17 (docs/security/exception-maintenance.md).",
+  "comment": "Owner-approved, time-limited exceptions to the release gate (tools/ci/sbom_scan.py gate). Decision: owner, 2026-12-03 (M2.9.1, option 1). Each entry covers exactly one (vulnerability id, package); configuration-dependent entries apply only to an image whose entrypoint carries the listed guards. No wildcard, no severity suppression, no automatic renewal. Extended 2026-12-04 (owner, M2.11) by 4 entries for the pion/dtls advisories GHSA-hhpj-h56m-9f2p and GHSA-cqhp-ggp7-58qj, same expiry. Review by 2027-02-17 (docs/security/exception-maintenance.md).",
   "decision": {
     "by": "owner",
     "on": "2026-12-03",
@@ -425,6 +425,114 @@
       "renewal": "never automatic",
       "compensating_controls": "none needed; re-verified by govulncheck / go list -deps at each review",
       "invalidated_by": "a CometBFT build that compiles the affected package"
+    },
+    {
+      "id": "GHSA-hhpj-h56m-9f2p",
+      "cve": "CVE-2026-135389",
+      "severity": "Critical",
+      "package": "github.com/pion/dtls/v2",
+      "installed_version": "2.2.12",
+      "fixed_versions": [],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "of github.com/pion/dtls/v2 only cipher suites and protocol message types are linked into the binary (importer: pion/stun v0.6.1, whose DTLS client is not linked); no Conn, handshake state machine, client or server, so the vulnerable session caching and resumption code is absent; in addition the only DTLS user (go-libp2p WebRTC) is disabled and refused",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md §10",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-04",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-hhpj-h56m-9f2p",
+      "cve": "CVE-2026-135389",
+      "severity": "Critical",
+      "package": "github.com/pion/dtls/v3",
+      "installed_version": "3.0.11",
+      "fixed_versions": [
+        "3.1.14"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "requires a DTLS 1.2 server with a SessionStore and required client certificates; the only DTLS user is pion/webrtc v4.1.2 inside go-libp2p's WebRTC transport, which never sets a SessionStore (without one pion/dtls v3.0.11 issues no session id and never resumes: flight4handler.go:314, flight0handler.go:139; the advisory states WebRTC users are unaffected); that transport is constructed only with p2p.libp2p.enabled=true, which the entrypoint refuses",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md §10",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-04",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-cqhp-ggp7-58qj",
+      "cve": "CVE-2026-135390",
+      "severity": "High",
+      "package": "github.com/pion/dtls/v2",
+      "installed_version": "2.2.12",
+      "fixed_versions": [],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "of github.com/pion/dtls/v2 only cipher suites and protocol message types are linked into the binary (importer: pion/stun v0.6.1, whose DTLS client is not linked); no Conn, handshake state machine, client or server, so the vulnerable session caching and resumption code is absent; in addition the only DTLS user (go-libp2p WebRTC) is disabled and refused",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md §10",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-04",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
+    },
+    {
+      "id": "GHSA-cqhp-ggp7-58qj",
+      "cve": "CVE-2026-135390",
+      "severity": "High",
+      "package": "github.com/pion/dtls/v3",
+      "installed_version": "3.0.11",
+      "fixed_versions": [
+        "3.1.14"
+      ],
+      "image": "cometbft",
+      "binary": "/usr/local/bin/cometbft (CometBFT v0.40.0, SHA-256 f648f36e3cdad487c9565ae0dc28f8fb142cedfc0511a92f89c310d51d3c6e71)",
+      "basis": "configuration-dependent: experimental go-libp2p transport disabled and refused",
+      "reason": "requires one SessionStore shared by outbound connections and a DTLS listener; the only DTLS user is pion/webrtc v4.1.2 inside go-libp2p's WebRTC transport, which never sets a SessionStore (no session ids, no resumption: flight4handler.go:314, flight0handler.go:139; the advisory states WebRTC users are unaffected); that transport is constructed only with p2p.libp2p.enabled=true, which the entrypoint refuses",
+      "evidence": "docs/security/m2.9.1-cometbft-dependencies.md §10",
+      "owner_approved": true,
+      "approved_by": "owner",
+      "approved_on": "2026-12-04",
+      "expires": "2027-03-03",
+      "review_by": "2027-02-17",
+      "renewal": "never automatic",
+      "requires_guards": [
+        "no-libp2p",
+        "file-signer-only",
+        "no-cmt-env"
+      ],
+      "compensating_controls": "entrypoint refuses p2p.libp2p.enabled=true, a remote signer and CMT_* overrides; P2P not published; yapnode inventory --verify reports an unsupported profile",
+      "invalidated_by": "enabling p2p.libp2p, a remote signer, or bypassing the image entrypoint"
     }
   ]
 }
