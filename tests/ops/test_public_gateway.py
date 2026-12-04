@@ -640,6 +640,9 @@ def main(yap=None):
                     out = exchange(meth.encode() + b" " + path_ + b" HTTP/1.1\r\nHost: x\r\n" + line + b"\r\n" + smuggled)
                     check(out.count(b"HTTP/1.1 ") == 1 and out.startswith(b"HTTP/1.1 400") and b"Yap-Gateway-Status: refused" in out
                           and b"Connection: close" in out, f"P9 {label} on {meth}: one marked 400 and the connection closes ({out.count(b'HTTP/1.1 ')} responses: {out[:30]})")
+            for old in (b"GET /healthz\r\n", b"GET /healthz\r\n\r\n"):
+                out = exchange(old)
+                check(out.startswith(b"HTTP/1.1 400") and b"Yap-Gateway-Status: refused" in out, f"P9 HTTP/0.9 request line gets a marked 400: {out[:40]}")
             out = exchange(b"POST / HTTP/1.1\r\n" + hdr(b"Expect: 100-continue\r\nContent-Type: application/json\r\nContent-Length: 5\r\n") + b"{}   ")
             check(b" 100 " not in out.split(b"\r\n")[0] and out.startswith(b"HTTP/1.1 417") and b"Yap-Gateway-Status" in out,
                   f"P9 Expect: no interim 100 Continue, a marked 417: {out[:40]}")
@@ -651,7 +654,8 @@ def main(yap=None):
             check(b"Yap-Gateway-Status" in out and b"<html" not in out.lower(), f"P9 unknown method: marked JSON error, not HTML: {out[:60]}")
         finally:
             hf2.stop()
-
+        log2 = open(hf2.logpath).read()
+        check("connection error" not in log2 and "Traceback" not in log2, f"P9 no handler exception for malformed input: {log2[-200:]}")
         # keep-alive still works for well-formed sequential requests
         ka = Gw(d, "ka", cert, key, up.url)
         try:

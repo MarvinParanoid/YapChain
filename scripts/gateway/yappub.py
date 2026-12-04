@@ -321,6 +321,14 @@ def make_handler(cfg):
                 self.request_version, self.command = "HTTP/1.1", "GET"  # parse_request never ran
                 self.send_error(414, "request line too long")
 
+        def parse_request(self):
+            ok = super().parse_request()
+            if ok and self.request_version == "HTTP/0.9":  # no headers at all: refuse in the normal shape
+                self.request_version = "HTTP/1.1"
+                self.send_error(400, "HTTP/0.9 is not supported")
+                return False
+            return ok
+
         def send_error(self, code, message=None, explain=None):
             """Protocol-level errors of http.server (431, 414, 400, 501...) in the gateway's own shape and marked."""
             self.close_connection = True
