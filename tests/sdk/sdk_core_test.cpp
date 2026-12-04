@@ -91,6 +91,14 @@ TEST_CASE("from_bytes decodes signed bytes and recomputes the identifiers", "[sd
     auto bytes = from_hex(vec(all, "transfer")["tx_hex"].get<std::string>()).value();
     bytes.push_back(0);  // trailing byte
     CHECK_THROWS_AS(SignedTransaction::from_bytes(bytes), Error);
+    bytes.pop_back();
+    bytes.back() ^= 1;  // a signature bit
+    try {
+        (void)SignedTransaction::from_bytes(bytes);
+        FAIL("accepted a bad signature");
+    } catch (const Error& e) {
+        CHECK(e.code() == ErrorCode::InvalidTransaction);
+    }
 }
 
 TEST_CASE("addresses and amounts", "[sdk]") {
