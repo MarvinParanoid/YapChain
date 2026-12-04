@@ -166,6 +166,11 @@ def make_handler(cfg, tokens, rate, unauth, slots):
         server_version = "yapgw"
         sys_version = ""
         timeout = 30  # socket timeout: slow clients are dropped
+        wbufsize = 1 << 16  # headers and body leave in one segment (flushed after each request): no Nagle/delayed-ACK stall
+
+        def setup(self):
+            super().setup()
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
         def log_message(self, *a):  # the default logger prints the request line (paths, query strings): never
             pass

@@ -112,6 +112,7 @@ if(YAP_BUILD_TESTS)
   add_test(NAME ops:entrypoint COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_entrypoint.py)
   add_test(NAME ops:faucet_logic COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_faucet_logic.py)
   add_test(NAME ops:gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_gateway.py $<TARGET_FILE:yap>)
+  add_test(NAME ops:gateway_keepalive COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_gateway_keepalive.py)
   # The public RPC gateway for browser clients (M2.11d): route allowlist, CORS, limits, timeouts, TLS; hermetic.
   add_test(NAME ops:public_gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway.py $<TARGET_FILE:yap>)
   add_test(NAME ops:public_gateway_faults COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_faults.py)
