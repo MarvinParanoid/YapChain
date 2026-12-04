@@ -166,7 +166,7 @@ CMD ["start"]
 HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --retries=3 CMD ["/usr/local/bin/cometbft-healthcheck"]
 STOPSIGNAL SIGTERM
 
-# ---------------------------------------------------------------- services: gateway and faucet (M2.9a/b)
+# ---------------------------------------------------------------- services: gateways (M2.9a, M2.11d) and faucet (M2.9b)
 # The Python services of a deployment (standard library only) and the same `yap` binary they drive; python3 from the
 # same Ubuntu snapshot. No compiler, no pip, no package caches, no keys; non-root like the other images.
 FROM runtime-base AS services
@@ -177,11 +177,11 @@ RUN yap-apt update \
  && install -d -o 10001 -g 10001 -m 0700 /var/lib/yapsvc
 COPY --from=build /out/yap /usr/local/bin/
 COPY --from=build /out/SHA256SUMS /usr/local/share/yapchain/SHA256SUMS
-COPY scripts/gateway/yapgw.py /opt/yapchain/gateway/yapgw.py
+COPY scripts/gateway/yapgw.py scripts/gateway/yappub.py /opt/yapchain/gateway/
 COPY scripts/faucet/ /opt/yapchain/faucet/
 COPY LICENSE /usr/local/share/yapchain/LICENSE
 RUN python3 -I -c "import hashlib, hmac, http.client, http.server, json, sqlite3, ssl, secrets, urllib.request" \
- && python3 -I -m py_compile /opt/yapchain/gateway/yapgw.py /opt/yapchain/faucet/yapfaucet.py \
+ && python3 -I -m py_compile /opt/yapchain/gateway/yapgw.py /opt/yapchain/gateway/yappub.py /opt/yapchain/faucet/yapfaucet.py \
  && find /opt/yapchain -name '__pycache__' -prune -exec rm -rf {} + \
  && dpkg-query -W -f '${Package} ${Version}\n' > /usr/local/share/yapchain/runtime-packages.txt
 USER 10001:10001

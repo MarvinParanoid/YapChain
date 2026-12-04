@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Public RPC gateway for browser clients (M2.11d; docs/public-rpc.md). An overlay on the single-host testnet:
+#   docker compose --env-file NET/compose.env -f deploy/compose/testnet.yml -f deploy/compose/public-gateway.yml \
+#       up -d --wait public-gateway
+# Reaches ONLY the full node's RPC (the "rpc" network, never published) and publishes ONE port. Holds no credential;
+# its TLS key is the only secret (a file, mounted read-only). Needs NET/public-gateway.json (from
+# deploy/gateway/public-gateway.json.example) and NET/secrets/public-gateway/{tls.crt,tls.key}.
+# Not deployed anywhere by this repository: it needs the owner's host, DNS name and certificate (M2.9d).
+services:
+  public-gateway:
+    restart: unless-stopped
+    user: "${YAP_UID:-10001}:${YAP_GID:-10001}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    pids_limit: 128
+    mem_limit: ${PUBLIC_GATEWAY_MEM_LIMIT:-128m}
+    cpus: ${PUBLIC_GATEWAY_CPUS:-0.5}
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "3"}
+    image: ${SERVICES_IMAGE:-yapchain-services:local}
+    command: ["/opt/yapchain/gateway/yappub.py", "serve", "--config", "/etc/yapchain/public-gateway.json"]
+    networks: {rpc: {}, edge: {}}
+    depends_on:
+      fullnode0: {condition: service_healthy}
+    volumes:
+      - {type: bind, source: "${NET_DIR}/public-gateway.json", target: /etc/yapchain/public-gateway.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${NET_DIR}/secrets/public-gateway", target: /run/secrets/public-gateway, read_only: true, bind: {create_host_path: false}}
+    ports: ["${PUBLIC_GATEWAY_BIND:-0.0.0.0}:${PUBLIC_GATEWAY_PORT:-8443}:8443"]
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-I", "-c", "import socket; socket.create_connection(('127.0.0.1', 8443), 3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels: {io.yapchain.service: public-gateway}
