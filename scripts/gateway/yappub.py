@@ -164,9 +164,11 @@ def make_handler(cfg):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         timeout = cfg["client_timeout_s"]
+        wbufsize = 1 << 16  # headers and body leave in one segment (flushed after each request): no Nagle/delayed-ACK stall
 
         def setup(self):
             super().setup()
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.connection.do_handshake()  # in the connection's own thread, bounded by the socket timeout
 
         def log_message(self, *a):  # request lines are never logged
