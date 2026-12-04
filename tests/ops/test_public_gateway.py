@@ -59,7 +59,14 @@ class Upstream:
                 outer.seen.append((self.path, dict(self.headers), body))
                 if outer.mode == "slow":
                     time.sleep(3)
-                if outer.mode == "error500":
+                if outer.mode in ("empty", "badid", "garbage"):
+                    data = {"empty": b"", "badid": b'{"jsonrpc":"2.0","id":99,"result":{}}', "garbage": b"<html>"}[outer.mode]
+                    self.send_response(200)
+                elif outer.mode == "error500json":  # HTTP 500 with a well-formed JSON-RPC body: still no valid answer
+                    req = json.loads(body)
+                    data = json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"code": 0}}).encode()
+                    self.send_response(500)
+                elif outer.mode == "error500":
                     data = b"panic: secret-internal-path /home/node/x.go:42"
                     self.send_response(500)
                 else:
@@ -108,11 +115,9 @@ class Gw:
                                   stdout=self.logf)
         self.ctx = ssl.create_default_context(cafile=cert)
         for _ in range(100):
-            try:
-                self.raw("GET", "/healthz")
+            if self.raw("GET", "/healthz")[0] == 200:
                 break
-            except OSError:
-                time.sleep(0.1)
+            time.sleep(0.1)
 
     def raw(self, method, path, body=None, headers=None):
         """-> (status, headers dict (lower-case keys), body bytes)."""
@@ -121,6 +126,8 @@ class Gw:
             c.request(method, path, body=body, headers=headers or {})
             r = c.getresponse()
             return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read()
+        except (OSError, http.client.HTTPException) as e:  # a dropped connection is a clean test failure, not a crash
+            return 0, {}, repr(e).encode()
         finally:
             c.close()
 
@@ -172,8 +179,28 @@ def main(yap=None):
                                                        "params": {"tx": tx}}, f"P1 upstream request rebuilt: {fwd}")
             check("Origin" not in hdrs and "Authorization" not in hdrs and "X-Forwarded-For" not in hdrs,
                   f"P1 client headers are not forwarded: {list(hdrs)}")
-            check(gw.raw("GET", "/healthz")[0] == 200, "P1 healthz")
-            check(gw.post(b'{"jsonrpc":"2.0","id":null,"method":"status"}')[0] == 200, "P1 null id")
+            st, h, _ = gw.rpc("status", {}, origin=ORIGIN)
+            check(h.get("yap-gateway-status") == "forwarded" and "yap-gateway-status" in h.get("access-control-expose-headers", "").lower(),
+                  f"P1 forwarded answer is marked and the marker is exposed: {h}")
+            st, h, _ = gw.raw("GET", "/healthz")
+            check(st == 200 and h.get("yap-gateway-status") == "local", "P1 healthz")
+            n0 = len(up.seen)
+            st, h, body = gw.post(json.dumps({"jsonrpc": "2.0", "id": "x", "method": "status", "params": {}}).encode())
+            check(up.seen[n0][2] == json.dumps({"jsonrpc": "2.0", "id": "x", "method": "status", "params": {}}).encode(),
+                  "P1 status rebuilt")
+            # a canonical request is rebuilt: non-canonical but accepted forms reach the upstream as exactly this JSON
+            canon = json.dumps({"jsonrpc": "2.0", "id": 5, "method": "abci_query",
+                                "params": {"path": "/chain", "data": "", "height": "0", "prove": False}}).encode()
+            for label, raw in (("key order, whitespace, escapes, int height",
+                                b' { "params" : { "prove":false , "height":0, "path":"\\u002fchain" }, "method":"abci_query",'
+                                b'"id" : 5 ,\n "jsonrpc":"2.0" } '),
+                               ("minimal params", b'{"jsonrpc":"2.0","id":5,"method":"abci_query","params":{"path":"/chain"}}'),
+                               ("explicit empty data", b'{"jsonrpc":"2.0","id":5,"method":"abci_query","params":'
+                                                       b'{"path":"/chain","data":"","height":"0","prove":false}}')):
+                n0 = len(up.seen)
+                st, h, body = gw.post(raw)
+                check(st == 200 and len(up.seen) == n0 + 1 and up.seen[-1][2] == canon,
+                      f"P1 rebuilt request ({label}): {st} {up.seen[-1][2] if up.seen else None}")
             check(gw.post(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "status"}).encode(),
                           ctype="application/json; charset=utf-8", path="/rpc")[0] == 200, "P1 /rpc and charset")
 
@@ -183,6 +210,8 @@ def main(yap=None):
             def refused(label, res, want=None):
                 ok = 400 <= res[0] < 500 and (want is None or res[0] == want)
                 check(ok, f"P2 {label}: expected refusal{'' if want is None else ' ' + str(want)}, got {res[0]}")
+                if res[1] is not None and res[0] != 0 and res[0] != 204:
+                    check(res[1].get("yap-gateway-status") == "refused", f"P2 {label}: marker {res[1].get('yap-gateway-status')}")
 
             for m in ("unsafe_flush_mempool", "dial_peers", "dial_seeds", "tx_search", "block_search", "subscribe",
                       "unsubscribe_all", "broadcast_tx_async", "broadcast_tx_commit", "dump_consensus_state",
@@ -200,6 +229,8 @@ def main(yap=None):
             for p in bad_paths:
                 refused(f"abci path {p!r}", gw.rpc("abci_query", q(p)))
             for label, params in (("data", {"path": "/chain", "data": "00"}), ("height", {"path": "/chain", "height": "5"}),
+                                  ("height false", {"path": "/chain", "height": False}), ("height 0.0", {"path": "/chain", "height": 0.0}),
+                                  ("data not a string", {"path": "/chain", "data": 0}),
                                   ("prove", {"path": "/chain", "prove": True}), ("extra key", {"path": "/chain", "x": 1}),
                                   ("no path", {}), ("path not a string", {"path": 5}),
                                   ("positional", ["/chain", "", "0", False]), ("null", None)):
@@ -216,6 +247,9 @@ def main(yap=None):
                                ("not json", b"{"), ("duplicate method",
                                                     b'{"jsonrpc":"2.0","id":1,"method":"status","method":"unsafe_flush_mempool"}'),
                                ("duplicate path", b'{"jsonrpc":"2.0","id":1,"method":"abci_query","params":{"path":"/chain","path":"/x"}}'),
+                               ("duplicate method, last is allowed", b'{"jsonrpc":"2.0","id":1,"method":"net_info","method":"status"}'),
+                               ("null id (a notification for CometBFT: never submitted)", b'{"jsonrpc":"2.0","id":null,"method":"status"}'),
+                               ("empty string id", b'{"jsonrpc":"2.0","id":"","method":"status"}'),
                                ("no id (notification)", b'{"jsonrpc":"2.0","method":"status"}'),
                                ("no version", b'{"id":1,"method":"status"}'), ("version 1.0", b'{"jsonrpc":"1.0","id":1,"method":"status"}'),
                                ("extra top key", b'{"jsonrpc":"2.0","id":1,"method":"status","x":1}'),
@@ -225,7 +259,7 @@ def main(yap=None):
                                ("NaN", b'{"jsonrpc":"2.0","id":NaN,"method":"status"}'),
                                ("deep nesting", b'{"jsonrpc":"2.0","id":1,"method":"status","params":' + b"[" * 3000 + b"]" * 3000 + b"}"),
                                ("empty body", b"")):
-                refused(f"body {label}", gw.post(raw))
+                refused(f"body {label}", gw.post(raw), 400 if "id" in label or "batch" in label else None)
             refused("oversized body", gw.post(b" " * 5000), 413)
             refused("content type text/plain", gw.post(b'{"jsonrpc":"2.0","id":1,"method":"status"}', ctype="text/plain"), 415)
             refused("content type form", gw.post(b'{"jsonrpc":"2.0","id":1,"method":"status"}',
@@ -311,17 +345,25 @@ def main(yap=None):
             up.mode = "slow"
             t0 = time.monotonic()
             st, h, body = gw.rpc("status", {})
-            check(st == 502 and time.monotonic() - t0 < 2.5, f"P5 slow upstream times out in ~1s: {st} {time.monotonic() - t0:.1f}s")
+            check(h.get("yap-gateway-status") == "outcome-unknown" and json.loads(body)["error"]["code"] == -32002, f"P5 marker/code {h}")
+            check(st == 504 and b"outcome unknown" in body and time.monotonic() - t0 < 2.5,
+                  f"P5 slow upstream: written, no answer = 504 unknown outcome in ~1s: {st} {time.monotonic() - t0:.1f}s")
             up.mode = "error500"
             st, h, body = gw.rpc("status", {})
-            check(st == 502 and b"secret-internal" not in body and b"panic" not in body, f"P5 upstream error text not leaked: {st} {body}")
+            check(st == 504 and b"secret-internal" not in body and b"panic" not in body and b"outcome unknown" in body,
+                  f"P5 upstream error text not leaked, 504 unknown outcome: {st} {body}")
+            for mode in ("empty", "badid", "garbage", "error500json"):
+                up.mode = mode
+                st, h, body = gw.rpc("broadcast_tx_sync", {"tx": tx})
+                check(st == 504 and b"outcome unknown" in body, f"P5 upstream answer {mode}: 504 unknown outcome, got {st} {body}")
             up.mode = "ok"
             st, h, body = gw.rpc("status", {})
             check(st == 200, "P5 recovers")
             dead = Gw(d, "dead", cert, key, "http://127.0.0.1:%d" % free_port())
             try:
                 st, h, body = dead.rpc("broadcast_tx_sync", {"tx": tx})
-                check(st == 502 and json.loads(body)["error"]["message"] == "upstream unavailable", f"P5 dead upstream: {st} {body}")
+                check(st == 502 and b"not sent" in body and h.get("yap-gateway-status") == "not-sent"
+                      and json.loads(body)["error"]["code"] == -32001, f"P5 dead upstream: 502, request not sent: {st} {h} {body}")
             finally:
                 dead.stop()
             ns = len(up.seen)
@@ -406,6 +448,179 @@ def main(yap=None):
             check(a[:5] == [200] * 5 and a[5] == 429 and b == 200, f"P4 trusted proxy: per-client buckets from XFF {a} {b}")
         finally:
             tp.stop()
+
+        # ---- P8 resource bounds (reviewer cases: header flood, slowloris, slot leak, ordering of limits)
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "gateway"))
+        import yappub  # noqa: E402
+        check(yappub.ip_key("2001:db8:1:2::1") == yappub.ip_key("2001:db8:1:2:ffff::9") != yappub.ip_key("2001:db8:1:3::1"),
+              "P8 IPv6 addresses are keyed by /64")
+        check(yappub.ip_key("192.0.2.1") == "192.0.2.1", "P8 IPv4 keyed by itself")
+
+        def rss(pid):
+            return int([x for x in open(f"/proc/{pid}/status") if x.startswith("VmRSS")][0].split()[1])
+
+        def tls(g):
+            return ssl.create_default_context(cafile=cert).wrap_socket(socket.create_connection(("127.0.0.1", g.port)),
+                                                                       server_hostname="localhost")
+
+        hf = Gw(d, "hf", cert, key, up.url, max_connections_per_ip=16, request_deadline_s=4)
+        try:
+            base = rss(hf.p.pid)
+            socks = []
+            for _ in range(16):
+                c = tls(hf)
+                c.sendall(b"POST / HTTP/1.1\r\nHost: x\r\n" + b"".join(b"X-%d: %s\r\n" % (i, b"a" * 1000) for i in range(100)))
+                socks.append(c)
+            time.sleep(1)
+            grown = rss(hf.p.pid) - base
+            got = socks[0].recv(64)
+            check(got.startswith(b"HTTP/1.1 431") or got == b"", f"P8 header flood refused (431/closed): {got[:30]}")
+            check(grown < 12 * 1024, f"P8 16 header-flood connections grow RSS by {grown} KiB (< 12 MiB)")
+            for c in socks:
+                c.close()
+            # a single over-long header line, and the request line
+            for first in (b"GET / HTTP/1.1\r\nX: " + b"a" * 9000 + b"\r\n\r\n", b"GET /" + b"a" * 9000 + b" HTTP/1.1\r\n\r\n"):
+                c = tls(hf)
+                c.sendall(first)
+                try:
+                    got = c.recv(64)
+                except OSError:
+                    got = b""
+                check(got.startswith(b"HTTP/1.1 431") or got == b"", f"P8 long line refused: {got[:30]}")
+                c.close()
+            # slowloris: 1 byte per second of the body, then of the headers; both cut at the request deadline
+            for label, pre_, trickle in (("body", b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                                          b"Content-Length: 3000\r\n\r\n", b"x"), ("headers", b"POST / HTTP/1.1\r\n", b"X")):
+                c = tls(hf)
+                c.sendall(pre_)
+                t0, dropped = time.monotonic(), False
+                try:
+                    while time.monotonic() - t0 < 9:
+                        c.sendall(trickle)
+                        time.sleep(1)
+                except OSError:
+                    dropped = True
+                el = time.monotonic() - t0
+                check(dropped and 3 <= el <= 7, f"P8 trickling {label} is cut at the 4 s request deadline: dropped={dropped} after {el:.1f}s")
+                c.close()
+            # idle keep-alive connection is released at the deadline too
+            c = tls(hf)
+            c.sendall(b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n")
+            c.recv(1000)
+            c.settimeout(8)
+            t0 = time.monotonic()
+            try:
+                gone = c.recv(10) == b""
+            except OSError:
+                gone = True
+            check(gone and time.monotonic() - t0 < 6, "P8 idle keep-alive connection closed at the deadline")
+            c.close()
+            # a body on GET /healthz and on a preflight closes the connection (it is never parsed as a request)
+            st, h, _ = hf.raw("GET", "/healthz", b"x" * 30, {"Content-Type": "text/plain"})
+            check(st == 200 and h.get("connection", "").lower() == "close", f"P8 body on GET /healthz closes: {h}")
+            st, h, _ = hf.raw("OPTIONS", "/", b"x" * 30, {"Origin": ORIGIN, "Access-Control-Request-Method": "POST"})
+            check(st == 204 and h.get("connection", "").lower() == "close", f"P8 body on a preflight closes: {st} {h}")
+            # Content-Length "\u00b2" (isdigit() is true, int() raises) and other non-ASCII digits: a clean 411
+            for cl in (b"\xb2", b"\xc2\xb2", b"+5", b"1_0", b"0x10", b"12345678901", b" "):
+                c = tls(hf)
+                c.sendall(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: " + cl + b"\r\n\r\n")
+                got = c.recv(20)
+                check(got.startswith(b"HTTP/1.1 411") or got.startswith(b"HTTP/1.1 413"), f"P8 Content-Length {cl!r}: {got}")
+                c.close()
+        finally:
+            hf.stop()
+        # the slot of a connection whose thread cannot start (pids_limit) is released
+        cfgf = os.path.join(d, "leak.json")
+        json.dump({"listen": "127.0.0.1:0", "tls_cert": cert, "tls_key": key, "upstream_rpc": up.url, "allowed_origins": []},
+                  open(cfgf, "w"))
+        lcfg = yappub.load_config(cfgf)
+        import socketserver
+        srv = yappub.Server(("127.0.0.1", 0), yappub.make_handler(lcfg), lcfg)
+
+        class FakeSock:
+            def shutdown(self, *a):
+                pass
+
+            def close(self):
+                pass
+        orig = socketserver.ThreadingMixIn.process_request
+        socketserver.ThreadingMixIn.process_request = lambda *a: (_ for _ in ()).throw(RuntimeError("can't start new thread"))
+        try:
+            for _ in range(5):
+                try:
+                    srv.process_request(FakeSock(), ("203.0.113.9", 1))
+                except RuntimeError:
+                    pass
+        finally:
+            socketserver.ThreadingMixIn.process_request = orig
+            srv.server_close()
+        check(srv.live == {}, f"P8 slots are not leaked when the thread cannot start: {srv.live}")
+        # a full server serves a newcomer by evicting the oldest connection of the address holding the most
+        ecfg = dict(lcfg, max_connections=4, max_connections_per_ip=3)
+        srv = yappub.Server(("127.0.0.1", 0), yappub.make_handler(ecfg), ecfg)
+
+        class Sock(FakeSock):
+            def __init__(self):
+                self.shut = False
+
+            def shutdown(self, *a):
+                self.shut = True
+        socketserver.ThreadingMixIn.process_request = lambda *a: None
+        try:
+            a_socks = [Sock() for _ in range(3)]
+            for x in a_socks:
+                srv.process_request(x, ("198.51.100.1", 1))
+            b_sock, c_sock, a4 = Sock(), Sock(), Sock()
+            srv.process_request(b_sock, ("198.51.100.2", 1))      # total 4: full
+            srv.process_request(c_sock, ("198.51.100.3", 1))      # newcomer with none: evicts A's oldest
+            check(a_socks[0].shut and not a_socks[1].shut and not c_sock.shut and id(c_sock) in srv.live["198.51.100.3"],
+                  "P8 a full server evicts the oldest connection of the biggest holder for a newcomer")
+            srv.process_request(a4, ("198.51.100.1", 2))          # A is at its own cap: refused
+            check(id(a4) not in srv.live["198.51.100.1"], "P8 an address at its cap is refused, not served")
+            srv._release(a_socks[0], ("198.51.100.1", 1))          # the evicted thread has noticed and freed its slot
+            b2 = Sock()
+            srv.process_request(b2, ("198.51.100.2", 2))          # full; B holds 1, A holds 2: not unfair, so refused
+            check(id(b2) not in srv.live["198.51.100.2"] and not a_socks[1].shut, "P8 no eviction between near-equal holders")
+        finally:
+            socketserver.ThreadingMixIn.process_request = orig
+            srv.server_close()
+        # limits: per address first, the global bucket only for requests that passed it
+        og = Gw(d, "order", cert, key, up.url, query_per_minute=3, global_per_minute=5, trusted_proxies=["127.0.0.0/8"])
+        try:
+            def from_(ip):
+                return og.raw("POST", "/", b'{"jsonrpc":"2.0","id":1,"method":"status"}',
+                              {"Content-Type": "application/json", "Origin": ORIGIN, "X-Forwarded-For": ip})
+            a = [from_("198.51.100.1")[0] for _ in range(12)]
+            b = [from_("198.51.100.2")[0] for _ in range(3)]
+            check(a[:3] == [200] * 3 and set(a[3:]) == {429}, f"P8 flooding address is limited to its own bucket: {a}")
+            check(b == [200, 200, 429], f"P8 a flood from one address did not drain the global bucket: {b}")
+            st, h, _ = from_("198.51.100.3")
+            check(st == 429 and "retry-after" in h.get("access-control-expose-headers", "").lower(), f"P8 Retry-After is exposed to the browser: {h}")
+        finally:
+            og.stop()
+        # configuration: the key's mode and the worst-case buffers
+        bad = os.path.join(d, "badkey")
+        open(bad, "w").write(open(key).read())
+        os.chmod(bad, 0o644)
+        for over, what in (({"tls_key": bad}, "key readable by others"), ({"max_response_bytes": 16 << 20}, "worst-case buffers")):
+            c0 = {"listen": "127.0.0.1:%d" % free_port(), "tls_cert": cert, "tls_key": key, "upstream_rpc": up.url,
+                  "allowed_origins": []}
+            c0.update(over)
+            json.dump(c0, open(cfgf, "w"))
+            r = subprocess.run([sys.executable, "-I", GW, "serve", "--config", cfgf], capture_output=True, text=True, timeout=20)
+            check(r.returncode == 2, f"P8 {what} refused at start-up: {r.returncode} {r.stderr}")
+        if socket.has_ipv6:
+            try:
+                socket.socket(socket.AF_INET6).bind(("::1", 0))
+                v6 = Gw(d, "v6", cert, key, up.url, listen="[::1]:%d" % free_port())
+                v6.port = int(json.load(open(v6.cfgfile))["listen"].rsplit(":", 1)[1])
+                c = http.client.HTTPSConnection("localhost", v6.port, context=v6.ctx, timeout=5)
+                c.sock = v6.ctx.wrap_socket(socket.create_connection(("::1", v6.port)), server_hostname="localhost")
+                c.request("GET", "/healthz")
+                check(c.getresponse().status == 200, "P8 IPv6 listen")
+                v6.stop()
+            except OSError:
+                pass
 
         # ---- P7
         if yap:

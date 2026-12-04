@@ -15,13 +15,14 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:size=16m,mode=1777"]
-    pids_limit: 128
+    pids_limit: 320   # > max_connections (256, one thread each) + the main thread, timers and margin (docs/public-rpc.md)
     mem_limit: ${PUBLIC_GATEWAY_MEM_LIMIT:-128m}
     cpus: ${PUBLIC_GATEWAY_CPUS:-0.5}
     logging:
       driver: json-file
       options: {max-size: "20m", max-file: "3"}
     image: ${SERVICES_IMAGE:-yapchain-services:local}
+    environment: {MALLOC_ARENA_MAX: "2"}   # one thread per connection: keep glibc from growing an arena per thread
     command: ["/opt/yapchain/gateway/yappub.py", "serve", "--config", "/etc/yapchain/public-gateway.json"]
     networks: {rpc: {}, edge: {}}
     depends_on:
@@ -31,7 +32,8 @@ services:
       - {type: bind, source: "${NET_DIR}/secrets/public-gateway", target: /run/secrets/public-gateway, read_only: true, bind: {create_host_path: false}}
     ports: ["${PUBLIC_GATEWAY_BIND:-0.0.0.0}:${PUBLIC_GATEWAY_PORT:-8443}:8443"]
     healthcheck:
-      test: ["CMD", "/usr/bin/python3", "-I", "-c", "import socket; socket.create_connection(('127.0.0.1', 8443), 3).close()"]
+      # a real request over TLS (GET /healthz), not a bare TCP connect; the certificate is not verified on loopback
+      test: ["CMD", "/usr/bin/python3", "-I", "-c", "import ssl, urllib.request as u; c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE; assert u.urlopen('https://127.0.0.1:8443/healthz', context=c, timeout=3).status == 200"]
       interval: 15s
       timeout: 5s
       retries: 3

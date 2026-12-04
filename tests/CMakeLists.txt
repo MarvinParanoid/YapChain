@@ -114,6 +114,10 @@ if(YAP_BUILD_TESTS)
   add_test(NAME ops:gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_gateway.py $<TARGET_FILE:yap>)
   # The public RPC gateway for browser clients (M2.11d): route allowlist, CORS, limits, timeouts, TLS; hermetic.
   add_test(NAME ops:public_gateway COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway.py $<TARGET_FILE:yap>)
+  add_test(NAME ops:public_gateway_faults COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_faults.py)
+  # Adversarial load inside the real Compose service limits (needs Docker and a python3 image; exit 77 = skipped).
+  add_test(NAME ops:public_gateway_compose COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/ops/test_public_gateway_compose.py)
+  set_tests_properties(ops:public_gateway_compose PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live;docker" SKIP_RETURN_CODE 77)
   add_test(NAME e2e:workflow COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_e2e_workflow.py $<TARGET_FILE:yap>)
   add_test(NAME cli:tx COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/cli/test_tx_cli.py $<TARGET_FILE:yap>)
 
