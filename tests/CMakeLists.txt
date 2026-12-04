@@ -165,6 +165,11 @@ if(YAP_BUILD_TESTS)
           COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_contract.py
                   $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN})
         set_tests_properties(integration:live_contract PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live")
+        # The native client SDK (M2.11a) on a live network: identity, executed, resend, superseded, §6.3 non-execution.
+        add_test(NAME integration:live_sdk
+          COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_live_sdk.py
+                  $<TARGET_FILE:yap> $<TARGET_FILE:yapd> ${YAP_COMETBFT_BIN} $<TARGET_FILE:yap_sdk_live_check>)
+        set_tests_properties(integration:live_sdk PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE LABELS "live")
         # Faucet acceptance F-1…F-18 (M2.9b) on four real validators: quotas, idempotency, crashes, quorum loss,
         # the §6.3 proof and same-nonce replacement, foreign nonce use, stale journal. Not in the mandatory CI set.
         add_test(NAME integration:live_faucet

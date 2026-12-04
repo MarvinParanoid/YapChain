@@ -3,6 +3,7 @@
 
 #include "yap/codec/ycs.hpp"
 #include "yap/common/hex.hpp"
+#include "yap/crypto/domains.hpp"
 #include "yap/crypto/hash.hpp"
 #include "yap/tx/chain_id.hpp"
 #include "yap/tx/transaction.hpp"
@@ -160,6 +161,10 @@ SignedTransaction sign_burn(const Account& from, const BurnSpec& spec, std::stri
 SignedTransaction SignedTransaction::from_bytes(ByteView bytes, std::string_view hrp) {
     auto stx = tx::decode_signed_tx(bytes);
     if (!stx) throw Error(ErrorCode::InvalidTransaction, "not a valid signed transaction");
+    if (!crypto::verify_prefixed(stx.value().body.sender_pubkey, crypto::sign_prefix::kTx, ycs::encode(stx.value().body),
+                                 stx.value().signature)) {
+        throw Error(ErrorCode::InvalidTransaction, "the transaction signature is invalid");
+    }
     auto out = finish(stx.value(), hrp);
     if (Bytes(bytes.begin(), bytes.end()) != out.bytes) {
         throw Error(ErrorCode::InvalidTransaction, "bytes are not in canonical encoding");
