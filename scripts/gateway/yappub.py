@@ -328,6 +328,13 @@ def make_handler(cfg):
                 self.send_error(414, "request line too long")
 
         def parse_request(self):
+            # An HTTP/0.9 request line ("GET /path", no version) has no headers. Refuse it BEFORE the stdlib parser runs:
+            # Python <= 3.12 would block reading headers that never come (3.14 skips them), leaving the client unanswered.
+            words = str(self.raw_requestline, "iso-8859-1").rstrip("\r\n").split()
+            if len(words) == 2:
+                self.command, self.path, self.request_version = words[0], words[1], "HTTP/1.1"
+                self.send_error(400, "HTTP/0.9 is not supported")
+                return False
             ok = super().parse_request()
             if ok and self.request_version == "HTTP/0.9":  # no headers at all: refuse in the normal shape
                 self.request_version = "HTTP/1.1"
