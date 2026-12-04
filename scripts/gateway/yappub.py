@@ -66,6 +66,12 @@ def load_config(path):
     for o in c["allowed_origins"]:
         if not (isinstance(o, str) and ORIGIN_RE.fullmatch(o)):
             raise ConfigError(f"{path}: origin {o!r} must be exactly scheme://host[:port] (no wildcard, no path)")
+    # The supported deployment listens on IPv4 only (docs/public-rpc.md). An IPv6 or dual-stack listener has not been
+    # validated end to end, so it is refused unless explicitly marked as an unsupported experiment.
+    lhost = c["listen"].rsplit(":", 1)[0].strip("[]")
+    if ":" in lhost and c.get("ipv6_experimental") is not True:
+        raise ConfigError(f"{path}: 'listen' {c['listen']!r} is IPv6: not a supported deployment (the initial testnet is "
+                          "IPv4-only); set \"ipv6_experimental\": true only for tests of the unsupported IPv6 mode")
     if not re.fullmatch(r"http://[A-Za-z0-9.-]+:\d{1,5}", c["upstream_rpc"]):
         raise ConfigError(f"{path}: 'upstream_rpc' must be http://host:port on the private network")
     d = {"max_body_bytes": 32768, "max_tx_bytes": 16384, "max_uri_bytes": 2048, "max_header_bytes": 8192,
@@ -562,6 +568,8 @@ def serve(cfg):
         # one os.write: the handler runs in the main thread, possibly inside a buffered stderr write (log() would be reentrant)
         os.write(2, (time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + f"stats connections={sum(len(v) for v in srv.live.values())} addresses={len(srv.live)} threads={threading.active_count()} rss_kib={rss} fds={nfd} gc_objects={nobj}\n").encode())
     signal.signal(signal.SIGUSR1, stats)
+    if cfg.get("ipv6_experimental") is True:
+        log("WARNING: ipv6_experimental: listening on IPv6 is an UNSUPPORTED, unvalidated configuration (IPv4-only testnet)")
     log(f"yappub listening on {cfg['listen']} (TLS); upstream {cfg['upstream_rpc']}; origins {cfg['allowed_origins']}")
     srv.serve_forever()
 

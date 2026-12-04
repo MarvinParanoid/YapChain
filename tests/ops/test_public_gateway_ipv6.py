@@ -35,6 +35,13 @@ def main():
         port = free_port()
         cfg = {"listen": f"[::1]:{port}", "tls_cert": cert, "tls_key": key, "upstream_rpc": "http://127.0.0.1:9",
                "allowed_origins": []}
+        # Without the explicit opt-in an IPv6 listener is refused: IPv4-only is the supported deployment.
+        json.dump(cfg, open(os.path.join(d, "v6-plain.json"), "w"))
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "..", "scripts", "gateway", "yappub.py"), "serve",
+                            "--config", os.path.join(d, "v6-plain.json")], capture_output=True, text=True, timeout=30)
+        if r.returncode != 2 or "not a supported deployment" not in r.stderr:
+            fails.append(f"an IPv6 listen without ipv6_experimental must be refused: rc {r.returncode} {r.stderr!r}")
+        cfg["ipv6_experimental"] = True
         json.dump(cfg, open(os.path.join(d, "v6.json"), "w"))
         p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "..", "..", "scripts", "gateway", "yappub.py"), "serve",
                               "--config", os.path.join(d, "v6.json")], stderr=subprocess.DEVNULL)

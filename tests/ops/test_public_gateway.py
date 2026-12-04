@@ -571,6 +571,19 @@ def main(yap=None):
         json.dump({"listen": "127.0.0.1:0", "tls_cert": cert, "tls_key": key, "upstream_rpc": up.url, "allowed_origins": []},
                   open(cfgf, "w"))
         lcfg = yappub.load_config(cfgf)
+        # IPv4-only is the supported deployment: an IPv6 listen is refused unless explicitly marked experimental
+        for listen in ("[::]:8443", "[::1]:8443", "[2001:db8::1]:8443"):
+            v6f = os.path.join(d, "v6.json")
+            json.dump({"listen": listen, "tls_cert": cert, "tls_key": key, "upstream_rpc": up.url, "allowed_origins": []},
+                      open(v6f, "w"))
+            try:
+                yappub.load_config(v6f)
+                check(False, f"P10 IPv6 listen {listen} without ipv6_experimental must be refused")
+            except yappub.ConfigError as e:
+                check("not a supported deployment" in str(e), f"P10 IPv6 listen {listen} refused: {e}")
+            json.dump({"listen": listen, "tls_cert": cert, "tls_key": key, "upstream_rpc": up.url, "allowed_origins": [],
+                       "ipv6_experimental": True}, open(v6f, "w"))
+            check(yappub.load_config(v6f)["ipv6_experimental"] is True, f"P10 explicit experimental opt-in accepted for {listen}")
         import socketserver
         srv = yappub.Server(("127.0.0.1", 0), yappub.make_handler(lcfg), lcfg)
 
