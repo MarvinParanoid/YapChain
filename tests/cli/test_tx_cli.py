@@ -103,6 +103,39 @@ def main(yap):
         open(f("nothex.hex"), "w").write("xyz")
         cli.run("tx", "inspect", f("nothex.hex"), expect=2)
 
+        # tx decode --json (M2.11b): offline, one JSON object, u64 as decimal strings, checked against the reference.
+        import json
+        dec = json.loads(cli.run("tx", "decode", "--json", raw.hex()).stdout)
+        check(dec["count"] == "1" and len(dec["transactions"]) == 1, f"decode envelope: {dec}")
+        t0 = dec["transactions"][0]
+        check(t0["decoded"] is True and t0["signature_valid"] is True, f"decode: {t0}")
+        check(t0["tx_id"] == tx_ref.tx_id(raw).hex() and t0["hash"] == hashlib.sha256(raw).hexdigest().upper(),
+              "decode: tx_id and CometBFT hash distinct and exact")
+        check(t0["chain_id"] == CHAIN and t0["version"] == "2" and t0["nonce"] == "0" and t0["fee_yip"] == "1000"
+              and t0["expires_at_ms"] == "50" and t0["memo_hex"] == b"for memes".hex(), f"decode fields: {t0}")
+        check(t0["sender"] == alice["address"] and t0["sender_account_id"] == tx_ref.account_id(body["sender_pubkey"]).hex(),
+              "decode: sender address and account id")
+        check(t0["payload"] == {"type": "transfer", "to": bob["address"], "amount_yip": "1500000",
+                                "to_account_id": body["payload"]["to"].hex()}, f"decode payload: {t0['payload']}")
+        cli.run("tx", "burn", "--yes", "--from", "alice", "--amount", "18446744073709551615", "--fee", "18446744073709551615",
+                "--max-fee", "18446744073709551615", *common, "--out", f("max.hex"))
+        # several inputs at once: arguments, a file and stdin; u64 maxima stay exact
+        open(f("many.txt"), "w").write(read_hex(f("burn.hex")).hex() + "\n\n" + read_hex(f("max.hex")).hex() + "\n")
+        multi = json.loads(cli.run("tx", "decode", "--json", raw.hex(), "--file", f("many.txt")).stdout)
+        check(multi["count"] == "3" and [x["payload"]["type"] for x in multi["transactions"]] == ["transfer", "burn", "burn"],
+              "decode: batch order is the input order")
+        check(multi["transactions"][2]["payload"]["amount_yip"] == "18446744073709551615"
+              and multi["transactions"][2]["fee_yip"] == "18446744073709551615", "decode: u64 max is exact")
+        viastdin = json.loads(cli.run("tx", "decode", "--json", "-", stdin=raw.hex() + "\n").stdout)
+        check(viastdin["transactions"][0]["tx_id"] == t0["tx_id"], "decode: stdin")
+        tam = json.loads(cli.run("tx", "decode", "--json", bytes(t).hex()).stdout)
+        check(tam["transactions"][0]["signature_valid"] is False, "decode: a tampered signature is reported, not hidden")
+        bad = cli.run("tx", "decode", "--json", "00ff", expect=2)
+        check(json.loads(bad.stdout)["transactions"][0]["decoded"] is False, "decode: undecodable input is reported, exit 2")
+        cli.run("tx", "decode", "--json", "XYZ", expect=2)
+        cli.run("tx", "decode", raw.hex(), expect=1)  # JSON only
+        cli.run("tx", "decode", "--json", expect=1)   # nothing to decode
+
         # Errors.
         last = bob["address"][-1]
         broken = bob["address"][:-1] + ("q" if last != "q" else "p")  # always differs from the original

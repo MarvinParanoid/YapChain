@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // yap tx build|sign|inspect|transfer|burn — offline transaction tooling (never broadcasts).
 #include <CLI11.hpp>
+#include <nlohmann/json.hpp>
 
 #include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <sstream>
 #include <memory>
 
 #include "commands.hpp"
@@ -239,6 +242,85 @@ void add_build_options(CLI::App* c, BuildArgs& a, bool with_type) {
     c->add_option("--out", a.out, "Output file (hex)")->required();
 }
 
+/// `tx decode --json`: one signed transaction as a JSON object. u64 values are decimal strings, hashes and ids are
+/// hex (tx_id lower case, CometBFT hash upper case as everywhere else), addresses use the testnet HRP. Nothing is
+/// read from a chain: decoding and the signature check are offline.
+using Json = nlohmann::ordered_json;
+
+Json decode_report(ByteView bytes) {
+    Json j = Json::object();
+    const auto stx = tx::decode_signed_tx(bytes);
+    if (!stx) {
+        j["decoded"] = false;
+        j["error"] = "not a signed transaction";
+        return j;
+    }
+    const auto& b = stx->body;
+    const auto u = [](std::uint64_t v) { return std::to_string(v); };
+    std::string hash = to_hex(crypto::sha256(bytes));
+    for (auto& c : hash) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    j["decoded"] = true;
+    j["tx_id"] = to_hex(tx::tx_id(bytes));
+    j["hash"] = hash;
+    j["version"] = std::to_string(b.version);
+    j["chain_id"] = b.chain_id;
+    j["sender"] = crypto::encode_address(crypto::kTestnetHrp, b.sender());
+    j["sender_account_id"] = to_hex(b.sender());
+    j["sender_pubkey"] = to_hex(b.sender_pubkey);
+    j["nonce"] = u(b.nonce);
+    j["fee_yip"] = u(b.fee);
+    j["expires_at_ms"] = u(b.expires_at_ms);
+    j["memo_hex"] = to_hex(b.memo);
+    Json p = Json::object();
+    if (const auto* t = std::get_if<tx::Transfer>(&b.payload)) {
+        p["type"] = "transfer";
+        p["to"] = crypto::encode_address(crypto::kTestnetHrp, t->to);
+        p["to_account_id"] = to_hex(t->to);
+        p["amount_yip"] = u(t->amount);
+    } else if (const auto* bn = std::get_if<tx::Burn>(&b.payload)) {
+        p["type"] = "burn";
+        p["amount_yip"] = u(bn->amount);
+    } else {
+        const auto& c = std::get<tx::ClaimAchievement>(b.payload).attestation;
+        const auto& a = c.attestation;
+        p["type"] = "claim_achievement";
+        p["attestation_version"] = u(a.version);
+        p["attestation_chain_id"] = a.chain_id;
+        p["issuer_id"] = u(a.issuer_id);
+        p["key_id"] = u(a.key_id);
+        p["achievement_id"] = u(a.achievement_id);
+        p["subject"] = crypto::encode_address(crypto::kTestnetHrp, a.subject);
+        p["subject_account_id"] = to_hex(a.subject);
+        p["claim_id"] = to_hex(a.claim_id);
+        p["evidence_hash"] = to_hex(a.evidence_hash);
+        p["issued_at_s"] = u(a.issued_at_s);
+        p["expires_at_s"] = u(a.expires_at_s);
+        p["issuer_signature"] = to_hex(c.issuer_signature);
+    }
+    j["payload"] = std::move(p);
+    j["signature"] = to_hex(stx->signature);
+    j["signature_valid"] = crypto::verify_prefixed(b.sender_pubkey, crypto::sign_prefix::kTx, ycs::encode(b), stx->signature);
+    return j;
+}
+
+/// Hex strings to decode: arguments, `-` (stdin) and --file contribute one transaction per non-empty line.
+void collect_hex_lines(std::istream& in, std::vector<std::string>& dst) {
+    std::string line;
+    while (std::getline(in, line)) {
+        std::string hex;
+        for (const char c : line) {
+            if (c != ' ' && c != '\t' && c != '\r') hex.push_back(c);
+        }
+        if (!hex.empty()) dst.push_back(std::move(hex));
+    }
+}
+
+struct DecodeArgs {
+    std::vector<std::string> inputs;
+    std::string file;
+    bool json = false;
+};
+
 }  // namespace
 
 void register_tx(CLI::App& app, Context& ctx) {
@@ -301,6 +383,49 @@ void register_tx(CLI::App& app, Context& ctx) {
             return;
         }
         throw CliError(kExitRejected, "neither a signed transaction nor a transaction body");
+    });
+
+    auto dec = std::make_shared<DecodeArgs>();
+    auto* d = txc->add_subcommand("decode", "Decode signed transactions offline into JSON (hex from arguments, --file or '-' for stdin)");
+    d->add_option("hex", dec->inputs, "Signed transaction hex (lowercase); '-' reads one hex per line from stdin");
+    d->add_option("--file", dec->file, "File with one signed transaction hex per line");
+    d->add_flag("--json", dec->json, "Print one JSON object {transactions: [...]} (required)");
+    d->callback([dec] {
+        if (!dec->json) throw CliError(kExitUsage, "tx decode prints JSON only: add --json");
+        std::vector<std::string> hexes;
+        for (const auto& a : dec->inputs) {
+            if (a == "-") {
+                collect_hex_lines(std::cin, hexes);
+            } else {
+                hexes.push_back(a);
+            }
+        }
+        if (!dec->file.empty()) {
+            std::ifstream f(dec->file);
+            if (!f) throw CliError(kExitStorage, "cannot read " + dec->file);
+            collect_hex_lines(f, hexes);
+        }
+        if (hexes.empty()) throw CliError(kExitUsage, "give at least one transaction (hex argument, --file or '-')");
+        Json arr = Json::array();
+        bool all_ok = true;
+        for (const auto& h : hexes) {
+            const auto bytes = from_hex(h);
+            Json r;
+            if (!bytes) {
+                r = Json::object();
+                r["decoded"] = false;
+                r["error"] = "not lowercase hex";
+            } else {
+                r = decode_report(*bytes);
+            }
+            all_ok = all_ok && r["decoded"].get<bool>();
+            arr.push_back(std::move(r));
+        }
+        Json o = Json::object();
+        o["count"] = std::to_string(arr.size());
+        o["transactions"] = std::move(arr);
+        std::cout << o.dump(2) << "\n";
+        if (!all_ok) throw CliError(kExitRejected, "at least one input is not a signed transaction (see the JSON)");
     });
 
     for (const char* type : {"transfer", "burn"}) {
