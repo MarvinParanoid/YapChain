@@ -28,3 +28,10 @@ if(YAP_WITH_NETWORK)
   target_link_libraries(yap_sdk_tests PRIVATE yap::sdk_net)
 endif()
 
+# The WebAssembly module, built in the pinned Emscripten image and tested under Node (docs/sdk-wasm.md). Needs Docker
+# and the image; opt-in so that native CI jobs are unaffected.
+option(YAP_TEST_WASM "Register sdk:wasm (needs Docker; builds the SDK WebAssembly module)" OFF)
+if(YAP_TEST_WASM)
+  add_test(NAME sdk:wasm COMMAND ${PROJECT_SOURCE_DIR}/tools/wasm/build.sh ${CMAKE_CURRENT_BINARY_DIR}/wasm "${YAP_DEPS_DIR}")
+  set_tests_properties(sdk:wasm PROPERTIES TIMEOUT 3600 LABELS "wasm")
+endif()

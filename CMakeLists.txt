@@ -14,32 +14,56 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
 
-option(YAP_BUILD_TESTS "Build unit and vector tests" ON)
-option(YAP_WERROR "Treat warnings as errors" ON)
+# As a subproject (FetchContent / add_subdirectory, M2.11a) YapChain defaults to the client SDK only: no tests, no
+# -Werror, no network client (no libcurl needed). The consumer may still set any of these options explicitly; nothing
+# is forced into its cache.
+if(PROJECT_IS_TOP_LEVEL)
+  set(_yap_top ON)
+else()
+  set(_yap_top OFF)
+endif()
+option(YAP_BUILD_TESTS "Build unit and vector tests" ${_yap_top})
+option(YAP_WERROR "Treat warnings as errors" ${_yap_top})
 option(YAP_SANITIZE "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(YAP_FUZZ "Build libFuzzer targets (Clang only)" OFF)
 option(YAP_WITH_ABCI "Build the ABCI++ adapter and yapd (needs the pinned protobuf build)" ON)
-option(YAP_WITH_NETWORK "Build the CometBFT RPC client and the network commands of yap (needs libcurl >= 7.85)" ON)
-# SDK-only build (M2.11a): the wallet-side libraries and yap::sdk, without LMDB, CLI11, protobuf, the node or the
-# CLI. The default when YapChain is consumed as a subproject (FetchContent / add_subdirectory).
-if(PROJECT_IS_TOP_LEVEL)
+option(YAP_WITH_NETWORK "Build the CometBFT RPC client and the network commands of yap (needs libcurl >= 7.85)" ${_yap_top})
+# SDK-only build: the wallet-side libraries and the SDK, without LMDB, CLI11, protobuf, the node or the CLI.
+if(_yap_top)
   option(YAP_SDK_ONLY "Build only the client SDK (no node, CLI, storage, LMDB, ABCI)" OFF)
 else()
   option(YAP_SDK_ONLY "Build only the client SDK (no node, CLI, storage, LMDB, ABCI)" ON)
-  set(YAP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(YAP_WERROR OFF CACHE BOOL "" FORCE)
 endif()
 if(YAP_SDK_ONLY)
-  set(YAP_WITH_ABCI OFF CACHE BOOL "" FORCE)
+  set(YAP_WITH_ABCI OFF)  # a normal variable: shadows the option for this project only
+endif()
+# Installable SDK package (find_package(YapChainSDK)): only from a top-level SDK-only build, so a node build never
+# installs libraries and a FetchContent consumer never installs YapChain into its own prefix.
+if(YAP_SDK_ONLY AND _yap_top AND NOT EMSCRIPTEN)
+  set(YAP_SDK_INSTALL ON)
+else()
+  set(YAP_SDK_INSTALL OFF)
 endif()
 option(YAP_ALLOW_UNSUPPORTED_PLATFORM "Allow configuring on platforms other than Linux x86_64/aarch64" OFF)
 
 # ADR-0012: supported platforms are Linux x86_64 and Linux aarch64.
-if(NOT YAP_ALLOW_UNSUPPORTED_PLATFORM)
+# The portable SDK alone may also be built for WebAssembly (Emscripten, wasm32; M2.11a, docs/sdk-wasm.md).
+if(EMSCRIPTEN AND NOT YAP_SDK_ONLY)
+  message(FATAL_ERROR "Emscripten builds are supported for the client SDK only: configure with -DYAP_SDK_ONLY=ON")
+endif()
+if(EMSCRIPTEN)
+  if(YAP_WITH_NETWORK OR YAP_BUILD_TESTS)
+    message(FATAL_ERROR "Emscripten SDK builds need -DYAP_WITH_NETWORK=OFF -DYAP_BUILD_TESTS=OFF (no libcurl, no "
+      "native test runner; the WASM module is tested by tools/wasm)")
+  endif()
+  # C++ exceptions carry the SDK's error codes; Emscripten disables them by default.
+  add_compile_options(-fexceptions)
+  add_link_options(-fexceptions)
+elseif(NOT YAP_ALLOW_UNSUPPORTED_PLATFORM)
   if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|aarch64|AMD64|arm64)$")
     message(FATAL_ERROR
       "Unsupported platform ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR}. "
@@ -105,6 +129,10 @@ if(NOT YAP_SDK_ONLY)
     add_subdirectory(src/abci)
     add_subdirectory(src/node)
   endif()
+endif()
+
+if(YAP_SDK_INSTALL)
+  include(SdkInstall)
 endif()
 
 if(YAP_BUILD_TESTS OR YAP_FUZZ)

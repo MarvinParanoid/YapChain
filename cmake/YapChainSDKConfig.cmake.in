@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# YapChain client SDK package (M2.11a). Usage:
+#   find_package(YapChainSDK 0.1 REQUIRED)
+#   target_link_libraries(app PRIVATE YapChain::sdk)          # portable core
+#   target_link_libraries(app PRIVATE YapChain::sdk_fs)       # + durable journal (POSIX)
+#   target_link_libraries(app PRIVATE YapChain::sdk_net)      # + CometBFT RPC (if YapChainSDK_WITH_NETWORK)
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+set(YapChainSDK_WITH_NETWORK @YAP_SDK_WITH_NETWORK@)
+find_dependency(nlohmann_json 3.12.0 EXACT PATHS "${PACKAGE_PREFIX_DIR}" NO_DEFAULT_PATH)
+if(YapChainSDK_WITH_NETWORK)
+  find_dependency(CURL 7.85)
+endif()
+
+if(NOT TARGET yap_sodium)
+  add_library(yap_sodium STATIC IMPORTED)
+  set_target_properties(yap_sodium PROPERTIES
+    IMPORTED_LOCATION "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@/yapchain-sdk/libsodium.a")
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/YapChainSDKTargets.cmake")
+check_required_components(YapChainSDK)

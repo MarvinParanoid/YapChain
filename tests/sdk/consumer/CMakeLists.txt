@@ -12,7 +12,7 @@ set(YAPCHAIN_SOURCE_DIR "" CACHE PATH "YapChain source tree under test")
 option(CONSUMER_WITH_NETWORK "Also link yap::sdk_net (libcurl)" OFF)
 include(FetchContent)
 FetchContent_Declare(yapchain SOURCE_DIR "${YAPCHAIN_SOURCE_DIR}")
-set(YAP_WITH_NETWORK ${CONSUMER_WITH_NETWORK} CACHE BOOL "" FORCE)
+set(YAP_WITH_NETWORK ${CONSUMER_WITH_NETWORK})  # YapChain defaults to OFF as a subproject
 FetchContent_MakeAvailable(yapchain)
 
 add_executable(consumer main.cpp)

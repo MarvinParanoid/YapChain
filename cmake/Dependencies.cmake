@@ -28,21 +28,35 @@ set(_yap_sodium_prefix "${CMAKE_BINARY_DIR}/_deps/libsodium-install")
 cmake_host_system_information(RESULT _yap_jobs QUERY NUMBER_OF_LOGICAL_CORES)
 find_program(YAP_MAKE_PROGRAM NAMES gmake make REQUIRED)
 
+if(EMSCRIPTEN)
+  # wasm32 (SDK-only WebAssembly build): libsodium's own Emscripten support, no assembly, no SSP, no threads; the
+  # random source is the browser's crypto.getRandomValues (randombytes "js"). Full library (Argon2id included).
+  find_program(YAP_EMCONFIGURE emconfigure REQUIRED)
+  find_program(YAP_EMMAKE emmake REQUIRED)
+  set(_yap_sodium_configure ${YAP_EMCONFIGURE} <SOURCE_DIR>/configure --host=wasm32-unknown-emscripten
+    --prefix=<INSTALL_DIR> --libdir=<INSTALL_DIR>/lib --disable-shared --enable-static --disable-asm --disable-ssp
+    --without-pthreads --disable-dependency-tracking "CFLAGS=-O2 -ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
+  set(_yap_sodium_make ${YAP_EMMAKE} ${YAP_MAKE_PROGRAM})
+else()
+  set(_yap_sodium_configure <SOURCE_DIR>/configure
+    --prefix=<INSTALL_DIR>
+    --libdir=<INSTALL_DIR>/lib
+    --disable-shared --enable-static --with-pic
+    --disable-dependency-tracking
+    "CC=${CMAKE_C_COMPILER}"
+    "CPPFLAGS=-ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
+  set(_yap_sodium_make ${YAP_MAKE_PROGRAM})
+endif()
+
 ExternalProject_Add(yap_libsodium_build
   URL "${_yap_sodium_url}"
   URL_HASH SHA256=${YAP_LIBSODIUM_SHA256}
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   PREFIX "${CMAKE_BINARY_DIR}/_deps/libsodium"
   INSTALL_DIR "${_yap_sodium_prefix}"
-  CONFIGURE_COMMAND <SOURCE_DIR>/configure
-    --prefix=<INSTALL_DIR>
-    --libdir=<INSTALL_DIR>/lib
-    --disable-shared --enable-static --with-pic
-    --disable-dependency-tracking
-    "CC=${CMAKE_C_COMPILER}"
-    "CPPFLAGS=-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
-  BUILD_COMMAND ${YAP_MAKE_PROGRAM} -j${_yap_jobs}
-  INSTALL_COMMAND ${YAP_MAKE_PROGRAM} install
+  CONFIGURE_COMMAND ${_yap_sodium_configure}
+  BUILD_COMMAND ${_yap_sodium_make} -j${_yap_jobs}
+  INSTALL_COMMAND ${_yap_sodium_make} install
   BUILD_BYPRODUCTS "${_yap_sodium_prefix}/lib/libsodium.a"
   LOG_DOWNLOAD ON LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON LOG_OUTPUT_ON_FAILURE ON)
 
@@ -93,7 +107,8 @@ FetchContent_Declare(nlohmann_json
   URL_HASH SHA256=${YAP_JSON_SHA256}
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   SYSTEM)
-set(JSON_Install OFF CACHE BOOL "" FORCE)
+# Installed only with the SDK package (its config finds nlohmann_json in the same prefix).
+set(JSON_Install ${YAP_SDK_INSTALL} CACHE BOOL "" FORCE)
 set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(nlohmann_json)
 
