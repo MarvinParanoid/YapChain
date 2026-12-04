@@ -15,6 +15,7 @@
 
 #include "yap/common/hex.hpp"
 #include "yap/sdk/core.hpp"
+#include "yap/sdk/observe.hpp"
 #include "yap/tx/transaction.hpp"
 
 namespace {
@@ -206,6 +207,72 @@ std::string api_decode(const std::string& hex, const std::string& hrp) {
         return ok(std::move(j));
     });
 }
+
+// ---- observation model (observe.hpp): raw abci_query answers in, typed views / decisions out ----
+std::uint64_t h64(const json& j) { return u64(j.at("height").get<std::string>(), "height"); }
+json chain_json(const sdk::ChainView& c) {
+    return json{{"height", std::to_string(c.height)}, {"chain_id", c.chain_id}, {"genesis_hash", c.genesis_hash},
+                {"last_block_time_ms", std::to_string(c.last_block_time_ms)}, {"query_api", c.query_api}};
+}
+std::string api_parse_chain(const std::string& height, const std::string& body) {
+    return guarded([&] { return ok(chain_json(sdk::parse_chain(u64(height, "height"), body))); });
+}
+std::string api_parse_params(const std::string& height, const std::string& body) {
+    return guarded([&] {
+        auto p = sdk::parse_params(u64(height, "height"), body);
+        return ok({{"height", std::to_string(p.height)}, {"min_fee", std::to_string(p.min_fee)},
+                   {"account_creation_fee", std::to_string(p.account_creation_fee)},
+                   {"max_tx_ttl_ms", std::to_string(p.max_tx_ttl_ms)}, {"max_memo_bytes", std::to_string(p.max_memo_bytes)},
+                   {"max_tx_bytes", std::to_string(p.max_tx_bytes)}});
+    });
+}
+std::string api_parse_account(const std::string& height, const std::string& body, const std::string& asked,
+                              const std::string& hrp) {
+    return guarded([&] {
+        auto a = sdk::parse_account(u64(height, "height"), body, sdk::Address::parse(asked, hrp));
+        return ok({{"height", std::to_string(a.height)}, {"address", a.address}, {"exists", a.exists},
+                   {"balance", std::to_string(a.balance)}, {"nonce", std::to_string(a.nonce)}});
+    });
+}
+std::string api_check_identity(const std::string& pin_chain, const std::string& pin_genesis, const std::string& comet_network,
+                               const std::string& height, const std::string& chain_body) {
+    return guarded([&] {
+        auto c = sdk::parse_chain(u64(height, "height"), chain_body);
+        sdk::check_identity({pin_chain, pin_genesis}, comet_network, c);
+        return ok({{"identity", "matches"}});
+    });
+}
+// obs = {"tx":{"height":"..","json":".."}, "chain":{..}, "account":{..}, "executed":{..}} (each optional; raw answers).
+std::string api_observe(const std::string& tx_hex, const std::string& obs_json, const std::string& hrp) {
+    return guarded([&] {
+        auto raw = yap::from_hex(tx_hex);
+        if (!raw) throw std::invalid_argument("not hex");
+        const auto st = sdk::SignedTransaction::from_bytes(*raw, hrp);
+        const json o = json::parse(obs_json);
+        sdk::Observations obs;
+        if (o.contains("tx")) obs.tx = sdk::parse_tx(h64(o["tx"]), o["tx"].at("json").get<std::string>(), st.tx_id);
+        if (o.contains("chain")) obs.chain = sdk::parse_chain(h64(o["chain"]), o["chain"].at("json").get<std::string>());
+        if (o.contains("account"))
+            obs.account = sdk::parse_account(h64(o["account"]), o["account"].at("json").get<std::string>(), st.sender);
+        if (o.contains("executed"))
+            obs.executed = sdk::parse_executed(h64(o["executed"]), o["executed"].at("json").get<std::string>(), st.sender, st.nonce);
+        const auto r = sdk::decide(st, obs);
+        json j{{"outcome", std::string(sdk::to_string(r.outcome))}, {"reason", r.reason}, {"executed_tx_id", r.executed_tx_id},
+               {"executed_height", std::to_string(r.executed_height)}, {"observed_height", std::to_string(r.observed_height)},
+               {"observed_time_ms", std::to_string(r.observed_time_ms)}};
+        if (const auto n = sdk::next_query(st, obs)) {
+            switch (*n) {
+                case sdk::NeedQuery::Tx: j["next_query"] = "tx"; break;
+                case sdk::NeedQuery::Chain: j["next_query"] = "chain"; break;
+                case sdk::NeedQuery::Account: j["next_query"] = "account"; break;
+                case sdk::NeedQuery::Executed: j["next_query"] = "executed"; break;
+            }
+        } else {
+            j["next_query"] = nullptr;
+        }
+        return ok(std::move(j));
+    });
+}
 }  // namespace
 
 EMSCRIPTEN_BINDINGS(yap_wasm) {
@@ -224,4 +291,9 @@ EMSCRIPTEN_BINDINGS(yap_wasm) {
     emscripten::function("sign_transfer", &api_sign_transfer);
     emscripten::function("sign_burn", &api_sign_burn);
     emscripten::function("decode", &api_decode);
+    emscripten::function("parse_chain", &api_parse_chain);
+    emscripten::function("parse_params", &api_parse_params);
+    emscripten::function("parse_account", &api_parse_account);
+    emscripten::function("check_identity", &api_check_identity);
+    emscripten::function("observe", &api_observe);
 }

@@ -1,0 +1,143 @@
+{
+ "engine": "firefox",
+ "profile": "desktop",
+ "emulated": false,
+ "sizes": {
+  "yap_wasm.wasm": {
+   "raw": 342303,
+   "gzip9": 136902,
+   "brotli11": 111550
+  },
+  "yap_wasm.js": {
+   "raw": 37503,
+   "gzip9": 9926,
+   "brotli11": 8953
+  }
+ },
+ "cases": [
+  {
+   "preset": "INTERACTIVE",
+   "where": "main",
+   "init": {
+    "import_ms": 0,
+    "instantiate_ms": 6
+   },
+   "create_ms": 71,
+   "mem_after_create": 69337088,
+   "create_maxgap_ms": 71,
+   "unlock_wall_ms": 67,
+   "unlock_call_ms": 67,
+   "mem_after_unlock": 69337088,
+   "unlock_maxgap_ms": 67,
+   "address_ok": true,
+   "sign_avg_ms": 0.1,
+   "rss": {
+    "baseMiB": 819.7265625,
+    "peakMiB": 961.01171875,
+    "deltaMiB": 141.28515625
+   }
+  },
+  {
+   "preset": "INTERACTIVE",
+   "where": "worker",
+   "worker_ready_ms": 115,
+   "create_ms": 126,
+   "mem_after_create": 69337088,
+   "create_maxgap_ms": 12,
+   "unlock_wall_ms": 121,
+   "unlock_call_ms": 120,
+   "mem_after_unlock": 69337088,
+   "unlock_maxgap_ms": 13,
+   "address_ok": true,
+   "sign_avg_ms": 0.48,
+   "rss": {
+    "baseMiB": 812.0078125,
+    "peakMiB": 961.7734375,
+    "deltaMiB": 149.765625
+   }
+  },
+  {
+   "preset": "MODERATE",
+   "where": "main",
+   "init": {
+    "import_ms": 0,
+    "instantiate_ms": 6
+   },
+   "create_ms": 636,
+   "mem_after_create": 271056896,
+   "create_maxgap_ms": 637,
+   "unlock_wall_ms": 499,
+   "unlock_call_ms": 499,
+   "mem_after_unlock": 271056896,
+   "unlock_maxgap_ms": 499,
+   "address_ok": true,
+   "sign_avg_ms": 0.14,
+   "rss": {
+    "baseMiB": 820.71875,
+    "peakMiB": 1151.54296875,
+    "deltaMiB": 330.82421875
+   }
+  },
+  {
+   "preset": "MODERATE",
+   "where": "worker",
+   "worker_ready_ms": 69,
+   "create_ms": 536,
+   "mem_after_create": 271056896,
+   "create_maxgap_ms": 11,
+   "unlock_wall_ms": 445,
+   "unlock_call_ms": 445,
+   "mem_after_unlock": 271056896,
+   "unlock_maxgap_ms": 11,
+   "address_ok": true,
+   "sign_avg_ms": 0.2,
+   "rss": {
+    "baseMiB": 809.91015625,
+    "peakMiB": 1147.9921875,
+    "deltaMiB": 338.08203125
+   }
+  },
+  {
+   "preset": "SENSITIVE",
+   "where": "main",
+   "init": {
+    "import_ms": 0,
+    "instantiate_ms": 28
+   },
+   "create_ms": 2736,
+   "mem_after_create": 1077936128,
+   "create_maxgap_ms": 2736,
+   "unlock_wall_ms": 2512,
+   "unlock_call_ms": 2512,
+   "mem_after_unlock": 1077936128,
+   "unlock_maxgap_ms": 2512,
+   "address_ok": true,
+   "sign_avg_ms": 0.08,
+   "rss": {
+    "baseMiB": 821.3359375,
+    "peakMiB": 1943.359375,
+    "deltaMiB": 1122.0234375
+   }
+  }
+ ],
+ "init": [
+  {
+   "import_ms": 0,
+   "instantiate_ms": 24,
+   "mem": 33554432,
+   "rnd": "js"
+  },
+  {
+   "import_ms": 0,
+   "instantiate_ms": 9,
+   "mem": 33554432,
+   "rnd": "js"
+  },
+  {
+   "import_ms": 0,
+   "instantiate_ms": 5,
+   "mem": 33554432,
+   "rnd": "js"
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+// Keystore interop, browser side. (a) native-CLI keystore unlocks in the browser; (b) browser keystore is written for the native CLI.
+import fs from 'node:fs';
+import { open, ORIGIN } from './lib.mjs';
+const D = process.env.INTEROP_DIR ?? '/tmp/yapwasm-interop';
+const eng = process.argv[2];
+const nat = JSON.parse(fs.readFileSync(`${D}/native.json`, 'utf8'));
+const show = fs.readFileSync(`${D}/cli1.show`, 'utf8');
+const natAddr = /address: (\S+)/.exec(show)[1];
+const spec = { chain_id: 'yapchain-localnet-1', to: 'tyap1qvs2a6fu5dhnvdun82w427z2e8th73jk4cg4yz0a2h0a9vvsc59tsyy78qu', amount: '1500000', nonce: '7', fee: '1000', expires_at_ms: '1796366999999', memo_hex: '' };
+const { browser, page } = await open(eng);
+await page.goto(`${ORIGIN}/vectors.html`);
+const r = await page.evaluate(async ({ nat, spec }) => {
+  const { load } = await import('/yapwasm.js');
+  const Y = await load();
+  const out = {};
+  out.header_address = Y.keystoreAddress(nat.keystore).address;
+  let t = performance.now();
+  const u = Y.unlock(nat.keystore, nat.password);
+  out.unlock_native_ks_ms = performance.now() - t;
+  out.unlock_address = u.address;
+  out.signed_hex = Y.signTransfer(u.handle, spec).hex;
+  Y.destroy(u.handle);
+  try { Y.unlock(nat.keystore, nat.password + 'x'); out.wrong_pw = 'UNLOCKED?!'; } catch (e) { out.wrong_pw = 'rejected: ' + e.code; }
+  const tampered = JSON.parse(nat.keystore); tampered.opslimit = '4';
+  try { Y.unlock(JSON.stringify(tampered), nat.password); out.tampered = 'UNLOCKED?!'; } catch (e) { out.tampered = 'rejected: ' + e.code; }
+  const pw = 'throwaway-browser-pw-1';
+  t = performance.now();
+  const k = Y.createKeystore(pw, 'MODERATE');
+  out.create_moderate_ms = performance.now() - t;
+  const b = Y.unlock(k.keystore, pw);
+  out.browser_signed_hex = Y.signTransfer(b.handle, spec).hex;
+  out.browser_address = k.address; out.browser_keystore = k.keystore; out.browser_pw = pw;
+  out.browser_unlock_address = b.address;
+  Y.destroy(b.handle);
+  return out;
+}, { nat, spec });
+await browser.close();
+const ok = (c) => (c ? 'OK  ' : 'FAIL');
+console.log(`[${eng}] (a) native CLI keystore -> browser`);
+console.log(`  ${ok(r.header_address === natAddr)} keystore_address == CLI "keys show" address (${r.header_address})`);
+console.log(`  ${ok(r.unlock_address === natAddr)} unlock(MODERATE keystore from CLI) address == CLI address (${Math.round(r.unlock_native_ks_ms)} ms)`);
+console.log(`  ${ok(r.signed_hex === nat.expected_tx_hex)} browser-signed bytes == CLI-signed bytes (${r.signed_hex.length / 2} bytes)`);
+console.log(`  ${ok(r.wrong_pw.startsWith('rejected'))} wrong password ${r.wrong_pw}; ${ok(r.tampered.startsWith('rejected'))} tampered header ${r.tampered}`);
+console.log(`[${eng}] (b) browser keystore (MODERATE, create ${Math.round(r.create_moderate_ms)} ms) -> native CLI (verified by interop.sh native-verify)`);
+console.log(`  ${ok(r.browser_unlock_address === r.browser_address)} browser unlock address == created address (${r.browser_address})`);
+const ksj = JSON.parse(r.browser_keystore);
+console.log(`  keystore kdf=${ksj.kdf} opslimit=${ksj.opslimit} memlimit=${ksj.memlimit} version=${ksj.version}`);
+fs.writeFileSync(`${D}/browser.json`, JSON.stringify({ keystore: r.browser_keystore, password: r.browser_pw, address: r.browser_address, signed_hex: r.browser_signed_hex }));
+const pass = r.header_address === natAddr && r.unlock_address === natAddr && r.signed_hex === nat.expected_tx_hex && r.browser_unlock_address === r.browser_address;
+process.exit(pass ? 0 : 1);

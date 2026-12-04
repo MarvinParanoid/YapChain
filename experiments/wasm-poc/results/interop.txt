@@ -1,0 +1,48 @@
+[chromium] (a) native CLI keystore -> browser
+  OK   keystore_address == CLI "keys show" address (tyap1qlee3cshdewa943kgs6cafamrcr5yll0arth5sz0tna9z4cr0qj5qag3xn7)
+  OK   unlock(MODERATE keystore from CLI) address == CLI address (496 ms)
+  OK   browser-signed bytes == CLI-signed bytes (190 bytes)
+  OK   wrong password rejected: wrong password or corrupted keystore; OK   tampered header rejected: wrong password or corrupted keystore
+[chromium] (b) browser keystore (MODERATE, create 418 ms) -> native CLI (verified by interop.sh native-verify)
+  OK   browser unlock address == created address (tyap1qwmxgd96fgmzw25uafezlh9uqn80twvjp99ymwhttdnhqppzg284qcuv4fj)
+  keystore kdf=argon2id opslimit=3 memlimit=268435456 version=1
+  native CLI side for [chromium] browser keystore:
+    name: br
+    purpose: account
+    address: tyap1qwmxgd96fgmzw25uafezlh9uqn80twvjp99ymwhttdnhqppzg284qcuv4fj
+    public_key: e60000cdba7ff293eb65ed850abfda9b1aad304f5fef184f103eaf0db4a41c9d
+    account_id: 76cc86974946c4e5539d4e45fb978099deb732412949b75d6b6cee00844851ea
+    browser address : tyap1qwmxgd96fgmzw25uafezlh9uqn80twvjp99ymwhttdnhqppzg284qcuv4fj
+    native signed == browser signed: True
+[firefox] (a) native CLI keystore -> browser
+  OK   keystore_address == CLI "keys show" address (tyap1qlee3cshdewa943kgs6cafamrcr5yll0arth5sz0tna9z4cr0qj5qag3xn7)
+  OK   unlock(MODERATE keystore from CLI) address == CLI address (483 ms)
+  OK   browser-signed bytes == CLI-signed bytes (190 bytes)
+  OK   wrong password rejected: wrong password or corrupted keystore; OK   tampered header rejected: wrong password or corrupted keystore
+[firefox] (b) browser keystore (MODERATE, create 411 ms) -> native CLI (verified by interop.sh native-verify)
+  OK   browser unlock address == created address (tyap1qnsw3xa8ck6546vqxhy66t946uw9fyvhke4762g35fv2nvymt6ges2g3vcd)
+  keystore kdf=argon2id opslimit=3 memlimit=268435456 version=1
+  native CLI side for [firefox] browser keystore:
+    name: br
+    purpose: account
+    address: tyap1qnsw3xa8ck6546vqxhy66t946uw9fyvhke4762g35fv2nvymt6ges2g3vcd
+    public_key: 9cb0a17544fcb1809b66e4ca846b4ebf86b9b6fa8394bd3e9029e16d66c1e4a2
+    account_id: 9c1d1374f8b6a95d3006b935a596bae38a9232f6cd7da522344b1536136bd233
+    browser address : tyap1qnsw3xa8ck6546vqxhy66t946uw9fyvhke4762g35fv2nvymt6ges2g3vcd
+    native signed == browser signed: True
+[webkit] (a) native CLI keystore -> browser
+  OK   keystore_address == CLI "keys show" address (tyap1qlee3cshdewa943kgs6cafamrcr5yll0arth5sz0tna9z4cr0qj5qag3xn7)
+  OK   unlock(MODERATE keystore from CLI) address == CLI address (413 ms)
+  OK   browser-signed bytes == CLI-signed bytes (190 bytes)
+  OK   wrong password rejected: wrong password or corrupted keystore; OK   tampered header rejected: wrong password or corrupted keystore
+[webkit] (b) browser keystore (MODERATE, create 376 ms) -> native CLI (verified by interop.sh native-verify)
+  OK   browser unlock address == created address (tyap1qa8v3wq97dms22dzn4nq8w7p8zsn530ccp25r7r34mezzsnjls8vqdfppu4)
+  keystore kdf=argon2id opslimit=3 memlimit=268435456 version=1
+  native CLI side for [webkit] browser keystore:
+    name: br
+    purpose: account
+    address: tyap1qa8v3wq97dms22dzn4nq8w7p8zsn530ccp25r7r34mezzsnjls8vqdfppu4
+    public_key: 3bcb4a6f9db353abea54829eccfb74861c40d16f2414b71e24fa03495f8519e8
+    account_id: e9d91700be6ee0a53453acc0777827142748bf180aa83f0e35de44284e5f81d8
+    browser address : tyap1qa8v3wq97dms22dzn4nq8w7p8zsn530ccp25r7r34mezzsnjls8vqdfppu4
+    native signed == browser signed: True

@@ -1,0 +1,49 @@
+{
+ "addr": "tyap1qn7ktnp8jd2mwjr63ls4ew8vnshp2zhdhv0p07sumtrtufcuwz0qqkqt7ph",
+ "tx": {
+  "fee": "1000",
+  "expires_at_ms": "1796367164272",
+  "nonce": "0",
+  "recipient_exists": true,
+  "balance_before": "10000000",
+  "sign_ms": 1,
+  "canonical_bytes_hex": "020013000000796170636861696e2d6c6f63616c6e65742d319cedbc0fefb235dde9ff978d32c780fd1a54f7010fb984405a201b92ccc9477d0000000000000000e80300000000000070a3d33fa2010000000000000047b1134c6537b05da2476ba315cbaed453f38c5c089c05aff571642aa0ffb8afa025260000000000f16e530f1ff7f511ba7ab2a519e13476fc35aad96575b14e7c1186767ba60632faf0c75ab2eaa707020bc0bb0f3ae7d61a14ef2bbf0b36a2724221396cc59d0d",
+  "tx_id": "ae4ccc9ae4b9001a726ef3f2acb323af84c8c566f1de46ef5d059e38285f4415",
+  "comet_hash": "774CB8B403BE2EBD61A67891BDF1451FB105452421EC5AA8BAC98E6CD4829142",
+  "decoded": {
+   "amount": "2500000",
+   "chain_id": "yapchain-localnet-1",
+   "comet_hash": "774CB8B403BE2EBD61A67891BDF1451FB105452421EC5AA8BAC98E6CD4829142",
+   "expires_at_ms": "1796367164272",
+   "fee": "1000",
+   "hex": "020013000000796170636861696e2d6c6f63616c6e65742d319cedbc0fefb235dde9ff978d32c780fd1a54f7010fb984405a201b92ccc9477d0000000000000000e80300000000000070a3d33fa2010000000000000047b1134c6537b05da2476ba315cbaed453f38c5c089c05aff571642aa0ffb8afa025260000000000f16e530f1ff7f511ba7ab2a519e13476fc35aad96575b14e7c1186767ba60632faf0c75ab2eaa707020bc0bb0f3ae7d61a14ef2bbf0b36a2724221396cc59d0d",
+   "memo_hex": "",
+   "nonce": "0",
+   "ok": true,
+   "sender": "tyap1qn7ktnp8jd2mwjr63ls4ew8vnshp2zhdhv0p07sumtrtufcuwz0qqkqt7ph",
+   "signature": "f16e530f1ff7f511ba7ab2a519e13476fc35aad96575b14e7c1186767ba60632faf0c75ab2eaa707020bc0bb0f3ae7d61a14ef2bbf0b36a2724221396cc59d0d",
+   "to": "tyap1qg7c3xnr9x7c9mgj8dw33tjaw63fl8rzupzwqttl4w9jz4g8lhzhs0q9jt9",
+   "tx_id": "ae4ccc9ae4b9001a726ef3f2acb323af84c8c566f1de46ef5d059e38285f4415",
+   "type": "transfer"
+  }
+ },
+ "result": {
+  "outcome": "executed",
+  "reason": "executed (application history /tx)",
+  "executed": true,
+  "decision": {
+   "executed_height": "71",
+   "executed_tx_id": "ae4ccc9ae4b9001a726ef3f2acb323af84c8c566f1de46ef5d059e38285f4415",
+   "next_query": null,
+   "observed_height": "71",
+   "observed_time_ms": "0",
+   "ok": true,
+   "outcome": "executed",
+   "reason": "executed (application history /tx)"
+  },
+  "raw_tx_answer": "{\"tx_id\":\"ae4ccc9ae4b9001a726ef3f2acb323af84c8c566f1de46ef5d059e38285f4415\",\"inclusions\":[{\"height\":\"71\",\"index\":0,\"code\":0,\"code_name\":\"OK\"}],\"executed\":true}",
+  "balance_before": "10000000",
+  "balance_now": "7499000",
+  "nonce_now": "1"
+ }
+}

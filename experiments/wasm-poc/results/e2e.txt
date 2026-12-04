@@ -1,0 +1,70 @@
+[chromium/desktop] PASS 1-3 generate MODERATE key, validate address, persist in IndexedDB tyap1qsynyk7mdp78r02uhl9qg5flfyevj7mz7nfsr43u73kz585yyfp3svzczqx
+   funder: tx_id: 63ae0f425c123a02082ddac1bd9296c33e7f4364572fe345eb4c8dfb2db1f652
+   funder: status: finalized
+   funder: height: 53
+   funder: tx_id: 63ae0f425c123a02082ddac1bd9296c33e7f4364572fe345eb4c8dfb2db1f652
+   funder: exit 0
+[chromium/desktop] PASS funding from native CLI wallet 
+[chromium/desktop] PASS 4a reload: stored keystore address read from IndexedDB without password 
+[chromium/desktop] PASS 4b unlock after reload 
+[chromium/desktop] PASS 5-6 fee/expiry from node, sign: canonical bytes + tx_id + comet_hash fee=1000 expires=1796367143460 nonce=0 bytes=190 tx_id=6b08c8b0b75cd02b238813f0bf68637ddddce5285a5da557c12d282bd26b5095 comet=F7827EF81D4276B06670CEC02CF0CFAF245C0C51205B2E95A996A44F5D1F3128
+[chromium/desktop] PASS 7 broadcast_tx_sync accepted (CheckTx code 0) {"code":0,"data":"","log":"OK","codespace":"","hash":"F7827EF81D4276B06670CEC02CF0CFAF245C0C51205B2E95A996A44F5D1F3128"}
+[chromium/desktop] PASS 8 /tx/<tx_id> + SDK decide(): outcome executed (application history) executed (application history /tx) | executed_height=55 observed_height=55 | raw /tx answer: {"tx_id":"6b08c8b0b75cd02b238813f0bf68637ddddce5285a5da557c12d282bd26b5095","inclusions":[{"height":"55","index":0,"code":0,"code_name":"OK"}],"executed":true}
+[chromium/desktop] PASS 9 /account balance decreased by amount + fee before=10000000 after=7499000 expected=7499000 nonce_now=1
+exit chromium desktop: 0
+[firefox/desktop] PASS 1-3 generate MODERATE key, validate address, persist in IndexedDB tyap1qek55xzm6q6ua78l8p4hp8yae7y3rfafqlrkann8p5u2pfrjzjp9s9fkahh
+   funder: tx_id: bfe69403bfd301cf54e6b05c436876529a41736d7914010276d8b20d4f0ba0c2
+   funder: status: finalized
+   funder: height: 57
+   funder: tx_id: bfe69403bfd301cf54e6b05c436876529a41736d7914010276d8b20d4f0ba0c2
+   funder: exit 0
+[firefox/desktop] PASS funding from native CLI wallet 
+[firefox/desktop] PASS 4a reload: stored keystore address read from IndexedDB without password 
+[firefox/desktop] PASS 4b unlock after reload 
+[firefox/desktop] PASS 5-6 fee/expiry from node, sign: canonical bytes + tx_id + comet_hash fee=1000 expires=1796367148671 nonce=0 bytes=190 tx_id=374faeed332d820ad401175a753e0bf1a90d9f1767e078cce61033a1261569a0 comet=BC689F1A6221C0E46CDF3D0FB7871FB674FDBE3CAAC7BFEFA1159D0971A44274
+[firefox/desktop] PASS 7 broadcast_tx_sync accepted (CheckTx code 0) {"code":0,"data":"","log":"OK","codespace":"","hash":"BC689F1A6221C0E46CDF3D0FB7871FB674FDBE3CAAC7BFEFA1159D0971A44274"}
+[firefox/desktop] PASS 8 /tx/<tx_id> + SDK decide(): outcome executed (application history) executed (application history /tx) | executed_height=59 observed_height=59 | raw /tx answer: {"tx_id":"374faeed332d820ad401175a753e0bf1a90d9f1767e078cce61033a1261569a0","inclusions":[{"height":"59","index":0,"code":0,"code_name":"OK"}],"executed":true}
+[firefox/desktop] PASS 9 /account balance decreased by amount + fee before=10000000 after=7499000 expected=7499000 nonce_now=1
+exit firefox desktop: 0
+[webkit/desktop] PASS 1-3 generate MODERATE key, validate address, persist in IndexedDB tyap1qz8s9zktgu2pkqv6saycqq5u4vuhfytwgc5vh62m3qqj7vldnqx7q9jec09
+   funder: tx_id: 2ffcd6c669666e3d2c2d116dfb6d94ff7dae347fdf69b00a12039fb824d0aa4a
+   funder: status: finalized
+   funder: height: 61
+   funder: tx_id: 2ffcd6c669666e3d2c2d116dfb6d94ff7dae347fdf69b00a12039fb824d0aa4a
+   funder: exit 0
+[webkit/desktop] PASS funding from native CLI wallet 
+[webkit/desktop] PASS 4a reload: stored keystore address read from IndexedDB without password 
+[webkit/desktop] PASS 4b unlock after reload 
+[webkit/desktop] PASS 5-6 fee/expiry from node, sign: canonical bytes + tx_id + comet_hash fee=1000 expires=1796367154373 nonce=0 bytes=190 tx_id=b89cbd75b42899b64377c8796436d3d590d08e0019ceb05e4823957c667d9103 comet=7A45876B7ACBAE3DFF70D50843702682D80CDC4A0028313F736DF8C883652E20
+[webkit/desktop] PASS 7 broadcast_tx_sync accepted (CheckTx code 0) {"code":0,"data":"","log":"OK","codespace":"","hash":"7A45876B7ACBAE3DFF70D50843702682D80CDC4A0028313F736DF8C883652E20"}
+[webkit/desktop] PASS 8 /tx/<tx_id> + SDK decide(): outcome executed (application history) executed (application history /tx) | executed_height=63 observed_height=63 | raw /tx answer: {"tx_id":"b89cbd75b42899b64377c8796436d3d590d08e0019ceb05e4823957c667d9103","inclusions":[{"height":"63","index":0,"code":0,"code_name":"OK"}],"executed":true}
+[webkit/desktop] PASS 9 /account balance decreased by amount + fee before=10000000 after=7499000 expected=7499000 nonce_now=1
+exit webkit desktop: 0
+[chromium/pixel7] PASS 1-3 generate MODERATE key, validate address, persist in IndexedDB tyap1qqtj8ntcvx2qvnt04my53rkrlpc6xqlp45l3kqe33dnhut98lqydsuty8ef
+   funder: tx_id: 642e6a6910af8d2547e331cc367afd42c32579f67690069f46873ee8c7059f14
+   funder: status: finalized
+   funder: height: 65
+   funder: tx_id: 642e6a6910af8d2547e331cc367afd42c32579f67690069f46873ee8c7059f14
+   funder: exit 0
+[chromium/pixel7] PASS funding from native CLI wallet 
+[chromium/pixel7] PASS 4a reload: stored keystore address read from IndexedDB without password 
+[chromium/pixel7] PASS 4b unlock after reload 
+[chromium/pixel7] PASS 5-6 fee/expiry from node, sign: canonical bytes + tx_id + comet_hash fee=1000 expires=1796367159070 nonce=0 bytes=190 tx_id=19f1e532dfeb6bfced4a27f61e0806f1bca50c619cb29f2c987bf6a94bf52c08 comet=4C7988D7F0C91D96004B38F09737E90EC1E9D12D22BE9666CAE36DA691C78BBD
+[chromium/pixel7] PASS 7 broadcast_tx_sync accepted (CheckTx code 0) {"code":0,"data":"","log":"OK","codespace":"","hash":"4C7988D7F0C91D96004B38F09737E90EC1E9D12D22BE9666CAE36DA691C78BBD"}
+[chromium/pixel7] PASS 8 /tx/<tx_id> + SDK decide(): outcome executed (application history) executed (application history /tx) | executed_height=67 observed_height=67 | raw /tx answer: {"tx_id":"19f1e532dfeb6bfced4a27f61e0806f1bca50c619cb29f2c987bf6a94bf52c08","inclusions":[{"height":"67","index":0,"code":0,"code_name":"OK"}],"executed":true}
+[chromium/pixel7] PASS 9 /account balance decreased by amount + fee before=10000000 after=7499000 expected=7499000 nonce_now=1
+exit chromium pixel7: 0
+[webkit/iphone14] PASS 1-3 generate MODERATE key, validate address, persist in IndexedDB tyap1qn7ktnp8jd2mwjr63ls4ew8vnshp2zhdhv0p07sumtrtufcuwz0qqkqt7ph
+   funder: tx_id: 92ed37577f5e1f183411bca842819056ae02ff45c27c410b826a70c0d03dc51b
+   funder: status: finalized
+   funder: height: 69
+   funder: tx_id: 92ed37577f5e1f183411bca842819056ae02ff45c27c410b826a70c0d03dc51b
+   funder: exit 0
+[webkit/iphone14] PASS funding from native CLI wallet 
+[webkit/iphone14] PASS 4a reload: stored keystore address read from IndexedDB without password 
+[webkit/iphone14] PASS 4b unlock after reload 
+[webkit/iphone14] PASS 5-6 fee/expiry from node, sign: canonical bytes + tx_id + comet_hash fee=1000 expires=1796367164272 nonce=0 bytes=190 tx_id=ae4ccc9ae4b9001a726ef3f2acb323af84c8c566f1de46ef5d059e38285f4415 comet=774CB8B403BE2EBD61A67891BDF1451FB105452421EC5AA8BAC98E6CD4829142
+[webkit/iphone14] PASS 7 broadcast_tx_sync accepted (CheckTx code 0) {"code":0,"data":"","log":"OK","codespace":"","hash":"774CB8B403BE2EBD61A67891BDF1451FB105452421EC5AA8BAC98E6CD4829142"}
+[webkit/iphone14] PASS 8 /tx/<tx_id> + SDK decide(): outcome executed (application history) executed (application history /tx) | executed_height=71 observed_height=71 | raw /tx answer: {"tx_id":"ae4ccc9ae4b9001a726ef3f2acb323af84c8c566f1de46ef5d059e38285f4415","inclusions":[{"height":"71","index":0,"code":0,"code_name":"OK"}],"executed":true}
+[webkit/iphone14] PASS 9 /account balance decreased by amount + fee before=10000000 after=7499000 expected=7499000 nonce_now=1
+exit webkit iphone14: 0

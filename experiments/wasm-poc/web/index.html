@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YapWallet web PoC (disposable)</title>
+<style>
+ body{font:14px/1.4 system-ui,sans-serif;max-width:60rem;margin:1rem auto;padding:0 1rem}
+ fieldset{margin:.6rem 0} code,pre{word-break:break-all;white-space:pre-wrap;background:#eee;padding:.1rem .3rem}
+ label{display:block;margin:.2rem 0} input{width:100%;box-sizing:border-box;max-width:40rem} .ok{color:#060}.bad{color:#a00}
+</style></head><body>
+<h1>YapWallet web PoC</h1>
+<p><b>Disposable feasibility experiment, localnet only.</b> Crypto and encoding run in the production C++ compiled to WebAssembly; this page only does UI, IndexedDB and fetch. WebAssembly does not protect keys from malicious JavaScript on this origin.</p>
+<fieldset><legend>Network</legend>
+ <label>CometBFT RPC <input id="rpc" value="http://127.0.0.1:26657"></label>
+ <label>Expected chain id <input id="chain" value="yapchain-localnet-1"></label>
+ <label>Pinned genesis hash (application genesis_hash, 64 hex; empty = identity check fails closed) <input id="genesis" value=""></label>
+ <label>Node heartbeat (seconds, create_empty_blocks_interval) <input id="heartbeat" value="300"></label>
+</fieldset>
+<fieldset><legend>1-3 Key: generate, validate address, encrypt and persist (IndexedDB)</legend>
+ <label>Password <input id="pw" type="password" autocomplete="new-password"></label>
+ <label>KDF preset <select id="preset"><option>MODERATE</option><option>INTERACTIVE</option><option>SENSITIVE</option></select></label>
+ <button id="create">Generate and store</button> <button id="wipe">Delete stored keystore</button>
+ <div>Stored keystore address: <code id="stored">-</code></div>
+ <div>Address validation: <span id="addrcheck">-</span></div>
+</fieldset>
+<fieldset><legend>4 Unlock (after reload)</legend>
+ <button id="reload">Reload page</button> <button id="unlock">Unlock</button> <span id="unlockstate">locked</span>
+</fieldset>
+<fieldset><legend>5-6 Build and sign a transfer</legend>
+ <label>To <input id="to"></label><label>Amount (yip or YAP, e.g. 1.5YAP) <input id="amount" value="2500000"></label>
+ <label>Memo (hex) <input id="memo" value=""></label>
+ <button id="sign">Fetch /params, /chain, /account; sign</button>
+ <pre id="txinfo">-</pre>
+</fieldset>
+<fieldset><legend>7-9 Broadcast, verify execution, verify balance</legend>
+ <button id="send">broadcast_tx_sync</button> <button id="refresh">Check /tx and /account</button>
+ <pre id="result">-</pre>
+</fieldset>
+<fieldset><legend>Log</legend><pre id="log"></pre></fieldset>
+<script type="module" src="/app.js"></script>
+</body></html>

@@ -1,0 +1,9 @@
+[chromium] 53/53 vector checks passed; randombytes=js sodium=1.0.22
+[firefox] 53/53 vector checks passed; randombytes=js sodium=1.0.22
+[webkit] 53/53 vector checks passed; randombytes=js sodium=1.0.22
+[chromium] PASS randombytes_implementation_name()="js"; crypto.getRandomValues calls during 2 key creations: 225 (900 bytes, 4 bytes per call); keys distinct=true
+[chromium] PASS with getRandomValues disabled: refused: No secure random number generator found
+[firefox] PASS randombytes_implementation_name()="js"; crypto.getRandomValues calls during 2 key creations: 225 (900 bytes, 4 bytes per call); keys distinct=true
+[firefox] PASS with getRandomValues disabled: refused: No secure random number generator found
+[webkit] PASS randombytes_implementation_name()="js"; crypto.getRandomValues calls during 2 key creations: 225 (900 bytes, 4 bytes per call); keys distinct=true
+[webkit] PASS with getRandomValues disabled: refused: No secure random number generator found

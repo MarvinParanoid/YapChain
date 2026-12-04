@@ -1,0 +1,143 @@
+{
+ "engine": "webkit",
+ "profile": "iphone14",
+ "emulated": true,
+ "sizes": {
+  "yap_wasm.wasm": {
+   "raw": 342303,
+   "gzip9": 136902,
+   "brotli11": 111550
+  },
+  "yap_wasm.js": {
+   "raw": 37503,
+   "gzip9": 9926,
+   "brotli11": 8953
+  }
+ },
+ "cases": [
+  {
+   "preset": "INTERACTIVE",
+   "where": "main",
+   "init": {
+    "import_ms": 0,
+    "instantiate_ms": 6
+   },
+   "create_ms": 69,
+   "mem_after_create": 69337088,
+   "create_maxgap_ms": 73,
+   "unlock_wall_ms": 56,
+   "unlock_call_ms": 56,
+   "mem_after_unlock": 69337088,
+   "unlock_maxgap_ms": 57,
+   "address_ok": true,
+   "sign_avg_ms": 0.1,
+   "rss": {
+    "baseMiB": 608.49609375,
+    "peakMiB": 794.19921875,
+    "deltaMiB": 185.703125
+   }
+  },
+  {
+   "preset": "INTERACTIVE",
+   "where": "worker",
+   "worker_ready_ms": 19,
+   "create_ms": 73,
+   "mem_after_create": 69337088,
+   "create_maxgap_ms": 12,
+   "unlock_wall_ms": 55,
+   "unlock_call_ms": 54,
+   "mem_after_unlock": 69337088,
+   "unlock_maxgap_ms": 12,
+   "address_ok": true,
+   "sign_avg_ms": 0.16,
+   "rss": {
+    "baseMiB": 606.14453125,
+    "peakMiB": 806.84765625,
+    "deltaMiB": 200.703125
+   }
+  },
+  {
+   "preset": "MODERATE",
+   "where": "main",
+   "init": {
+    "import_ms": 0,
+    "instantiate_ms": 6
+   },
+   "create_ms": 405,
+   "mem_after_create": 271056896,
+   "create_maxgap_ms": 411,
+   "unlock_wall_ms": 359,
+   "unlock_call_ms": 359,
+   "mem_after_unlock": 271056896,
+   "unlock_maxgap_ms": 359,
+   "address_ok": true,
+   "sign_avg_ms": 0.14,
+   "rss": {
+    "baseMiB": 613.41796875,
+    "peakMiB": 984.2421875,
+    "deltaMiB": 370.82421875
+   }
+  },
+  {
+   "preset": "MODERATE",
+   "where": "worker",
+   "worker_ready_ms": 19,
+   "create_ms": 412,
+   "mem_after_create": 271056896,
+   "create_maxgap_ms": 13,
+   "unlock_wall_ms": 361,
+   "unlock_call_ms": 361,
+   "mem_after_unlock": 271056896,
+   "unlock_maxgap_ms": 12,
+   "address_ok": true,
+   "sign_avg_ms": 0.2,
+   "rss": {
+    "baseMiB": 614.84375,
+    "peakMiB": 999.4765625,
+    "deltaMiB": 384.6328125
+   }
+  },
+  {
+   "preset": "SENSITIVE",
+   "where": "main",
+   "init": {
+    "import_ms": 0,
+    "instantiate_ms": 5
+   },
+   "create_ms": 2352,
+   "mem_after_create": 1077936128,
+   "create_maxgap_ms": 2358,
+   "unlock_wall_ms": 2025,
+   "unlock_call_ms": 2025,
+   "mem_after_unlock": 1077936128,
+   "unlock_maxgap_ms": 2025,
+   "address_ok": true,
+   "sign_avg_ms": 0.14,
+   "rss": {
+    "baseMiB": 609.62890625,
+    "peakMiB": 1752.48828125,
+    "deltaMiB": 1142.859375
+   }
+  }
+ ],
+ "init": [
+  {
+   "import_ms": 0,
+   "instantiate_ms": 5,
+   "mem": 33554432,
+   "rnd": "js"
+  },
+  {
+   "import_ms": 0,
+   "instantiate_ms": 6,
+   "mem": 33554432,
+   "rnd": "js"
+  },
+  {
+   "import_ms": 0,
+   "instantiate_ms": 5,
+   "mem": 33554432,
+   "rnd": "js"
+  }
+ ]
+}

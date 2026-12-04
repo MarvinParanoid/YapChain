@@ -34,5 +34,10 @@ export async function load(url = '/dist/yap_wasm.js') {
     signTransfer: (h, o) => call('sign_transfer', h, o.chain_id, o.to, o.amount, o.nonce, o.fee, o.expires_at_ms, o.memo_hex ?? '', HRP),
     signBurn: (h, o) => call('sign_burn', h, o.chain_id, o.amount, o.nonce, o.fee, o.expires_at_ms, o.memo_hex ?? '', HRP),
     decode: (hex) => call('decode', hex, HRP),
+    parseChain: (height, body) => call('parse_chain', height, body),
+    parseParams: (height, body) => call('parse_params', height, body),
+    parseAccount: (height, body, addr) => call('parse_account', height, body, addr, HRP),
+    checkIdentity: (pinChain, pinGenesis, cometNetwork, height, body) => call('check_identity', pinChain, pinGenesis, cometNetwork, height, body),
+    observe: (txHex, obsJson) => call('observe', txHex, obsJson, HRP),
   };
 }
