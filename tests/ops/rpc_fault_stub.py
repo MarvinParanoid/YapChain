@@ -11,6 +11,7 @@ transaction in a broadcast_tx_sync request (so one stub serves legitimate and fa
   0x04 reset_unread     TCP reset right after accept, request never read
   0x05 partial_read     only 20 bytes of the request read, then connection closed
   0x06 accept_then_close tx accepted, connection closed without an answer
+  0x07 deep_nesting     tx accepted, a valid-looking 200 whose JSON nests 100000 levels (a hostile reply: json raises RecursionError)
 Other methods answer normally. GET /__stats returns {"connections", "requests", "broadcasts", "mempool"} (a "mempool"
 entry is the hex of an accepted tx; the count of identical entries shows duplicate submissions).
 Standalone: rpc_fault_stub.py PORT [slow_s]   (listens on 0.0.0.0, for the Compose test).
@@ -99,7 +100,7 @@ class _Handler(socketserver.BaseRequestHandler):
         mode = tx[0] if tx else 0
         with srv.lock:
             srv.broadcasts += 1
-            if mode in (0, 2, 3, 6):
+            if mode in (0, 2, 3, 6, 7):
                 srv.mempool.append(tx.hex())
         ok = {"jsonrpc": "2.0", "id": rid, "result": {"code": 0, "hash": "AB" * 32}}
         if mode == 0:
@@ -107,6 +108,10 @@ class _Handler(socketserver.BaseRequestHandler):
         if mode == 2:
             time.sleep(srv.slow_s)
             return _reply(s, ok)
+        if mode == 7:
+            deep = b'{"jsonrpc":"2.0","id":%s,"result":' % json.dumps(rid).encode() + b"[" * 100000 + b"]" * 100000 + b"}"
+            return s.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+                             % len(deep) + deep)
         if mode == 3:
             s.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 200\r\nContent-Type: application/json\r\n\r\n" + b'{"jsonrpc":"2')
             return

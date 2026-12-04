@@ -266,7 +266,7 @@ def forward_once(cfg, body, rid):
             if not (isinstance(ans, dict) and ans.get("id") == rid and ("result" in ans) != ("error" in ans)):
                 return 504, None
             return 200, data
-        except (OSError, http.client.HTTPException, ValueError):
+        except Exception:  # noqa: BLE001  anything after the write (even RecursionError on a hostile reply): unknown outcome
             return 504, None
     finally:
         conn.close()
@@ -297,7 +297,22 @@ def make_handler(cfg):
 
         def handle_one_request(self):
             self.rfile.begin()
-            super().handle_one_request()
+            try:
+                super().handle_one_request()
+            except http.client.LineTooLong:  # a request line over the header budget
+                self.close_connection = True
+                self.request_version, self.command = "HTTP/1.1", "GET"  # parse_request never ran
+                self.send_error(414, "request line too long")
+
+        def send_error(self, code, message=None, explain=None):
+            """Protocol-level errors of http.server (431, 414, 400, 501...) in the gateway's own shape and marked."""
+            self.close_connection = True
+            self._send(code, {"jsonrpc": "2.0", "id": None, "error": {"code": -32010, "message": (message or "bad request")[:80]}})
+
+        def handle_expect_100(self):  # no interim "100 Continue" (it could not carry the marker): refuse
+            self.close_connection = True
+            self._refuse(417, "Expect is not supported")
+            return False
 
         def log_message(self, *a):  # request lines are never logged
             pass
@@ -327,9 +342,21 @@ def make_handler(cfg):
                 self.send_header(k, v)
             if self.close_connection:
                 self.send_header("Connection", "close")
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(data)
+            # absolute deadline for the write path too: a client that never reads cannot hold the slot (the watchdog
+            # closes the socket; if a thread cannot be had under pids pressure the per-operation timeout still applies)
+            wd = threading.Timer(cfg["request_deadline_s"], self.connection.close)
+            try:
+                wd.start()
+            except RuntimeError:
+                wd = None
+            try:
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+                self.wfile.flush()
+            finally:
+                if wd is not None:
+                    wd.cancel()
 
         def _refuse(self, status, msg, cors=None, rid=None, code=-32010, unread=True, extra=(), mark="refused"):
             self.close_connection = self.close_connection or unread  # an unread body would desynchronise keep-alive
@@ -343,8 +370,11 @@ def make_handler(cfg):
             t0 = time.monotonic()
             ip = client_ip(self.client_address[0], self.headers.get("X-Forwarded-For", ""), cfg)
             key = ip_key(ip)
-            if self.command != "POST" and (self.headers.get("Content-Length", "0") != "0"
-                                           or self.headers.get("Transfer-Encoding")):
+            cls = self.headers.get_all("Content-Length") or []
+            if len(cls) > 1 or (cls and not re.fullmatch(r"[0-9]{1,10}", cls[0])) or self.headers.get("Transfer-Encoding"):
+                # duplicate/conflicting/non-ASCII Content-Length or any Transfer-Encoding, on EVERY method: request smuggling
+                return self._refuse(400, "invalid Content-Length or Transfer-Encoding")
+            if self.command != "POST" and cls and cls[0].lstrip("0") != "":
                 self.close_connection = True  # a body on GET/OPTIONS is never read: do not parse it as the next request
             path, _, qs = self.path.partition("?")
             if len(self.path) > cfg["max_uri_bytes"]:
@@ -365,8 +395,8 @@ def make_handler(cfg):
                 return self._preflight(ip, cors, t0)
             if self.command != "POST":
                 return self._refuse(405, "POST a JSON-RPC 2.0 request", cors, extra=(("Allow", "POST, OPTIONS"),))
-            if self.headers.get("Transfer-Encoding") or self.headers.get("Expect"):
-                return self._refuse(400, "no chunked bodies or Expect", cors)
+            if self.headers.get("Expect"):
+                return self._refuse(400, "no Expect", cors)
             ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
             if ctype != "application/json":
                 return self._refuse(415, "Content-Type must be application/json", cors)
@@ -441,7 +471,7 @@ class Server(yapgw.Server):
         self.cfg, self.lock, self.live = cfg, threading.Lock(), {}
 
     def process_request(self, request, client_address):
-        ip = client_address[0]  # the peer; behind a trusted proxy this cap is shared by all its clients (documented)
+        ip = ip_key(client_address[0])  # the peer (an IPv6 /64 is one holder); behind a trusted proxy shared by its clients
         evict = None
         with self.lock:
             total, mine = sum(len(v) for v in self.live.values()), len(self.live.get(ip, ()))
@@ -472,12 +502,13 @@ class Server(yapgw.Server):
             raise
 
     def _release(self, request, client_address):
+        k = ip_key(client_address[0])
         with self.lock:
-            conns = self.live.get(client_address[0])
+            conns = self.live.get(k)
             if conns is not None:
                 conns.pop(id(request), None)
                 if not conns:
-                    del self.live[client_address[0]]
+                    del self.live[k]
 
     def process_request_thread(self, request, client_address):
         try:

@@ -10,7 +10,8 @@ F4 complete request, connection closed, no answer       -> 504, "outcome-unknown
 F5 truncated response                                   -> 504, "outcome-unknown"
 F6 node accepted the tx, answer later than the timeout  -> 504, "outcome-unknown", and the tx IS in the mempool
 F7 node accepted the tx, connection closed, no answer   -> 504, "outcome-unknown", and the tx IS in the mempool
-F8 refusals before forwarding                           -> 4xx, "refused", the stub saw nothing
+F8 refusals before forwarding
+F9 an unexpected exception while handling the node's reply (100000-level JSON)  -> 504, "outcome-unknown", a marked response, never a dropped connection                           -> 4xx, "refused", the stub saw nothing
 In every case the stub received the request at most ONCE: the gateway never retries or replaces a broadcast.
 
     test_public_gateway_faults.py
@@ -69,7 +70,8 @@ def main():
             # F2..F7
             cases = [(4, "F2 reset before read", False), (5, "F3 partial read", False), (1, "F4 closed after full request", False),
                      (3, "F5 truncated response", True), (2, "F6 accepted, answer after timeout", True),
-                     (6, "F7 accepted, closed without answer", True)]
+                     (6, "F7 accepted, closed without answer", True),
+                     (7, "F9 hostile deeply nested 200 (RecursionError after the write)", True)]
             for mode, label, accepted in cases:
                 st, mark, code, before, after = bcast(gw, mode, label[:2])
                 check((st, mark, code) == (504, "outcome-unknown", -32002), f"{label}: {st} {mark} {code}")

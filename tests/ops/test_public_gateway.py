@@ -301,7 +301,7 @@ def main(yap=None):
                                                                     server_hostname="localhost")
             s.sendall(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 5\r\n"
                       b"Content-Length: 5\r\n\r\n{}   ")
-            check(s.recv(12).startswith(b"HTTP/1.1 411"), "P2 repeated Content-Length")
+            check(s.recv(12).startswith(b"HTTP/1.1 400"), "P2 repeated Content-Length")
             s.close()
             check(len(up.seen) == n, f"P2 nothing refused reached the upstream: {[(x[2][:80]) for x in up.seen[n:]]}")
 
@@ -507,7 +507,7 @@ def main(yap=None):
                     got = c.recv(64)
                 except OSError:
                     got = b""
-                check(got.startswith(b"HTTP/1.1 431") or got == b"", f"P8 long line refused: {got[:30]}")
+                check(got.startswith((b"HTTP/1.1 431", b"HTTP/1.1 414")), f"P8 long line refused with a marked 414/431: {got[:30]}")
                 c.close()
             # slowloris: 1 byte per second of the body, then of the headers; both cut at the request deadline
             for label, pre_, trickle in (("body", b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
@@ -546,7 +546,7 @@ def main(yap=None):
                 c = tls(hf)
                 c.sendall(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: " + cl + b"\r\n\r\n")
                 got = c.recv(20)
-                check(got.startswith(b"HTTP/1.1 411") or got.startswith(b"HTTP/1.1 413"), f"P8 Content-Length {cl!r}: {got}")
+                check(got.startswith(b"HTTP/1.1 400"), f"P8 Content-Length {cl!r}: {got}")
                 c.close()
         finally:
             hf.stop()
@@ -576,6 +576,76 @@ def main(yap=None):
             socketserver.ThreadingMixIn.process_request = orig
             srv.server_close()
         check(srv.live == {}, f"P8 slots are not leaked when the thread cannot start: {srv.live}")
+        # ---- P9 request framing: refusals with an unread body close the connection; no desync on any method
+        def exchange(data, wait=1.5):
+            """All bytes the gateway sends in response to `data` on one connection until it closes (or `wait` s idle)."""
+            c = tls(hf2)
+            c.sendall(data)
+            c.settimeout(wait)
+            out = b""
+            try:
+                while True:
+                    d = c.recv(65536)
+                    if not d:
+                        break
+                    out += d
+            except (OSError, ssl.SSLError):
+                pass
+            c.close()
+            return out
+        hf2 = Gw(d, "frame", cert, key, up.url)
+        try:
+            smuggled = b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"
+            n = len(smuggled)
+            hdr = lambda extra: b"Host: x\r\n" + extra + b"\r\n"  # noqa: E731
+            cases = {
+                "415 wrong type": b"POST / HTTP/1.1\r\n" + hdr(b"Content-Type: text/plain\r\nContent-Length: %d\r\n" % n) + smuggled,
+                "413 too large": b"POST / HTTP/1.1\r\n" + hdr(b"Content-Type: application/json\r\nContent-Length: 99999\r\n") + smuggled,
+                "404 other path": b"POST /nope HTTP/1.1\r\n" + hdr(b"Content-Type: application/json\r\nContent-Length: %d\r\n" % n) + smuggled,
+                "405 PUT": b"PUT / HTTP/1.1\r\n" + hdr(b"Content-Length: %d\r\n" % n) + smuggled,
+                "411 no length": b"POST / HTTP/1.1\r\n" + hdr(b"Content-Type: application/json\r\n") + smuggled,
+                "403 origin": b"POST / HTTP/1.1\r\n" + hdr(b"Origin: https://evil.example\r\nContent-Type: application/json\r\nContent-Length: %d\r\n" % n) + smuggled,
+                "GET /healthz with body": b"GET /healthz HTTP/1.1\r\n" + hdr(b"Content-Length: %d\r\n" % n) + smuggled,
+                "OPTIONS with body": b"OPTIONS / HTTP/1.1\r\n" + hdr(b"Origin: " + ORIGIN.encode() + b"\r\nAccess-Control-Request-Method: POST\r\nContent-Length: %d\r\n" % n) + smuggled,
+                "duplicate Content-Length 0 then n (GET)": b"GET /healthz HTTP/1.1\r\n" + hdr(b"Content-Length: 0\r\nContent-Length: %d\r\n" % n) + smuggled,
+                "duplicate Content-Length (OPTIONS)": b"OPTIONS / HTTP/1.1\r\n" + hdr(b"Origin: " + ORIGIN.encode() + b"\r\nAccess-Control-Request-Method: POST\r\nContent-Length: 0\r\nContent-Length: %d\r\n" % n) + smuggled,
+                "Transfer-Encoding on GET": b"GET /healthz HTTP/1.1\r\n" + hdr(b"Transfer-Encoding: chunked\r\n") + b"0\r\n\r\n" + smuggled,
+            }
+            for label, data in cases.items():
+                out = exchange(data)
+                check(out.count(b"HTTP/1.1 ") == 1 and b"Connection: close" in out,
+                      f"P9 {label}: one response and the connection closes ({out.count(b'HTTP/1.1 ')} responses)")
+                check(b"Yap-Gateway-Status" in out, f"P9 {label}: the response carries the marker")
+            out = exchange(b"POST / HTTP/1.1\r\n" + hdr(b"Expect: 100-continue\r\nContent-Type: application/json\r\nContent-Length: 5\r\n") + b"{}   ")
+            check(b" 100 " not in out.split(b"\r\n")[0] and out.startswith(b"HTTP/1.1 417") and b"Yap-Gateway-Status" in out,
+                  f"P9 Expect: no interim 100 Continue, a marked 417: {out[:40]}")
+            out = exchange(b"GET /" + b"a" * 9000 + b" HTTP/1.1\r\n\r\n")
+            check(out.startswith(b"HTTP/1.1 414") and b"Yap-Gateway-Status: refused" in out and b"jsonrpc" in out, f"P9 over-long request line: marked JSON 414: {out[:60]}")
+            out = exchange(b"GET / HTTP/1.1\r\nX: " + b"a" * 9000 + b"\r\n\r\n")
+            check(out.startswith(b"HTTP/1.1 431") and b"Yap-Gateway-Status: refused" in out and b"jsonrpc" in out, f"P9 over-long header: marked JSON 431: {out[:60]}")
+            out = exchange(b"BREW / HTTP/1.1\r\n\r\n")
+            check(b"Yap-Gateway-Status" in out and b"<html" not in out.lower(), f"P9 unknown method: marked JSON error, not HTML: {out[:60]}")
+        finally:
+            hf2.stop()
+        # keep-alive still works for well-formed sequential requests
+        ka = Gw(d, "ka", cert, key, up.url)
+        try:
+            c = tls(ka)
+            body_ = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "status", "params": {}}).encode()
+            req_ = b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body_) + body_
+            c.sendall(req_ * 3)
+            c.settimeout(3)
+            got = b""
+            while got.count(b"HTTP/1.1 200") < 3:
+                more = c.recv(65536)
+                if not more:
+                    break
+                got += more
+            check(got.count(b"HTTP/1.1 200") == 3, "P9 three pipelined well-formed requests are all served")
+            c.close()
+        finally:
+            ka.stop()
+
         # a full server serves a newcomer by evicting the oldest connection of the address holding the most
         ecfg = dict(lcfg, max_connections=4, max_connections_per_ip=3)
         srv = yappub.Server(("127.0.0.1", 0), yappub.make_handler(ecfg), ecfg)
@@ -602,6 +672,25 @@ def main(yap=None):
             b2 = Sock()
             srv.process_request(b2, ("198.51.100.2", 2))          # full; B holds 1, A holds 2: not unfair, so refused
             check(id(b2) not in srv.live["198.51.100.2"] and not a_socks[1].shut, "P8 no eviction between near-equal holders")
+        finally:
+            socketserver.ThreadingMixIn.process_request = orig
+            srv.server_close()
+        # the connection cap and eviction are keyed like the rate buckets: one IPv6 /64 is ONE holder
+        v6cfg = dict(lcfg, max_connections=8, max_connections_per_ip=3)
+        srv = yappub.Server(("127.0.0.1", 0), yappub.make_handler(v6cfg), v6cfg)
+        socketserver.ThreadingMixIn.process_request = lambda *a: None
+        try:
+            socks = [Sock() for _ in range(5)]
+            for i, x in enumerate(socks):
+                srv.process_request(x, (f"2001:db8:0:1::{i + 1:x}", 1))  # five addresses of the same /64
+            held = sum(len(v) for v in srv.live.values())
+            check(held == 3 and list(srv.live) == ["2001:db8:0:1::"], f"P8 a /64 may hold only the per-address cap in total: {held} {list(srv.live)}")
+            other = Sock()
+            srv.process_request(other, ("2001:db8:0:2::1", 1))
+            check(len(srv.live) == 2, "P8 another /64 is a separate holder")
+            for x in socks[:3]:
+                srv._release(x, ("2001:db8:0:1::9", 1))  # release by any address of the /64
+            check(list(srv.live) == ["2001:db8:0:2::"], f"P8 release is keyed by /64 too: {list(srv.live)}")
         finally:
             socketserver.ThreadingMixIn.process_request = orig
             srv.server_close()
